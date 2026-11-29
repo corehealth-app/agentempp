@@ -149,6 +149,7 @@ const workoutTopic =
   /\b(?:trein\w*|caminhad\w*|corrid\w*|pedal\w*|musculacao|exercici\w*|atividade fisica|academia|workouts?|train(?:ing)?|exercises?|walk(?:ing)?|runs?|running|cycling)\b/
 const workoutFollowUp =
   /^(?:e\s+)?(?:(?:qual foi\s+)?(?:[ao]\s+)?(?:duracao|intensidade|distancia|ritmo|gasto(?: de calorias)?)|quanto (?:durou|deu|gastei)|how (?:long|intense) was it)[?!.]?$/u
+const latestWorkoutQuestion = /^qual foi (?:o )?(?:meu )?ultimo treino[?!.]*$/u
 const currentDayFoodQuestion =
   /^(?:o que|quais (?:alimentos|refeicoes|comidas))\s+(?:eu\s+)?(?:ja\s+)?(?:comi|consumi|registrei|lancei)\s+hoje[?!.]*$/u
 const currentDayMealQuestion =
@@ -165,6 +166,25 @@ const maxFoodsInShortMealReply = 6
 
 function normalizedTopic(text: string) {
   return text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+}
+
+function describeLatestWorkout(
+  workout: Awaited<ReturnType<typeof loadWorkoutHistory>>[number] | undefined,
+  timezone: string,
+) {
+  if (!workout) return 'Ainda não encontrei um treino registrado no seu histórico.'
+  const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: timezone }).format(
+    new Date(workout.performed_at),
+  )
+  const details = [
+    workout.duration_min !== null ? `${workout.duration_min} min` : '',
+    workout.intensity ? `intensidade ${workout.intensity}` : '',
+  ].filter(Boolean)
+  const complement = details.length ? `, com ${new Intl.ListFormat('pt-BR').format(details)}` : ''
+  const summary = `Seu treino mais recente foi ${workout.workout_type?.trim() || 'uma atividade'}, em ${date}${complement}.`
+  return workout.estimated_kcal === null
+    ? summary
+    : `${summary} O gasto estimado foi de ${workout.estimated_kcal} kcal.`
 }
 
 /** This port is invoked only after the original intake is durably classified
@@ -262,6 +282,7 @@ export function createSupabaseConversationTurnReplies(
     const asksForDaySummary = classifyFlowDayStatusIntent(utterance) !== null
     const question = normalizedTopic(utterance ?? '')
     const asksForDayFoods = currentDayFoodQuestion.test(question)
+    const asksForLatestWorkout = latestWorkoutQuestion.test(question)
     const namedMealMatch = currentDayMealQuestion.exec(question)
     const namedMeal =
       namedMealMatch && (!namedMealMatch[1] || namedMealMatch[3])
@@ -269,6 +290,7 @@ export function createSupabaseConversationTurnReplies(
         : undefined
     const history: ConversationTurnContext['history'][number][] = []
     let recentWorkouts: ConversationTurnContext['recent_workouts']
+    let latestWorkoutReply: string | undefined
     const day = await facts.todayWithEnergy(
       auth,
       'https://performe.invalid/?clinical_policy=current_clinical_v1&day_energy=field_availability_v1',
@@ -281,6 +303,14 @@ export function createSupabaseConversationTurnReplies(
           guidanceRestricted(current?.clinical_policy)
         )
           return current
+        if (asksForLatestWorkout) {
+          const [workout] = await loadWorkoutHistory(db, owner, {
+            limit: 1,
+            before: binding.admitted_at,
+          })
+          latestWorkoutReply = describeLatestWorkout(workout, timezone)
+          return current
+        }
         const { data, error } = await db
           .from('messages')
           .select('direction,content,created_at')
@@ -332,6 +362,7 @@ export function createSupabaseConversationTurnReplies(
     )
     const policy = day?.clinical_policy
     const restricted = guidanceRestricted(policy)
+    if (latestWorkoutReply && !restricted) return latestWorkoutReply
     const allowFoodRecall =
       policy && !policy.pause_weight_loss_guidance && !Object.values(policy.hide).some(Boolean)
     if (namedMeal && day && allowFoodRecall) {

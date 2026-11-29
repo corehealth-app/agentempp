@@ -174,6 +174,50 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 it.each([
+  'text',
+  'audio',
+] as const)('answers a %s last-workout question with the latest official entry', async (channel) => {
+  const { run, from, workoutQuery } = providerInput(
+    'Qual foi meu último treino?',
+    false,
+    'Como foi minha caminhada de 23 minutos?',
+    channel,
+  )
+  workoutQuery.limit.mockResolvedValueOnce({
+    data: [
+      walk,
+      {
+        ...walk,
+        duration_min: 23,
+        intensity: 'moderada',
+        estimated_kcal: 119,
+        performed_at: '2026-11-26T01:40:00.000Z',
+      },
+    ],
+    error: null,
+  })
+  const response = await run()
+  expect(response.text).toContain('25 de novembro de 2026')
+  expect(response.text).toContain('11 min')
+  expect(response.text).toContain('intensidade leve')
+  expect(response.text).toContain('43 kcal')
+  expect(response.text).not.toContain('23 min')
+  expect(ports.complete).not.toHaveBeenCalled()
+  expect(from).not.toHaveBeenCalledWith('messages')
+  expect(workoutQuery.eq).toHaveBeenCalledWith('user_id', owner)
+  expect(workoutQuery.lt).toHaveBeenCalledWith('performed_at', admitted)
+  expect(workoutQuery.order).toHaveBeenCalledWith('performed_at', { ascending: false })
+  expect(workoutQuery.limit).toHaveBeenCalledWith(1)
+})
+
+it('reports when there is no confirmed workout to cite', async () => {
+  const { run, workoutQuery } = providerInput('Qual foi o meu último treino?')
+  workoutQuery.limit.mockResolvedValueOnce({ data: [], error: null })
+  expect((await run()).text).toBe('Ainda não encontrei um treino registrado no seu histórico.')
+  expect(ports.complete).not.toHaveBeenCalled()
+})
+
+it.each([
   ['Como foi minha caminhada de 11 minutos?', undefined],
   ['E qual foi a intensidade?', 'Como foi minha caminhada de 11 minutos?'],
 ])('grounds an activity question in the owner’s recent official workouts: %s', async (text, prior) => {
@@ -297,6 +341,7 @@ it('preserves prior conversational context in a follow-up without a date', async
 
 it.each([
   ['Como foi minha caminhada de 11 minutos?', true, undefined],
+  ['Qual foi meu último treino?', true, undefined],
   [
     'Qual é a diferença entre proteína e carboidrato?',
     false,

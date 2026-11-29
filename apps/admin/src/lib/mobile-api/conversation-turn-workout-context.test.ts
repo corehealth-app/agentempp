@@ -174,11 +174,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 it.each([
-  'text',
-  'audio',
-] as const)('answers a %s last-workout question with the latest official entry', async (channel) => {
+  ['text', 'Qual foi meu último treino?'],
+  ['audio', 'Qual foi meu último treino?'],
+  ['text', 'Qual foi meu treino mais recente?'],
+  ['text', 'Qlal foi meu treino mais recente?'],
+  ['audio', 'Meu treino mais recente?'],
+] as const)('answers a %s last-workout question with the latest official entry: %s', async (channel, text) => {
   const { run, from, workoutQuery } = providerInput(
-    'Qual foi meu último treino?',
+    text,
     false,
     'Como foi minha caminhada de 23 minutos?',
     channel,
@@ -219,6 +222,7 @@ it('reports when there is no confirmed workout to cite', async () => {
 
 it.each([
   ['Como foi minha caminhada de 11 minutos?', undefined],
+  ['Qual foi meu treino mais recente de musculação?', undefined],
   ['E qual foi a intensidade?', 'Como foi minha caminhada de 11 minutos?'],
 ])('grounds an activity question in the owner’s recent official workouts: %s', async (text, prior) => {
   const { run, workoutQuery } = providerInput(text, false, prior)

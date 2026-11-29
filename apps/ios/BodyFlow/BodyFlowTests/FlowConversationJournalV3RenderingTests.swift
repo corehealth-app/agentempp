@@ -9,6 +9,82 @@ import Testing
 
   @MainActor @Suite("Cold reopened actual historical content")
   struct FlowConversationJournalV3RenderingTests {
+    @Test(arguments: [false, true])
+    func reopenedUncertainDeliveryStaysWithItsOriginal(_ originalIsLoaded: Bool) async throws {
+      let fixture = try await neutralVisibleFixture(loseFirstPost: true)
+      defer { fixture.disk.remove() }
+      let banana = "Hoje eu comi cem gramas de banana na ceia."
+      let recent = "Qual foi meu último treino?"
+      let first = try await FlowConversationModel.open(
+        transport: fixture.http.transport, lifecycle: fixture.http.lifecycle, store: fixture.disk.store,
+        keyVault: fixture.vault, historyVersion: .v3, neutralIntakeEnabled: true)
+      let neutral = try #require(first.neutralIntake)
+      neutral.composer = banana
+      await neutral.submit()
+      let pending = try #require(neutral.pendingRows.first)
+      await first.close()
+
+      func row(id: UUID, at: String, text: String, status: String) -> [String: Any] {
+        let intake = id.uuidString.lowercased()
+        return [
+          "event_id": "intake/\(intake)", "at": at, "thread_id": intake, "kind": "intake",
+          "lineage": [
+            "kind": "intake", "intake_id": intake, "command_id": NSNull(),
+            "parent_command_id": NSNull(), "origin_epoch": pending.epoch.uuidString.lowercased(),
+          ],
+          "input": ["channel": "text", "text": text],
+          "outcome": ["status": status, "feedback": NSNull()],
+        ]
+      }
+      var rows = [row(id: UUID(), at: "2026-11-05T13:00:00.000000Z", text: recent,
+                      status: "not_recorded")]
+      if originalIsLoaded {
+        rows.append(row(id: pending.input.intakeID, at: "2026-11-04T12:00:00.000000Z",
+                        text: banana, status: "pending"))
+      }
+      let lease = await fixture.http.lifecycle.leaseForRequest()
+      let page = try neutralHTTP([
+        "schema": "conversation.journal-page.v3", "mode": "historical",
+        "auth_user_id": lease.userID, "owner_id": pending.ownerID.uuidString.lowercased(),
+        "epoch": pending.epoch.uuidString.lowercased(), "observed_at": "2026-11-05T14:00:00.000000Z",
+        "items": rows, "has_more": false, "next_cursor": NSNull(),
+      ])
+      await fixture.http.stub.respond { request, _ in
+        if request.url?.path == "/api/mobile/v1/conversation/journal" { return page }
+        return try await fixture.server.reply(request)
+      }
+
+      let reopened = try await FlowConversationModel.open(
+        transport: fixture.http.transport, lifecycle: fixture.http.lifecycle, store: fixture.disk.store,
+        keyVault: fixture.vault, historyVersion: .v3, neutralIntakeEnabled: true)
+      defer { reopened.invalidateSynchronously() }
+      await reopened.loadHistory()
+      #expect(reopened.unifiedRows.count == rows.count)
+      // Probe the real transcript content directly because the native AX
+      // probe cannot read SwiftUI ScrollView descendants.
+      let host = SignUpRenderingProbe.host(
+        VStack { FlowConversationView(model: reopened).transcriptRows(english: false) }
+          .environment(\.locale, Locale(identifier: "pt_BR")),
+        width: 390, height: 1000)
+      defer { host.detach() }
+      let nodes = host.nodes()
+      let newest = try #require(nodes.first { $0.label == recent })
+      let warnings = nodes.filter { $0.label.contains("A entrega está incerta") }
+      if originalIsLoaded {
+        let original = try #require(nodes.first { $0.label == banana })
+        let warning = try #require(warnings.first)
+        let action = try #require(nodes.first { $0.label == "Consultar status original" })
+        #expect(warnings.count == 1 && nodes.filter { $0.label == banana }.count == 1)
+        #expect(original.frame.minY < warning.frame.minY && action.frame.maxY < newest.frame.minY)
+      } else {
+        let earlier = try #require(nodes.first { $0.label == "Mensagens anteriores para revisar" })
+        #expect(warnings.isEmpty && earlier.frame.maxY < newest.frame.minY)
+        #expect(!nodes.contains { $0.label == banana })
+      }
+      #expect(await fixture.http.stub.requests.filter { $0.httpMethod == "POST" }.count == 1)
+      await reopened.close()
+    }
+
     @Test
     func showsTheConversationLoaderDuringAnEmptyHistoryRefresh() async throws {
       let fixture = try await journalV3HTTPFixture()

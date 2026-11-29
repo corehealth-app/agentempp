@@ -19,6 +19,7 @@ struct FlowConversationView: View {
   @State private var transcriptScrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
   @State private var isOpeningConversation = true
   @State private var isLoadingEarlierHistory = false
+  @State private var earlierMessagesExpanded = false
   @State private var linkedRecordingCaption: String?
   private var language: SupportedAppLanguage { BodyFlowPresentationLanguage.resolve(locale) }
   private var english: Bool { language == .englishUnitedStates }
@@ -309,7 +310,7 @@ struct FlowConversationView: View {
             label: english ? "Opening conversation…" : "Abrindo conversa…",
             identifier: "conversation.history-loading")
         } else {
-          transcriptRows
+          transcriptRows(english: english, earlierMessagesExpanded: $earlierMessagesExpanded)
         }
         if let mealReminder, mealReminder.id != nil {
           FlowMealReminderCard(
@@ -338,7 +339,9 @@ struct FlowConversationView: View {
     .refreshable { await refreshPreservingPosition() }
   }
 
-  @ViewBuilder private var transcriptRows: some View {
+  @ViewBuilder func transcriptRows(
+    english: Bool, earlierMessagesExpanded: Binding<Bool> = .constant(false)
+  ) -> some View {
     if let replies = model.mealReplies {
       if replies.pendingIntent != nil {
         Button(
@@ -480,6 +483,8 @@ struct FlowConversationView: View {
       }
     }
     let unifiedRows = model.unifiedRows
+    let neutralTranscript = neutralTranscript(for: unifiedRows, english: english)
+    neutralTranscript?.earlierMessages(isExpanded: earlierMessagesExpanded)
     let completedMeals = FlowConversationJournalV3Presentation.CompletedMeals(entries: unifiedRows)
     ForEach(Array(unifiedRows.reversed().filter {
       $0.kind != .replyResult || $0.status != .pending || $0.question != nil
@@ -487,13 +492,16 @@ struct FlowConversationView: View {
       let feedback = model.unifiedHistory.feedback(for: entry)
       let review = feedback.map { FlowFeedbackPreview($0.presentation, english: english).pending != nil } ?? false
       let commandID = model.unifiedMealDetailsCommandID(eventID: entry.eventID)
+      let pending = entry.kind == .intake
+        ? neutralTranscript?.pendingRowInHistory(intakeID: entry.intakeID) : nil
       VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
         FlowConversationJournalV3Content(
           entry: entry, feedback: feedback, english: english,
           media: model.neutralIntake?.mediaPreview(for: entry.intakeID),
           showsPhotoQuestion: commandID.flatMap { model.currentGroup(commandID: $0)?.photoReview } == nil,
-          showsOutcome: completedMeals.showsOutcome(for: entry),
+          showsOutcome: completedMeals.showsOutcome(for: entry) && pending == nil,
           answerQuestion: answerAction(for: entry))
+        if let pending, let neutralTranscript { neutralTranscript.pendingRow(pending) }
         if let commandID {
           FlowConversationMealControlsContent(
             model: model, commandID: commandID, needsPhotoReview: review)
@@ -538,21 +546,7 @@ struct FlowConversationView: View {
     ForEach(model.savedRows) { row in
       savedCard(row).id(FlowTranscriptPositioning.localAnchor(.command(row.id)))
     }
-    if let neutral = model.neutralIntake {
-      FlowNeutralIntakeTranscriptContent(
-        model: neutral, conversation: model,
-        historicalMealIDs: Set(neutral.savedRows.filter { model.hasJournalChild($0.childID) }.map(\.childID)),
-        historicalSavedIntakeIDs: model.unifiedSavedIntakeIDs,
-        historicalOriginalIntakeIDs: Set(model.unifiedRows.filter { $0.kind == .intake }.compactMap(\.intakeID)),
-        historicalTerminalIntakeIDs: model.unifiedTerminalIntakeIDs,
-        historicalQuestionIntakeIDs: Set(model.unifiedRows.compactMap { entry in
-          guard entry.kind == .intake, entry.question != nil, let id = entry.intakeID,
-            model.hasLinkedNeutralMealQuestion(intakeID: id) || model.isMealQuestionClosed(intakeID: id)
-          else { return nil }
-          return id
-        }),
-        oldestVisibleHistoryAt: oldestVisibleHistoryAt)
-    }
+    neutralTranscript
     ForEach(model.pendingRows) { row in
       source(row.command.source)
       VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
@@ -620,6 +614,32 @@ struct FlowConversationView: View {
       Text(failureText(failure)).foregroundStyle(BodyFlowColor.secondaryText)
         .accessibilityIdentifier("conversation.failure")
     }
+  }
+
+  private func neutralTranscript(
+    for history: [ConversationJournalV3PageSnapshot.Entry], english: Bool
+  ) -> FlowNeutralIntakeTranscriptContent? {
+    guard let neutral = model.neutralIntake else { return nil }
+    let pendingEpochs: [UUID: UUID] = Dictionary(uniqueKeysWithValues: history.compactMap { entry in
+      guard entry.kind == .intake, entry.status == .pending, entry.question == nil,
+        entry.turnReply == nil, let id = entry.intakeID
+      else { return nil }
+      return (id, entry.originEpoch)
+    })
+    return FlowNeutralIntakeTranscriptContent(
+      model: neutral, conversation: model,
+      historicalMealIDs: Set(neutral.savedRows.filter { model.hasJournalChild($0.childID) }.map(\.childID)),
+      historicalSavedIntakeIDs: model.unifiedSavedIntakeIDs,
+      historicalOriginalIntakeIDs: Set(history.filter { $0.kind == .intake }.compactMap(\.intakeID)),
+      historicalTerminalIntakeIDs: model.unifiedTerminalIntakeIDs,
+      historicalQuestionIntakeIDs: Set(history.compactMap { entry in
+        guard entry.kind == .intake, entry.question != nil, let id = entry.intakeID,
+          model.hasLinkedNeutralMealQuestion(intakeID: id) || model.isMealQuestionClosed(intakeID: id)
+        else { return nil }
+        return id
+      }),
+      historicalPendingEpochs: pendingEpochs, oldestVisibleHistoryAt: oldestVisibleHistoryAt,
+      includesEarlierMessages: false, presentationEnglish: english)
   }
 
   private func answerAction(for entry: ConversationJournalV3PageSnapshot.Entry) -> (() -> Void)? {

@@ -185,10 +185,15 @@ struct FlowNeutralIntakeTranscriptContent: View {
   var historicalOriginalIntakeIDs: Set<UUID> = []
   var historicalTerminalIntakeIDs: Set<UUID> = []
   var historicalQuestionIntakeIDs: Set<UUID> = []
+  var historicalPendingEpochs: [UUID: UUID] = [:]
   var oldestVisibleHistoryAt: String? = nil
+  var includesEarlierMessages = true
+  var presentationEnglish: Bool? = nil
   @State var restoredQuestionsExpanded = false
   @Environment(\.locale) private var locale
-  private var english: Bool { BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates }
+  private var english: Bool {
+    presentationEnglish ?? (BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates)
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
       ForEach(
@@ -248,18 +253,11 @@ struct FlowNeutralIntakeTranscriptContent: View {
             ? "local-terminal/" + row.id.uuidString.lowercased()
             : FlowTranscriptPositioning.intakeAnchor(row.id))
       }
-      let restored = model.pendingRows.filter(isRestoredQuestion)
-      if !restored.isEmpty {
-        DisclosureGroup(
-          english ? "Earlier messages to review" : "Mensagens anteriores para revisar",
-          isExpanded: $restoredQuestionsExpanded
-        ) {
-          ForEach(restored, id: \.input.intakeID) { pendingRow($0) }
-        }
-        .accessibilityIdentifier("conversation.neutral.restored-questions")
+      if includesEarlierMessages {
+        earlierMessages(isExpanded: $restoredQuestionsExpanded)
       }
       ForEach(model.pendingRows.filter {
-        !isRestoredQuestion($0)
+        !belongsWithHistoricalMessage($0) && !isEarlierMessage($0)
           && ($0.hold != .notRecorded || !historicalQuestionIntakeIDs.contains($0.input.intakeID))
       }, id: \.input.intakeID) {
         pendingRow($0)
@@ -304,13 +302,46 @@ struct FlowNeutralIntakeTranscriptContent: View {
     }.accessibilityIdentifier("conversation.neutral.transcript")
   }
 
+  @ViewBuilder
+  func earlierMessages(isExpanded: Binding<Bool>) -> some View {
+    let earlier = model.pendingRows.filter(isEarlierMessage)
+    if !earlier.isEmpty {
+      DisclosureGroup(
+        english ? "Earlier messages to review" : "Mensagens anteriores para revisar",
+        isExpanded: isExpanded
+      ) {
+        ForEach(earlier, id: \.input.intakeID) { pendingRow($0) }
+      }
+      .accessibilityIdentifier("conversation.neutral.restored-questions")
+    }
+  }
+
+  func pendingRowInHistory(intakeID: UUID?) -> ConversationNeutralIntakeOutboxEntry? {
+    guard let intakeID, historicalPendingEpochs[intakeID] != nil else { return nil }
+    return model.pendingRows.first {
+      $0.input.intakeID == intakeID && belongsWithHistoricalMessage($0)
+    }
+  }
+
+  private func belongsWithHistoricalMessage(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
+    row.state != .queued && row.hold != .notRecorded
+      && historicalPendingEpochs[row.input.intakeID] == row.epoch
+  }
+
+  private func isEarlierMessage(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
+    if isRestoredQuestion(row) { return true }
+    // A restored outbox entry has no admission timestamp until its history page is loaded.
+    return row.state != .queued && row.hold != .notRecorded && !belongsWithHistoricalMessage(row)
+      && model.latestSubmittedIntakeID != row.input.intakeID
+  }
+
   private func isRestoredQuestion(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
     let id = row.input.intakeID
     return row.hold == .notRecorded && !historicalQuestionIntakeIDs.contains(id)
       && model.respondingIntakeID != id && model.state(intakeID: id) == nil
   }
 
-  private func pendingRow(_ row: ConversationNeutralIntakeOutboxEntry) -> some View {
+  func pendingRow(_ row: ConversationNeutralIntakeOutboxEntry) -> some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
       if !historicalOriginalIntakeIDs.contains(row.input.intakeID) {
         source(row.input, sent: false)

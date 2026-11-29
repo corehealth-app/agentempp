@@ -76,6 +76,7 @@ final class FlowNeutralIntakeModel {
   private var closed = false
   private(set) var isWorking = false
   private(set) var respondingIntakeID: UUID?
+  private(set) var latestSubmittedIntakeID: UUID?
   // Session restoration is read-only; only completed user work requests another journal read.
   private(set) var historyRefreshID: UUID?
   private var heldIntakeCount = 0
@@ -286,6 +287,7 @@ final class FlowNeutralIntakeModel {
   func acceptParent(_ identity: ConversationCommandContext.Identity) {
     guard parentIdentity != identity else { return }
     parentIdentity = identity
+    latestSubmittedIntakeID = nil
     task?.cancel()
     context = nil
     prepared = nil
@@ -345,7 +347,10 @@ final class FlowNeutralIntakeModel {
         return
       }
     }
-    await run(respondingTo: prepared?.input.intakeID ?? preparedCapture?.attachment.commandID) { id in
+    await run(
+      respondingTo: prepared?.input.intakeID ?? preparedCapture?.attachment.commandID,
+      isNewSubmission: true
+    ) { id in
       let original: Prepared
       if let ready = self.prepared {
         original = ready
@@ -463,7 +468,7 @@ final class FlowNeutralIntakeModel {
         $0.input.intakeID == intakeID && $0.state == .queued && $0.hold == nil
       })
     else { return }
-    await run(respondingTo: intakeID) { id in
+    await run(respondingTo: intakeID, isNewSubmission: true) { id in
       let publish = self.publisher(id)
       try await self.process(row.input, identity: self.parentIdentity)
       try await self.controller.send(intakeID: intakeID, publish: publish)
@@ -544,6 +549,7 @@ final class FlowNeutralIntakeModel {
     closed = true
     operationID = UUID()
     respondingIntakeID = nil
+    latestSubmittedIntakeID = nil
     task?.cancel()
     context = nil
     prepared = nil
@@ -737,6 +743,7 @@ final class FlowNeutralIntakeModel {
   private func run(
     refreshHistory: Bool = true,
     respondingTo intakeID: UUID? = nil,
+    isNewSubmission: Bool = false,
     _ action: @escaping @MainActor @Sendable (UUID) async throws -> Void
   ) async {
     guard !closed, !isWorking, !Task.isCancelled else { return }
@@ -744,6 +751,7 @@ final class FlowNeutralIntakeModel {
     operationID = id
     isWorking = true
     respondingIntakeID = intakeID
+    if isNewSubmission { latestSubmittedIntakeID = intakeID }
     failure = nil
     let operation = Task {
       do { try await action(id) } catch is CancellationError {} catch {

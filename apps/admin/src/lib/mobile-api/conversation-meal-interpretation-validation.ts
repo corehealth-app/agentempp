@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { visionFoodIdentity } from '@mpp/agent'
+import { stripEditorialFoodCommas, visionFoodIdentity } from '@mpp/agent'
 import {
   type ConversationMealInterpretationSource,
   freezeInterpretation,
@@ -127,6 +127,16 @@ function nominal(text: string): boolean {
     return false
   // Finite narrative verbs cannot hide inside an allegedly nominal food span.
   return !words.some((w) => /(?:mente|ei|aram|avam|eria|eriam|iriam|ing|ed)$/u.test(w))
+}
+/** Accept literal catalogue punctuation and food preparation descriptors in
+ * structured observations only. This copy is for lexical screening; the full
+ * original description still needs exact food resolution and calculation. */
+function nominalVisualFood(text: string): boolean {
+  const screened = plain(stripEditorialFoodCommas(text))
+    .replace(/\bsem (?=(?:cabeca|capa de gordura|casca|gordura|pele|sal)\b)/gu, '')
+    .replace(/\btipo ([12])\b/gu, 'tipo$1')
+    .replace(/\bsemente\b/gu, 'sementes')
+  return nominal(screened)
 }
 const numberWords = new Set(
   'um uma dois duas tres quatro cinco seis sete oito nove dez meio meia one two three four five half a an'.split(
@@ -464,7 +474,7 @@ export function validateConversationMealInterpretationModel(
           typeof item !== 'object' ||
           Array.isArray(item) ||
           typeof item.name !== 'string' ||
-          !nominal(visionFoodIdentity(item.name).name.trim())
+          !nominalVisualFood(visionFoodIdentity(item.name).name.trim())
         )
           mark('visual_food_name')
         else if (food.name) {

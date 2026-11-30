@@ -248,7 +248,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
       'everyday-food-defaults.ts',
       '6ab28a7063eba8ccd3d5a50e1c23165a62da29517883b68edd1fe3d82abb44fb',
     ],
-    ['meal-pipeline.ts', '9fbebd4e8932f582e7cb33447ff5894a61bc79fe42d75d4f6975b40822b53493'],
+    ['meal-pipeline.ts', '0e63aad5deb17dd14c341f0aa872bf77ece48bed0a20f3c4b469de259e9f54fc'],
     ['meal-draft.ts', '965638a77e021257b32021fbda78f72f88a359d8d8dfb14112422b3f1a1afda2'],
     [
       'registration-feedback-v2.ts',
@@ -265,10 +265,10 @@ function certifyOrdinaryPhotoSourcesR102(): void {
         .digest('hex'),
     ).toBe(hash)
   for (const [id, hash] of [
-    ['26432', '78dba943a656b4f72cc74802f3de9f2d4e89b340292d530877c2526414d03c2a'],
+    ['26432', '3d789adce3f99dcbe6290a679a6f2f8c8a4559b7231defe20f10afe17cfbb2e9'],
     ['418', '1c2da29d3556a3c86a93cbe1139b49ce88081e79c651a21e29620713d57411df'],
-    // Removing the reviewed banana prata alias reproduces the previous body hash.
-    ['69702', '86d8a1ded5634dd2fcd243f46acaea64a5517f2aaa794b75ea1a35dbdf6e393c'],
+    // The reviewed catalogue fallback covers presentation variants and consumed combinations.
+    ['69702', '9a30630b00a76948a356c8cc1d76d5df321241887090de9ef2a7c48796adca18'],
     ['53637', '24a52b32484ed1661004e044c84360f8b88c831c459c8ceca19878e549256fe3'],
     // The verified-date picture caption changes only the bound interpretation body.
     ['7311', 'b11fd4f875d046393266028129f95122b0ca3b5427180c1840c3a4ed07fe63ee'],
@@ -300,7 +300,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-materialization.ts',
-      'b19ddd64351f49b8d7b1d74ac738974ac5a59d7d41b577a84efc66cacc2588bf',
+      'ff9d898428814db06e694b8e73b9909b1c1727ef161d7d6e4b0a654ef1dbb9dd',
     ],
     [
       'conversation-meal-registration-service.ts',
@@ -417,8 +417,8 @@ function certifyConversationParserLink(id: keyof typeof conversationParserLinkPi
 
 function certifyNutritionJournalSplitContent(text: string): void {
   certifyOrdinaryPhotoSourcesR102()
-  // Literal incomplete reports can reach the quantity question. The revised
-  // validator still has an exact source and executable identity.
+  // The visual catalogue vocabulary is additive; the exact validator source
+  // and compiled module remain pinned.
   expect(
     createHash('sha256')
       .update(
@@ -430,7 +430,7 @@ function certifyNutritionJournalSplitContent(text: string): void {
         ),
       )
       .digest('hex'),
-  ).toBe('8b65d6ff024e1bce000edccbae0714e47a3b954863aabd511f27a51c4444e1b7')
+  ).toBe('f8c9da50e01c64bf17456e30ccc7c923acf5e355d94bef0fa1d5ffc86ce5a50b')
   const source = ts.createSourceFile(
     'nutrition-shared.js',
     text,
@@ -511,7 +511,7 @@ function certifyNutritionJournalSplitContent(text: string): void {
       '52158:f362d66e2870f166ff6367edcabde2ee3180127765f23a9b5142effbf361e8e2',
       '61104:a5837ab85a3c9a5854d506aa241669b72c961101c6b69234a59e42576cfb4037',
       '63980:f72ee9fa08b0b391b72a08dd315418ae96759089e54bc5ed728d37806082807e',
-      '65556:49028e83d57992bf3ecbcc68ad4f03fb138e3279ae2845fe8f7a6d2c5d719907',
+      '65556:fd4eea248476f8ca1fcc395cfa19d931c24c78488d1fa3107bd4b8c3cad22e46',
       '69423:2d1d6acd50a441c85535393551d129df877ea51440bd289140b054f3b3284523',
       '69431:d23ccd1a4aa218daf79f4cc51f9562056582cf964ac06c0e19fa481dd2a9a770',
       '67584:ff042cee49ac972821a92bd39b840a0e19208a3580392eb75625de480f75ee1e',

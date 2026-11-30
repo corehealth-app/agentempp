@@ -20,6 +20,7 @@ import {
   lookupUserHistory,
   naturalUnit,
   requiresVisualPreparationConfirmation,
+  stripEditorialFoodCommas,
 } from './meal-pipeline.js'
 
 type MockRow = {
@@ -2614,6 +2615,11 @@ describe('generic fresh banana estimate', () => {
 })
 
 describe('consumed composition identity and mass', () => {
+  it('preserves decimals when cleaning editorial catalogue commas', () => {
+    expect(stripEditorialFoodCommas('Arroz, tipo 1, cozido')).toBe('Arroz tipo 1 cozido')
+    expect(stripEditorialFoodCommas('Leite 1,5% de gordura')).toBe('Leite 1,5% de gordura')
+  })
+
   it('only aliases complete reviewed individual ingredient names', () => {
     expect(consumedIngredientReference('pão francês aberto')).toBe('Pão, trigo, francês')
     expect(consumedIngredientReference('ovo frito')).toBe('Ovo, de galinha, inteiro, frito')
@@ -2643,6 +2649,10 @@ describe('consumed composition identity and mass', () => {
       'Egg, whole, cooked, scrambled',
     ])
     expect(consumedCompositionParts('banana + aveia', 'US')).toEqual(['banana', 'aveia'])
+    expect(consumedCompositionParts('arroz com feijão', 'BR')).toEqual([
+      'Arroz, tipo 1, cozido',
+      'Feijão, carioca, cozido',
+    ])
     expect(consumedCompositionParts('arroz com frango', 'BR')).toBeNull()
     expect(consumedCompositionParts('farofa com ovo', 'BR')).toBeNull()
     expect(consumedCompositionParts('carne desfiada com molho e milho', 'BR')).toBeNull()

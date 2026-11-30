@@ -39,7 +39,7 @@ const row = (name: string, id = 91) => ({
   protein_g: 10,
   carbs_g: 10,
   fat_g: 2,
-  fiber_g: 0,
+  fiber_g: 0 as number | null,
   country_code: 'BR',
 })
 function db(names: string[] = []) {
@@ -494,6 +494,69 @@ describe('actual command interpretation materialization', () => {
   })
   it.each([
     {
+      name: 'banana fatiada',
+      grams: 80,
+      canonical: 'Bananas, raw',
+      referenceId: 7171,
+      kcalPer100g: 89,
+      expectedKcal: 71.2,
+      macros: { protein_g: 1.09, carbs_g: 22.84, fat_g: 0.33, fiber_g: 2.6 },
+    },
+    {
+      name: 'maçã fatiada',
+      grams: 100,
+      canonical: 'Maçã, Fuji, com casca, crua',
+      referenceId: 222,
+      kcalPer100g: 55.52,
+      expectedKcal: 55.5,
+      macros: { protein_g: 0.29, carbs_g: 15.15, fat_g: 0, fiber_g: 1.35 },
+    },
+    {
+      name: 'mamão em cubos',
+      grams: 100,
+      canonical: 'Mamão, Papaia, cru',
+      referenceId: 226,
+      kcalPer100g: 40.16,
+      expectedKcal: 40.2,
+      macros: { protein_g: 0.46, carbs_g: 10.44, fat_g: 0.12, fiber_g: 1.04 },
+    },
+    {
+      name: 'pão de queijo',
+      grams: 50,
+      canonical: 'Pão, de queijo, assado',
+      referenceId: 140,
+      kcalPer100g: 363.08,
+      expectedKcal: 181.5,
+      macros: { protein_g: 5.12, carbs_g: 34.24, fat_g: 24.57, fiber_g: 0.56 },
+    },
+    {
+      name: 'baião de dois',
+      grams: 100,
+      canonical: 'Baião de dois, arroz e feijão-de-corda',
+      referenceId: 527,
+      kcalPer100g: 135.68,
+      expectedKcal: 135.7,
+      macros: { protein_g: 6.24, carbs_g: 20.42, fat_g: 3.23, fiber_g: 5.07 },
+    },
+    {
+      name: 'moqueca de peixe',
+      grams: 100,
+      canonical: 'Moqueca capixaba',
+      referenceId: 8507101,
+      kcalPer100g: 100.52,
+      expectedKcal: 100.5,
+      macros: { protein_g: 14.34, carbs_g: 1.75, fat_g: 3.66, fiber_g: 0.18 },
+    },
+    {
+      name: 'feijoada',
+      grams: 100,
+      canonical: 'Feijoada caseira',
+      referenceId: 244,
+      kcalPer100g: 152,
+      expectedKcal: 152,
+      macros: { protein_g: 8.6, carbs_g: 10.5, fat_g: 8.6, fiber_g: null },
+    },
+    {
       name: 'pastel frito',
       grams: 150,
       canonical: 'Pastel, de carne, frito',
@@ -523,7 +586,8 @@ describe('actual command interpretation materialization', () => {
       ...scenario.macros,
     }
     const state = calculationDb([reference])
-    const searchKey = (value: string) => value.toLowerCase().replaceAll(',', '')
+    const searchKey = (value: string) =>
+      value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(',', '')
     state.rpc.mockImplementation(async (_name, params) => ({
       data:
         searchKey(String(params.search_term)) === searchKey(scenario.canonical) ? [reference] : [],
@@ -555,6 +619,54 @@ describe('actual command interpretation materialization', () => {
       'visual_estimate',
     )
   })
+
+  it('keeps fried banana separate from raw fruit when the picture shows slices', async () => {
+    const name = 'banana frita em rodelas'
+    const f = visualFixture([{ name, quantity_g_estimate: 80, confidence: 0.92 }])
+    const fried = { ...row('Banana frita', 6801101), kcal_per_100g: 213.1 }
+    const state = calculationDb([fried])
+    const result = prepared(await materialize(f, state))
+    const calc = await calcMealMacros(
+      state.client,
+      result.inputs.map((item) => item.calculation_input),
+      'BR',
+      OWNER,
+      { consumptionPolicy: 'consumed-meal-v1', sourceReader: f.capture.sourceReader },
+    )
+    expect(calc.items).toMatchObject([
+      { food_name: name, quantity_g: 80, matched_taco_id: 6801101, kcal: 170.5 },
+    ])
+  })
+
+  it('preserves the preparation and fat qualifier of an ordinary-photo catalogue name', async () => {
+    const name = 'Carne, bovina, patinho, sem gordura, grelhado'
+    const f = visualFixture([{ name, quantity_g_estimate: 95, confidence: 0.92 }])
+    const beef = row(name)
+    const state = calculationDb([beef])
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data: params.search_term === 'carne bovina patinho sem gordura grelhado' ? [beef] : [],
+      error: null,
+    }))
+    const result = prepared(await materialize(f, state))
+    expect(result.inputs[0]?.calculation_input).toEqual({
+      food_name: 'Carne bovina patinho sem gordura grelhado',
+      quantity_g: 95,
+    })
+    expect(result.source_groups[0]?.source_positions[0]?.visual_index).toBe(0)
+  })
+
+  it.each(['banana frita em rodelas', 'banana fatiada com ingrediente desconhecido'])(
+    'does not redirect %s to the raw banana reference',
+    async (name) => {
+      const f = visualFixture([{ name, quantity_g_estimate: 100, confidence: 0.92 }])
+      const state = db()
+      state.rpc.mockResolvedValue({ data: [row('Bananas, raw')], error: null })
+      expect(await materialize(f, state)).toMatchObject({
+        status: 'clarification_required',
+        reason: 'unqualified_whole_name',
+      })
+    },
+  )
 
   it('preserves the reported banana variety and uses its verified catalogue nutrients', async () => {
     const name = 'banana prata'

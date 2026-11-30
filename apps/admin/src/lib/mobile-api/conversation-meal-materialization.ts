@@ -6,8 +6,7 @@ import {
   consumedCatalogueWording,
   consumedCompositionParts,
   consumedFoodDefault,
-  consumedIngredientReference,
-  consumedMealEstimateReference,
+  consumedFoodLookupReferences,
   draftFromVisionItems,
   labelCandidateId,
   type MealCalcResult,
@@ -17,6 +16,7 @@ import {
   mobileMilkWheyPortions,
   mobileMilkWheyTotalPortions,
   resolveDraftItem,
+  stripEditorialFoodCommas,
   visionFoodIdentity,
 } from '@mpp/agent'
 import type { ServiceClient } from '@mpp/db'
@@ -118,10 +118,10 @@ export interface ConversationMealCalculationSource {
 const normalized = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').trim()
 // TACO uses editorial separators such as "Iogurte, natural". Remove only a
-// comma between words from catalogue wording, never qualifiers, digits or
-// punctuation from the original patient source. Calculation still resolves
-// the unchanged whole input through its existing owned catalogue reader.
-const catalogueWording = (s: string) => normalized(s.replace(/(?<=\p{L}),\s*(?=\p{L})/gu, ' '))
+// comma between words from catalogue wording and retain every qualifier.
+// The original evidence remains immutable. Visual candidates use the same
+// lexical identity for qualification and calculation.
+const catalogueWording = (s: string) => normalized(stripEditorialFoodCommas(s))
 function unavailable(): never {
   throw new MobileApiError(
     503,
@@ -705,26 +705,30 @@ async function materializeConversationMealCore(
         country === 'BR' && ['pao frances', 'paes franceses', 'paozinho'].includes(whole)
           ? 'pao trigo frances'
           : whole
-      const result = await rpc('search_food_trgm', {
-        search_term: catalogueTerm,
-        min_similarity: 0.9,
-        max_results: 5,
-        p_country: country,
-      })
-      if (!result || result.error) unavailable()
-      const raw = structuredClone(result.data),
-        rows = z.array(catalogRow).max(5).parse(raw)
-      if (!isDeepStrictEqual(raw, rows)) unavailable()
-      let found = rows.some(
-        (row) => consumedCatalogueWording(row.name_pt) === consumedCatalogueWording(catalogueTerm),
-      )
-      // A named composition need not exist as one catalogue row. Reuse the
-      // calculator's exact component resolution, preserving the original name,
-      // source positions and total mass. No unknown/partial ingredient passes.
+      const hasExactCatalogueTerm = async (term: string) => {
+        const result = await rpc('search_food_trgm', {
+          search_term: term,
+          min_similarity: 0.9,
+          max_results: 5,
+          p_country: country,
+        })
+        if (!result || result.error) unavailable()
+        const raw = structuredClone(result.data),
+          rows = z.array(catalogRow).max(5).parse(raw)
+        if (!isDeepStrictEqual(raw, rows)) unavailable()
+        return rows.some(
+          (row) => consumedCatalogueWording(row.name_pt) === consumedCatalogueWording(term),
+        )
+      }
+      let found = await hasExactCatalogueTerm(catalogueTerm)
       if (!found) {
-        const reference = consumedIngredientReference(name) ?? consumedMealEstimateReference(name)
-        if (reference && catalogueWording(reference) !== whole)
-          found = await qualifyWhole(catalogueWording(reference))
+        for (const reference of consumedFoodLookupReferences(name)) {
+          const term = catalogueWording(reference.name)
+          if (term !== catalogueTerm && (await hasExactCatalogueTerm(term))) {
+            found = true
+            break
+          }
+        }
       }
       if (!found) {
         const parts = consumedCompositionParts(name, country)
@@ -790,7 +794,7 @@ async function materializeConversationMealCore(
         await Promise.allSettled(
           observations.slice(offset, offset + 4).map(async (raw) => {
             const item = draftFromVisionItems([raw], threshold)[0]
-            if (item) await qualify(item.name)
+            if (item) await qualify(stripEditorialFoodCommas(item.name))
           }),
         )
       }
@@ -856,7 +860,7 @@ async function materializeConversationMealCore(
         // never silently choose a caption quantity or multiply a 2x estimate.
         if (quantityText !== null || unitText !== null)
           return clarify('ambiguous_source_group', [food.index])
-        const correctedName = replacementName ?? visual.name
+        const correctedName = replacementName ?? stripEditorialFoodCommas(visual.name)
         const qualification = await qualify(correctedName)
         if (qualification !== 'qualified') {
           if (

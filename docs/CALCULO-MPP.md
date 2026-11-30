@@ -2997,6 +2997,28 @@ troca de protocolo "teria q ser feita em uma reavaliação"; ela fica para a
 reavaliação. O servidor só LÊ o objetivo atual (`GET /api/mobile/v1/protocol`,
 §10l).
 
+### Foto no Flow: nomes, cortes e referências verificadas
+
+A descrição estruturada da foto pode trazer cortes, como “banana fatiada” e
+“mamão em cubos”. A busca primeiro tenta o nome completo. Quando sobra apenas
+uma descrição de corte, consulta a referência verificada equivalente, mantendo o
+nome relatado e a quantidade estimada. Preparo, variedade, marca e ingredientes
+continuam influenciando a seleção. “Banana frita em rodelas” não usa a referência
+de banana crua. Vírgulas editoriais do catálogo podem ser normalizadas na
+entrada visual, sem remover palavras nem alterar o histórico original.
+
+Uma combinação suficientemente descrita usa referências completas para todos
+os componentes e declara que as proporções usadas são aproximadas. Os
+padrões de cozimento brasileiros podem ser reutilizados numa combinação
+composta inteiramente por alimentos com esse padrão confirmado, como arroz com
+feijão. Se um ingrediente continua sem referência, uma foto com itens separados
+pode registrar os demais e pedir esclarecimento sobre o item pendente.
+
+A migração de pratos regionais acrescenta referências da POF e do ENDEF, do
+IBGE, por100 g de parte comestível. Os códigos das fontes ficam em
+`food_db.source_ref`. Receitas comparáveis são estimativas editáveis, e os
+registros anteriores e referências já verificadas são preservados.
+
 ### 10a. Entradas e cortes
 
 Entram: sexo, altura, peso, gordura corporal (opcional) e musculação por semana.

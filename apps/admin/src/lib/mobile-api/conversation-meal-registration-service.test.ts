@@ -207,6 +207,7 @@ describe('actual source-to-factual meal registration composition', () => {
     'café com leite com chocolate em pó (rotina ambígua)',
     'bebida achocolatada (sem cálculo)',
     'bebida achocolatada (sem cálculo e itens combinados)',
+    'banana fatiada',
   ])('registers qualified visual items when the fourth observation is %s', async (scenario) => {
     const personal = scenario.endsWith('(rotina pessoal)')
     const ambiguous = scenario.endsWith('(rotina ambígua)')
@@ -217,6 +218,7 @@ describe('actual source-to-factual meal registration composition', () => {
       '',
     )
     const expectedMeal = personal ? 'almoco' : 'cafe'
+    const banana = lastObservation === 'banana fatiada'
     const partial = lastObservation === 'queijo ralado' || calculationMiss
     const d = dependencies()
     const original = writerCommand()
@@ -385,6 +387,16 @@ describe('actual source-to-factual meal registration composition', () => {
         fiber_g: 1.1,
       },
       {
+        id: 7171,
+        name_pt: 'Bananas, raw',
+        category: 'Fruits and Fruit Juices',
+        kcal_per_100g: 89,
+        protein_g: 1.09,
+        carbs_g: 22.84,
+        fat_g: 0.33,
+        fiber_g: 2.6,
+      },
+      {
         id: 603,
         name_pt: 'Leite, de vaca, achocolatado',
         category: 'Leite e derivados',
@@ -493,7 +505,7 @@ describe('actual source-to-factual meal registration composition', () => {
     // Noon UTC is 09:00 at the account's civil time zone.
     expect(resolved).toMatchObject({
       meal_type: expectedMeal,
-      totals: { kcal: mergedInputs ? 533.4 : partial ? 382.4 : 548 },
+      totals: { kcal: mergedInputs ? 533.4 : partial ? 382.4 : banana ? 560.4 : 548 },
       ...(partial ? { photo_review: [3] } : {}),
       items: [
         ...(mergedInputs
@@ -516,14 +528,14 @@ describe('actual source-to-factual meal registration composition', () => {
               {
                 name: lastObservation,
                 quantity_g: 200,
-                display_qty: 200,
-                display_unit: 'ml',
+                display_qty: banana ? 2 : 200,
+                display_unit: banana ? 'bananas' : 'ml',
                 quantity_basis: 'visual_estimate',
                 nutrition_source: 'llm_estimate',
-                kcal: 165.6,
-                protein_g: 4.2,
-                carbs_g: 28.32,
-                fat_g: 4.34,
+                kcal: banana ? 178 : 165.6,
+                protein_g: banana ? 2.18 : 4.2,
+                carbs_g: banana ? 45.68 : 28.32,
+                fat_g: banana ? 0.66 : 4.34,
               },
             ]),
       ],

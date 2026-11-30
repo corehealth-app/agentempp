@@ -695,10 +695,15 @@ function normalizeFoodText(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()
 }
 
+/** Remove catalogue punctuation between words while retaining every token. */
+export function stripEditorialFoodCommas(name: string): string {
+  return name.replace(/(?:(?<=\p{L}),\s*(?=[\p{L}\d])|(?<=\d),\s*(?=\p{L}))/gu, ' ')
+}
+
 /** Compare a full spoken food identity to catalogue wording. Keep all
  * qualifiers, moving only the preparation of a single named food. */
 export function consumedCatalogueWording(name: string): string {
-  const words = normalizeFoodText(name.replace(/(?<=\p{L}),\s*(?=\p{L})/gu, ' '))
+  const words = normalizeFoodText(stripEditorialFoodCommas(name))
   const preparation =
     /^(\p{L}+) ((?:frit|assad|cozid|grelhad)[oa]s?) (de \p{L}+(?: \p{L}+)*)$/u.exec(words)
   if (!preparation || /\b(?:sem|ou|com|e|nao)\b/u.test(words)) return words
@@ -720,11 +725,34 @@ export function consumedIngredientReference(name: string): string | null {
   return null
 }
 
+const consumedCatalogueEstimates = new Map(
+  ([
+    ['abacaxi', 'Abacaxi, cru'],
+    ['aveia', 'Aveia, flocos, crua'],
+    ['baião de dois', 'Baião de dois, arroz e feijão-de-corda'],
+    ['caldo de cana', 'Cana, caldo de'],
+    ['canjica', 'Canjica, com leite integral'],
+    ['canjica doce', 'Canjica, com leite integral'],
+    ['coxinha de frango', 'Coxinha de frango, frita'],
+    ['feijoada', 'Feijoada caseira'],
+    ['maçã', 'Maçã, Fuji, com casca, crua'],
+    ['mamão', 'Mamão, Papaia, cru'],
+    ['moqueca de peixe', 'Moqueca capixaba'],
+    ['pão de queijo', 'Pão, de queijo, assado'],
+    ['pão integral', 'Pão, trigo, forma, integral'],
+    ['pé de moleque', 'Pé-de-moleque, amendoim'],
+    ['queijo coalho', 'Queijo de coalho'],
+    ['tofu', 'Soja, queijo (tofu)'],
+  ] as const).map(([name, reference]) => [normalizeFoodText(name), reference] as const),
+)
+
 /** Verified references for whole names that lack a variety, brand or recipe.
  * Keep the reported name and label the calculated value as an estimate. */
 export function consumedMealEstimateReference(name: string): string | null {
   const whole = normalizeFoodText(name)
   if (/^bananas?(?: cruas?)?$/u.test(whole)) return 'Bananas, raw'
+  const catalogueEstimate = consumedCatalogueEstimates.get(whole)
+  if (catalogueEstimate) return catalogueEstimate
   // TACO's fried preparation is a comparable for an unspecified filling.
   // Keep the original description and report the calculation as estimated.
   if (/^(?:pastel(?: frito)?|pasteis(?: fritos)?)(?: de feira)?$/u.test(whole))
@@ -735,6 +763,29 @@ export function consumedMealEstimateReference(name: string): string | null {
   )
     ? CHOCOLATE_MILK_ESTIMATE_REFERENCE
     : null
+}
+
+/** Lookup candidates for a consumed food. A cut changes presentation only.
+ * Keep the full reported label and accept a candidate only after verifying
+ * the complete reference in the catalogue. Never peel a recipe or preparation.
+ */
+export function consumedFoodLookupReferences(
+  name: string,
+): readonly { name: string; estimated: boolean }[] {
+  const whole = normalizeFoodText(name)
+  const base =
+    /^[\p{L} ]+$/u.test(whole) && !/\b(?:com|sem|e|ou|nao|talvez)\b/u.test(whole)
+      ? /^(.+?) (?:(?:fatiad|picad|cortad)[oa]s?|(?:(?:fatiad|picad|cortad)[oa]s? )?em (?:fatias|rodelas|cubos|tiras|pedacos))$/u.exec(
+          whole,
+        )?.[1]
+      : undefined
+  const ingredient = consumedIngredientReference(name) ?? (base && consumedIngredientReference(base))
+  const estimate = consumedMealEstimateReference(name) ?? (base && consumedMealEstimateReference(base))
+  const result: { name: string; estimated: boolean }[] = []
+  if (ingredient) result.push({ name: ingredient, estimated: false })
+  else if (estimate) result.push({ name: estimate, estimated: true })
+  if (base) result.push({ name: base, estimated: false })
+  return result
 }
 
 /** Parse an explicitly named composition without dropping any ingredient or
@@ -755,14 +806,20 @@ export function consumedCompositionParts(name: string, country: string): readonl
     parts.some((part) => !part || /\b(?:com|e)\b/u.test(part))
   )
     return null
-  // Existing cooked/prepared defaults were approved for whole foods only.
-  // Do not silently apply them to recipes; retain their established policy.
-  // A bare sauce is not an identified ingredient and belongs to the existing
-  // prepared-dish recovery path rather than this complete-component resolver.
-  if (parts.some((part) => consumedFoodDefault(part, country) || part === 'molho')) return null
+  // Reuse cooked defaults for a complete pairing of known cooked staples.
+  // A mixed recipe cannot inherit unrelated defaults one ingredient at a time.
+  const cooked = parts.map((part) => consumedFoodDefault(part, country))
+  if (
+    parts.includes('molho') ||
+    (cooked.some(Boolean) && !cooked.every((entry) => entry && entry.assumption === undefined))
+  )
+    return null
   const references = parts.map(
-    (part) =>
-      consumedIngredientReference(part) ?? mobileEverydayFoodDefault(part)?.catalog_name ?? part,
+    (part, index) =>
+      cooked[index]?.catalog_name ??
+      consumedIngredientReference(part) ??
+      mobileEverydayFoodDefault(part)?.catalog_name ??
+      part,
   )
   // The milk/whey interpreter owns calibrated milk volume + powder portions;
   // it must never be replaced by this generic proportional-mass estimate.
@@ -1479,6 +1536,19 @@ function nutritionSourceError(error: unknown, fallback: string): Error {
     return new Error(error.message)
   }
   return new Error(fallback)
+}
+
+async function matchConsumedFoodReference(supabase: ServiceClient, name: string, country: string) {
+  for (const reference of consumedFoodLookupReferences(name)) {
+    const match = await matchFood(supabase, reference.name, country, true)
+    if (
+      match.id != null &&
+      match.kcal_per_100g != null &&
+      consumedCatalogueWording(match.name_pt ?? '') === consumedCatalogueWording(reference.name)
+    )
+      return { reference, match }
+  }
+  return null
 }
 
 /**
@@ -2410,19 +2480,11 @@ export async function calcMealMacros(
       captured.consumptionPolicy === 'consumed-meal-v1' &&
       wording(prefetchedMatch.name_pt ?? '') !== wording(it.food_name)
     ) {
-      const estimateReference = consumedMealEstimateReference(it.food_name)
-      const reference = consumedIngredientReference(it.food_name) ?? estimateReference
-      if (reference) {
-        const verified = await matchFood(supabase, reference, country)
-        if (
-          verified.id != null &&
-          verified.kcal_per_100g != null &&
-          normalizeFoodText(verified.name_pt ?? '') === normalizeFoodText(reference)
-        ) {
-          prefetchedMatch = verified
-          referenceName = reference
-          usedEstimateReference = reference === estimateReference
-        }
+      const resolved = await matchConsumedFoodReference(supabase, it.food_name, country)
+      if (resolved) {
+        prefetchedMatch = resolved.match
+        referenceName = resolved.reference.name
+        usedEstimateReference = resolved.reference.estimated
       }
     }
     const hasExactCanonicalMatch =
@@ -2540,7 +2602,18 @@ export async function calcMealMacros(
         const partQty = it.quantity_g / parts.length
         const partMatches: Array<{ name: string; m: Awaited<ReturnType<typeof matchFood>> }> = []
         for (const p of parts) {
-          let pm = await matchFood(supabase, p, country)
+          let pm = await matchFood(supabase, p, country, consumedParts !== null)
+          let partReference = p
+          if (
+            consumedParts &&
+            consumedCatalogueWording(pm.name_pt ?? '') !== consumedCatalogueWording(p)
+          ) {
+            const resolved = await matchConsumedFoodReference(supabase, p, country)
+            if (resolved) {
+              pm = resolved.match
+              partReference = resolved.reference.name
+            }
+          }
           // FALLBACK (Erika+Amanda 2026-05-15/16): se match da parte completa
           // ficou baixo, tenta a ÚLTIMA palavra "substantiva" (ignorando
           // preposições de/do/da/com). Ex: "lasanha de abóbora" → tenta "abóbora"
@@ -2562,7 +2635,7 @@ export async function calcMealMacros(
               }
             }
           }
-          partMatches.push({ name: p, m: pm })
+          partMatches.push({ name: partReference, m: pm })
         }
         // Parte com preparo ambíguo: nem escolhe cru/cozido pelo trigram, nem
         // descarta a parte (o agregado parcial daria os gramas dela às outras).
@@ -2605,7 +2678,12 @@ export async function calcMealMacros(
         //      4-5 partes: >=2 boas (40-50%)
         //      6+ partes: >=33% (composto super complexo aceita mais perda)
         const goodMatches = partMatches.filter(
-          (pm) => pm.m.similarity >= 0.45 && pm.m.kcal_per_100g != null,
+          ({ name, m }) =>
+            m.similarity >= 0.45 &&
+            m.kcal_per_100g != null &&
+            (!consumedParts ||
+              (m.id != null &&
+                consumedCatalogueWording(m.name_pt ?? '') === consumedCatalogueWording(name))),
         )
         const allGood = goodMatches.length === partMatches.length
         const minGoodForPartial =
@@ -2637,7 +2715,7 @@ export async function calcMealMacros(
           }
           if (consumedParts)
             userWarnings.push(
-              `Estimei "${it.food_name}" pelo peso total, com proporções aproximadas entre os ingredientes. As referências usadas foram ${consumedParts.join(' + ')}; a receita não foi medida e pode ser corrigida.`,
+              `Estimei "${it.food_name}" pelo peso total, com proporções aproximadas entre os ingredientes. As referências usadas foram ${partMatches.map(({ name }) => name).join(' + ')}; a receita não foi medida e pode ser corrigida.`,
             )
           // The total is a composed food's mass, not a count of its eggs or
           // bread. Keep a single item and never fabricate ingredient units.

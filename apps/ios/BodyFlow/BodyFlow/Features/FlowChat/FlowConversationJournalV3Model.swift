@@ -21,6 +21,7 @@ final class FlowConversationJournalV3Model {
   private var cursor: String?
   private var more = false
   private var loadedPages = 0
+  private var loadedBoundary: (at: String, eventID: String)?
   private var requestID: UUID?
   private var closed = false
   private var commentaryCurrent = false
@@ -67,7 +68,7 @@ final class FlowConversationJournalV3Model {
     context = incoming
     let id = UUID()
     let requestedCursor = reset ? nil : cursor
-    let oldestLoaded = reset && loadedPages > 1 ? entries.last : nil
+    let oldestLoaded = reset ? loadedBoundary : nil
     let pageBudget = oldestLoaded == nil ? 1 : loadedPages + 1
     operation?.cancel()
     requestID = id
@@ -101,7 +102,8 @@ final class FlowConversationJournalV3Model {
           }
           pages.append(page)
           guard let oldestLoaded, let cursor = page.nextCursor, let last = page.items.last,
-            ConversationJournalV3PageSnapshot.precedes(last, oldestLoaded)
+            ConversationJournalV3PageSnapshot.precedes(
+              last, at: oldestLoaded.at, eventID: oldestLoaded.eventID)
           else { return pages }
           next = cursor
         }
@@ -167,6 +169,9 @@ final class FlowConversationJournalV3Model {
           self.more = recentPage.hasMore
           self.observedAt = recentPage.observedAt
           self.loadedPages = reset ? pages.count : self.loadedPages + 1
+          self.loadedBoundary = self.loadedPages > 1
+            ? self.entries.last.map { (at: $0.at, eventID: $0.eventID) }
+            : nil
           // A read validates the wrappers on THIS page only. A profile or
           // reevaluation can change policy without changing the epoch, so an
           // older page retains facts but cannot regain clinical commentary.
@@ -202,7 +207,7 @@ final class FlowConversationJournalV3Model {
       observedAt = appliedAt
     }
   }
-  /// A grant refresh hides all bodies but retains same-identity factual pins.
+  /// A grant refresh hides all bodies but retains same-identity factual pins and page bounds.
   /// Profile/reevaluation changes do not imply a new conversation epoch.
   func suspend() {
     cancel()
@@ -211,12 +216,13 @@ final class FlowConversationJournalV3Model {
     entries.removeAll()
     cursor = nil
     more = false
-    loadedPages = 0
     unavailable = false
   }
   func clear() {
     suspend()
     pinnedIdentity = nil
+    loadedPages = 0
+    loadedBoundary = nil
     pins.removeAll()
     observedAt = nil
   }

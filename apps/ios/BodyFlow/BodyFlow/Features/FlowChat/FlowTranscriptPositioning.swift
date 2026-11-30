@@ -20,6 +20,8 @@ struct FlowTranscriptPositioning {
     var historicalAnchors: [ResultID: String] = [:]
     var activeSendID: UUID? = nil
     var opening = false
+    var acceptedIdentity: ConversationCommandContext.Identity? = nil
+    var authoritySuspensionRevision: UInt64 = 0
   }
 
   static let latestAnchor = "conversation.latest"
@@ -35,6 +37,9 @@ struct FlowTranscriptPositioning {
   private var readingEarlier = false
   private var userIsMoving = false
   private var userMovementRevision: UInt64 = 0
+  private var pendingRefreshPosition: (
+    identity: ConversationCommandContext.Identity, suspension: UInt64, position: AuthorityRefreshPosition
+  )?
   var followsSendingMessage: Bool { activeSendID != nil && followedSend }
 
   func shouldPinLayoutToLatest(positionedAtBottom: Bool) -> Bool {
@@ -56,6 +61,27 @@ struct FlowTranscriptPositioning {
       position.anchor == Self.latestAnchor || historyIDs.contains(position.anchor)
     else { return nil }
     return position.anchor
+  }
+
+  mutating func prepareForAuthorityRefresh(_ observation: Observation, visibleAnchor: String?) {
+    guard pendingRefreshPosition == nil, let identity = observation.acceptedIdentity,
+      let position = positionBeforeAuthorityRefresh(visibleAnchor: visibleAnchor)
+    else { return }
+    pendingRefreshPosition = (identity, observation.authoritySuspensionRevision, position)
+  }
+
+  private mutating func restoredPosition(_ observation: Observation) -> String? {
+    guard let pending = pendingRefreshPosition, let identity = observation.acceptedIdentity
+    else { return nil }
+    guard pending.identity == identity else {
+      pendingRefreshPosition = nil
+      return nil
+    }
+    guard pending.suspension != observation.authoritySuspensionRevision,
+      !observation.historyLoading, !observation.historyIDs.isEmpty
+    else { return nil }
+    pendingRefreshPosition = nil
+    return positionAfterAuthorityRefresh(pending.position, historyIDs: observation.historyIDs)
   }
 
   static func intakeAnchor(_ id: UUID) -> String {
@@ -137,6 +163,7 @@ struct FlowTranscriptPositioning {
       followedSend = false
       readingEarlier = false
       userIsMoving = false
+      pendingRefreshPosition = nil
       latestHistoryID = nil
       hasNewMessage = false
     }
@@ -162,6 +189,7 @@ struct FlowTranscriptPositioning {
       awaitingSendHistory = nil
       return followedSend ? Self.latestAnchor : nil
     }
+    if let restored = restoredPosition(observation) { return restored }
     if let sent = activeSendID {
       activeSendID = nil
       guard followedSend else { return nil }
@@ -202,6 +230,7 @@ struct FlowTranscriptPositioning {
     userIsMoving = true
     userMovementRevision &+= 1
     readingEarlier = true
+    pendingRefreshPosition = nil
     awaitingHistoryResult = nil
     awaitingSendHistory = nil
     followedSend = false
@@ -218,6 +247,7 @@ struct FlowTranscriptPositioning {
   mutating func followLatest() {
     readingEarlier = false
     userMovementRevision &+= 1
+    pendingRefreshPosition = nil
     hasNewMessage = false
     if activeSendID != nil { followedSend = true }
   }

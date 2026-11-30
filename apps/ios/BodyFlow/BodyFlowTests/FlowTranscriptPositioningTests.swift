@@ -166,6 +166,55 @@ struct FlowTranscriptPositioningTests {
     policy.userScrolled()
     #expect(policy.positionAfterAuthorityRefresh(position, historyIDs: settled.historyIDs) == nil)
   }
+
+  @Test(arguments: [false, true])
+  func failedRefreshKeepsTheViewportUntilTheSameHistoryReturns(_ readingEarlier: Bool) {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    var before = snapshot(owner, history: ["new", "old"])
+    before.acceptedIdentity = .init(
+      authUserID: first, ownerID: first, sessionGeneration: 1, epoch: second)
+    _ = policy.observe(before)
+    if readingEarlier {
+      policy.userScrolled()
+      _ = policy.userScrollSettled(atLatest: false)
+    }
+    policy.prepareForAuthorityRefresh(before, visibleAnchor: "old")
+
+    var offline = snapshot(owner)
+    offline.authoritySuspensionRevision = 1
+    #expect(policy.observe(offline) == nil)
+    policy.prepareForAuthorityRefresh(offline, visibleAnchor: nil)
+
+    var loading = snapshot(owner, loading: true)
+    loading.acceptedIdentity = before.acceptedIdentity
+    loading.authoritySuspensionRevision = 2
+    #expect(policy.observe(loading) == nil)
+
+    var settled = before
+    settled.authoritySuspensionRevision = 2
+    let expected = readingEarlier ? "old" : FlowTranscriptPositioning.latestAnchor
+    #expect(policy.observe(settled) == expected)
+    #expect(policy.observe(settled) == nil)
+  }
+
+  @Test func refreshDoesNotReturnToAnAnchorFromAnotherSession() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    var before = snapshot(owner, history: ["old"])
+    before.acceptedIdentity = .init(
+      authUserID: first, ownerID: first, sessionGeneration: 1, epoch: second)
+    _ = policy.observe(before)
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    policy.prepareForAuthorityRefresh(before, visibleAnchor: "old")
+
+    var after = snapshot(owner, history: ["new", "old"])
+    after.acceptedIdentity = .init(
+      authUserID: first, ownerID: first, sessionGeneration: 2, epoch: second)
+    after.authoritySuspensionRevision = 1
+    #expect(policy.observe(after) != "old")
+  }
   @Test func readerCanReturnToTheLatestBeforeFollowingANewOwnResponse() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()

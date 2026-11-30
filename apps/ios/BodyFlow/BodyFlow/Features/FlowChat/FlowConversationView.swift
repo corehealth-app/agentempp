@@ -269,19 +269,11 @@ struct FlowConversationView: View {
   }
 
   private func refreshPreservingPosition() async {
-    let identity = model.acceptedIdentity
-    let suspension = model.authoritySuspensionRevision
-    let position = transcriptPositioning.positionBeforeAuthorityRefresh(
+    guard !model.isRefreshing else { return }
+    transcriptPositioning.prepareForAuthorityRefresh(
+      transcriptPositionObservation,
       visibleAnchor: transcriptScrollPosition.viewID(type: String.self))
     await model.refreshConversation()
-    // During grant renewal private rows leave the view. Restore the viewport
-    // only when the same conversation has been loaded under a fresh grant.
-    guard let identity, model.acceptedIdentity == identity,
-      model.authoritySuspensionRevision != suspension,
-      let anchor = transcriptPositioning.positionAfterAuthorityRefresh(
-        position, historyIDs: transcriptPositionObservation.historyIDs)
-    else { return }
-    scrollTranscript(to: anchor)
   }
 
   private var isHistoryLoading: Bool {
@@ -485,6 +477,9 @@ struct FlowConversationView: View {
     let unifiedRows = model.unifiedRows
     let neutralTranscript = neutralTranscript(for: unifiedRows, english: english)
     neutralTranscript?.earlierMessages(isExpanded: earlierMessagesExpanded)
+    if model.mealQuestionOrigins != nil {
+      FlowConversationMealQuestionOriginsContent(model: model)
+    }
     let completedMeals = FlowConversationJournalV3Presentation.CompletedMeals(entries: unifiedRows)
     ForEach(Array(unifiedRows.reversed().filter {
       $0.kind != .replyResult || $0.status != .pending || $0.question != nil
@@ -540,9 +535,6 @@ struct FlowConversationView: View {
       }.id(entry.eventID)
     }
     FlowConversationHistoryRecoveryContent(model: model, english: english)
-    if model.mealQuestionOrigins != nil {
-      FlowConversationMealQuestionOriginsContent(model: model)
-    }
     ForEach(model.savedRows) { row in
       savedCard(row).id(FlowTranscriptPositioning.localAnchor(.command(row.id)))
     }
@@ -613,6 +605,13 @@ struct FlowConversationView: View {
     if let failure = model.failure {
       Text(failureText(failure)).foregroundStyle(BodyFlowColor.secondaryText)
         .accessibilityIdentifier("conversation.failure")
+      if model.acceptedIdentity == nil && (failure == .offline || failure == .unavailable) {
+        Button(english ? "Try again" : "Tentar novamente") {
+          Task { await refreshPreservingPosition() }
+        }
+        .disabled(model.isRefreshing)
+        .accessibilityIdentifier("conversation.connection.retry")
+      }
     }
   }
 
@@ -675,7 +674,9 @@ struct FlowConversationView: View {
         + model.threadRows.map(\.eventID),
       historyLoading: isHistoryLoading,
       localResultIDs: results, historicalAnchors: history,
-      activeSendID: model.neutralIntake?.respondingIntakeID, opening: showsOpeningSkeleton)
+      activeSendID: model.neutralIntake?.respondingIntakeID, opening: showsOpeningSkeleton,
+      acceptedIdentity: model.acceptedIdentity,
+      authoritySuspensionRevision: model.authoritySuspensionRevision)
   }
 
   private func linkedCard(_ row: FlowConversationLinkedMealRow) -> some View {

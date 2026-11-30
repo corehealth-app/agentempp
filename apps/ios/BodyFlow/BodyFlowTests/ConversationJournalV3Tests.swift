@@ -457,13 +457,14 @@ extension ConversationJournalV3Tests {
     let b = try neutralHTTP(second)
     let mealSessionPath = "/api/mobile/v1/conversation/session"
     let intakeSessionPath = "/api/mobile/v1/conversation/intakes/session"
-    await f.http.stub.respond { request, _ in
+    let online: @Sendable (URLRequest, Int) async throws -> ConversationHTTPReply = { request, _ in
       if request.url?.path == mealSessionPath { return f.mealSession }
       if request.url?.path == intakeSessionPath { return f.intakeSession }
       let next = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first
       { $0.name == "cursor" }?.value
       return next == cursor ? b : a
     }
+    await f.http.stub.respond(online)
     await session.model.loadHistory()
     #expect(session.model.unifiedRows.count == 1 && session.model.hasMoreHistory)
     await session.model.loadHistory(reset: false)
@@ -481,6 +482,16 @@ extension ConversationJournalV3Tests {
     #expect(await f.http.stub.requests.filter {
       $0.url.map { sessionPaths.contains($0.path) } == true
     }.count == sessionReads)
+
+    await f.http.stub.respond { _, _ in throw URLError(.notConnectedToInternet) }
+    await session.model.refreshConversation()
+    #expect(session.model.failure == .offline)
+    #expect(session.model.unifiedRows.isEmpty)
+
+    await f.http.stub.respond(online)
+    await session.model.refreshConversation()
+    #expect(session.model.failure == nil)
+    #expect(session.model.unifiedRows.map(\.eventID) == rows.map { $0["event_id"] as! String })
     #expect(session.model.savedEffectRevision == 0)
     await session.close()
   }

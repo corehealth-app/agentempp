@@ -132,10 +132,14 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
     }
   }
   static func precedes(_ newer: Entry, _ older: Entry) -> Bool {
+    precedes(newer, at: older.at, eventID: older.eventID)
+  }
+
+  static func precedes(_ newer: Entry, at: String, eventID: String) -> Bool {
     guard let a = ConversationProtocolInstant(newer.at),
-      let b = ConversationProtocolInstant(older.at)
+      let b = ConversationProtocolInstant(at)
     else { return false }
-    return a > b || (a == b && older.eventID.utf8.lexicographicallyPrecedes(newer.eventID.utf8))
+    return a > b || (a == b && eventID.utf8.lexicographicallyPrecedes(newer.eventID.utf8))
   }
   static func validateCursor(_ value: String, ownerID: UUID, epoch: UUID, anchor: Entry? = nil)
     throws

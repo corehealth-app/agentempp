@@ -1159,6 +1159,27 @@ describe('private request-bound intake runtime', () => {
       false,
     )
   })
+  it('observes the original scope once before and after the canonical feedback read', async () => {
+    const h = guardedMealBoundary()
+    await expect(h.api.read('2')).resolves.toMatchObject({
+      status: 'selected',
+      result: { status: 'saved', receipt: h.receipt },
+    })
+    const calls = h.rpc.mock.calls.map(([name]) => name)
+    const prepared = calls.lastIndexOf('read_conversation_meal_prepared')
+    const feedback = calls.indexOf('read_mobile_registration_feedback_v3')
+    const fallback = calls.indexOf('get_mobile_current_clinical_state', feedback + 1)
+    const reads = h.rpc.mock.invocationCallOrder
+    expect(prepared).toBeGreaterThanOrEqual(0)
+    expect(feedback).toBeGreaterThan(prepared)
+    expect(fallback).toBeGreaterThan(feedback)
+    const before = reads[prepared] ?? 0
+    const canonical = reads[feedback] ?? 0
+    const next = reads[fallback] ?? 0
+    const checks = h.authPort.verifyAccessToken.mock.invocationCallOrder
+    expect(checks.filter((at) => at > before && at < canonical)).toHaveLength(8)
+    expect(checks.filter((at) => at > canonical && at < next)).toHaveLength(8)
+  })
   it.each([
     'token',
     'profile',

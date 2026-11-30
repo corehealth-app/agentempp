@@ -14,7 +14,7 @@ import {
 } from './conversation-command-contracts'
 import type { ConversationCommandJournal } from './conversation-command-journal'
 import {
-  type ConversationReadonlyAuth,
+  type ConversationCurrentScopeDependencies,
   createConversationCurrentScope,
 } from './conversation-current-scope'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
@@ -63,10 +63,7 @@ import {
   currentClinicalReadBinding,
   projectCurrentClinicalPublicPolicy,
 } from './current-clinical-read-model'
-import {
-  type CurrentClinicalStateSource,
-  captureCurrentClinicalState,
-} from './current-clinical-state'
+import { captureCurrentClinicalState } from './current-clinical-state'
 import { MobileApiError } from './http'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
 import { createSupabaseCurrentClinicalStateSource } from './supabase-current-clinical-state'
@@ -108,11 +105,9 @@ export interface ConversationSessionObservation {
   readonly observed_at: string
   readonly meal_command_protocol: 'conversation.command.v1'
 }
-export interface ConversationMealCommandServicePorts {
+export interface ConversationMealCommandServicePorts extends ConversationCurrentScopeDependencies {
   writer?: ConversationMealWriter
   journal?: (originalEpoch: string) => ConversationCommandJournal
-  clinical?: CurrentClinicalStateSource
-  auth?: ConversationReadonlyAuth
   semantics?: ConversationMealSemanticStore
   createInterpreter?: () => ConversationMealInterpreterPort
   register?: typeof registerPersistedConversationMeal
@@ -262,13 +257,15 @@ export function createConversationMealCommandService(
     })
   const ps = ports.presentation ?? createSupabaseConversationMealFeedbackPresentation(db),
     readPresentation = ps.readHistorical.bind(ps)
+  const scopeDependencies = Object.freeze({
+    clinical,
+    ...(rootAuth ? { auth: rootAuth } : {}),
+    parallelMappingReads: ports.parallelMappingReads === true,
+  })
   const feedback3 =
       ports.feedbackV3?.bind(ports) ??
       ((auth: MobileAuthContext, epoch: string) =>
-        createConversationFeedbackPublicComposition(db, auth, epoch, {
-          clinical,
-          ...(rootAuth ? { auth: rootAuth } : {}),
-        })),
+        createConversationFeedbackPublicComposition(db, auth, epoch, scopeDependencies)),
     writeFeedback3 = (
       ports.feedbackV3WriterEnabled?.bind(ports) ?? conversationFeedbackV3WriterEnabled
     )()
@@ -296,11 +293,12 @@ export function createConversationMealCommandService(
         db,
         auth,
         { authUserId: auth.authUserId, ownerId: command.ownerId, epoch },
-        { clinical, ...(rootAuth ? { auth: rootAuth } : {}) },
+        scopeDependencies,
       ),
       before = await scope.observe()
     let feedback: unknown = null,
-      v2: ConversationFeedbackPresentationV2 | null = null
+      v2: ConversationFeedbackPresentationV2 | null = null,
+      final = before
     if (selected === '2') {
       try {
         v2 = freezeInterpretation(
@@ -314,7 +312,7 @@ export function createConversationMealCommandService(
       }
       // A denied fresh token/admin/mapping/epoch is mandatory. Keep this
       // outside the optional catch and before any legacy presentation fallback.
-      await scope.observe()
+      final = await scope.observe()
     }
     if (!v2) {
       try {
@@ -324,8 +322,8 @@ export function createConversationMealCommandService(
       } catch {
         /* factual ACK survives missing optional education */
       }
+      final = await scope.observe()
     }
-    const final = await scope.observe()
     if (final) {
       if (v2) {
         const { observed_at: _latest, ...latest } = projectCurrentClinicalPublicPolicy(final),

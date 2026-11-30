@@ -459,6 +459,7 @@ export function createConversationFeedbackPresentationV2Service(
   const read = dependencies.original.readOriginal.bind(dependencies.original),
     readPhotoReview = dependencies.readPhotoReview,
     observerDependencies: ConversationCurrentScopeDependencies = {
+      parallelMappingReads: dependencies.parallelMappingReads === true,
       ...(dependencies.auth
         ? {
             auth: Object.freeze({

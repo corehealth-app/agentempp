@@ -12,6 +12,8 @@ import {
   parseConversationReadonlyPatient,
 } from './conversation-current-scope'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
+import { createConversationFeedbackPublicComposition } from './conversation-feedback-public-composition'
+import { createConversationFeedbackV3OriginalBridge } from './conversation-feedback-v3-original-bridge'
 import {
   type BoundConversationIntake,
   pinConversationIntake,
@@ -198,11 +200,9 @@ export function createConversationIntakeRuntime(
         },
       }),
     }),
+    scopeDependencies = Object.freeze({ ...dependencies, parallelMappingReads: true }),
     binding = workoutSnapshot({ authUserId: auth.authUserId, ...id }),
-    lane = createConversationCurrentScope(db, auth, binding, {
-      ...dependencies,
-      parallelMappingReads: true,
-    })
+    lane = createConversationCurrentScope(db, auth, binding, scopeDependencies)
   async function checkedAuth<T>(read: () => Promise<T>): Promise<T> {
     available()
     try {
@@ -286,7 +286,17 @@ export function createConversationIntakeRuntime(
         return typeof value === 'function' ? value.bind(target) : value
       },
     }),
-    meal = createConversationMealCommandService(mealDb, dependencies),
+    meal = createConversationMealCommandService(mealDb, {
+      ...scopeDependencies,
+      feedbackV3: (who, epoch) =>
+        createConversationFeedbackPublicComposition(mealDb, who, epoch, {
+          ...scopeDependencies,
+          // The canonical store and its clinical reader already fence each
+          // dispatch through the same sticky request authority. Avoid nesting
+          // mealRpc's identical fences inside those guarded operations.
+          original: createConversationFeedbackV3OriginalBridge(db, who, epoch, scopeDependencies),
+        }),
+    }),
     workout = createConversationWorkoutCommandService(db, dependencies),
     driver = createConversationIntakeDriver({
       bindPersistence: (scope) => ({

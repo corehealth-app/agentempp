@@ -33,6 +33,7 @@ export function createConversationFeedbackPublicComposition(
     ensureReply = bridge.ensureReply.bind(bridge),
     ensureWorkout = bridge.ensureWorkout.bind(bridge),
     service = createConversationFeedbackPresentationV2Service(db, {
+      parallelMappingReads: deps.parallelMappingReads === true,
       ...(deps.auth ? { auth: deps.auth } : {}),
       ...(deps.clinical ? { clinical: deps.clinical } : {}),
       async readPhotoReview(proof) {

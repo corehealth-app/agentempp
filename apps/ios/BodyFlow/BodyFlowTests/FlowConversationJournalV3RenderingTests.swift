@@ -10,6 +10,33 @@ import Testing
   @MainActor @Suite("Cold reopened actual historical content")
   struct FlowConversationJournalV3RenderingTests {
     @Test(arguments: [false, true])
+    func ambiguousOriginalAttachmentShowsAnActionableQuestionWithoutAFailureHeading(
+      _ english: Bool
+    ) throws {
+      var journal = try publicJournalV3Pages()[7]
+      var items = try #require(journal["items"] as? [[String: Any]])
+      var outcome = try #require(items[0]["outcome"] as? [String: Any])
+      outcome["reason"] = "ambiguous"
+      items[0]["outcome"] = outcome
+      items[0]["input"] = ["channel": "media", "caption": NSNull()]
+      journal["items"] = items
+      let entry = try #require(decodePublicJournalV3(journal).items.first)
+      #expect(entry.status == .notRecorded && entry.record == nil && entry.question == nil)
+
+      let host = SignUpRenderingProbe.host(
+        FlowConversationJournalV3Content(entry: entry, feedback: nil, english: english),
+        width: 390, height: 500)
+      defer { host.detach() }
+      let nodes = host.nodes()
+      let question = english
+        ? "I couldn't identify the meal with confidence. What did you eat, and how much?"
+        : "Não consegui identificar a refeição com segurança. O que você comeu e em que quantidade?"
+      #expect(nodes.contains { $0.label == question })
+      #expect(!nodes.contains { $0.identifier == "conversation.journal3.status" })
+      #expect(!nodes.contains { $0.identifier == "conversation.neutral.answer-meal" })
+    }
+
+    @Test(arguments: [false, true])
     func reopenedUncertainDeliveryStaysWithItsOriginal(_ originalIsLoaded: Bool) async throws {
       let fixture = try await neutralVisibleFixture(loseFirstPost: true)
       defer { fixture.disk.remove() }

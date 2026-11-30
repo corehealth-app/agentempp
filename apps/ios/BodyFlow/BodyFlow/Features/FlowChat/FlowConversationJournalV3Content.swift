@@ -111,6 +111,10 @@ struct FlowConversationJournalV3Presentation {
   }
   static func notRecordedReason(_ reason: String?, english: Bool) -> String? {
     switch reason {
+    case "ambiguous":
+      return english
+        ? "I couldn't identify the meal with confidence. What did you eat, and how much?"
+        : "Não consegui identificar a refeição com segurança. O que você comeu e em que quantidade?"
     case "unqualified_whole_name", "personal_correction_unproven":
       return english
         ? "A food name could not be matched for the nutrition calculation. This report did not record consumption."
@@ -195,7 +199,9 @@ struct FlowConversationJournalV3Presentation {
             feedback: feedback, compact: true, showsPhotoQuestion: showsPhotoQuestion)
         } else {
           VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
-            if entry.question == nil {
+            if entry.question == nil
+              && !(entry.status == .notRecorded && entry.reason == "ambiguous")
+            {
               Text(verbatim: text.title).font(BodyFlowTypography.headline)
                 .accessibilityIdentifier("conversation.journal3.status")
             }

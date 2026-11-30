@@ -878,18 +878,29 @@ struct FlowConversationHistoryRecoveryContent: View {
   let english: Bool
 
   var body: some View {
+    let historyUnavailable = model.historyUnavailable || model.unifiedHistoryUnavailable
+    let hasOfflineReports = (model.neutralIntake?.offlineQueuedCount ?? 0) > 0
     Group {
-      if model.historyUnavailable || model.unifiedHistoryUnavailable {
+      if historyUnavailable {
         Text(
           english
             ? "History is unavailable right now. Your pending reports are preserved."
             : "O histórico está indisponível no momento. Seus relatos pendentes estão preservados."
         )
         .foregroundStyle(BodyFlowColor.secondaryText)
-        Button(english ? "Retry history" : "Tentar carregar histórico novamente") {
-          Task { await model.loadHistory() }
+      }
+      if historyUnavailable || hasOfflineReports {
+        Button(
+          hasOfflineReports
+            ? (english ? "Restore conversation" : "Retomar conversa")
+            : (english ? "Retry history" : "Tentar carregar histórico novamente")
+        ) {
+          Task { await model.retryHistory() }
         }
-        .disabled(model.isLoadingHistory || model.isLoadingUnifiedHistory)
+        .disabled(
+          model.isLoadingHistory || model.isLoadingUnifiedHistory || model.isRefreshing
+            || model.neutralIntake?.isWorking == true || model.linkedVoiceInProgress
+        )
         .accessibilityIdentifier("conversation.history.retry")
       }
     }

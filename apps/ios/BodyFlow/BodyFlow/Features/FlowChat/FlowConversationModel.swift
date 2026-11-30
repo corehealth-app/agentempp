@@ -1749,6 +1749,17 @@ final class FlowConversationModel {
     }
     await loadConversationContent(restoreNeutral: neutralIntake?.needsRestoreOnReturn == true)
   }
+  func retryHistory() async {
+    guard !isRefreshing, !linkedVoiceInProgress, neutralIntake?.isWorking != true else {
+      return
+    }
+    // A history read alone cannot restore the grant for locally queued reports.
+    if neutralIntake?.needsRestoreOnReturn == true {
+      await resumeConversationView()
+    } else {
+      await loadHistory()
+    }
+  }
   private func loadConversationContent(restoreNeutral: Bool = true) async {
     if historyVersion == .v3 {
       async let firstPage: Void = loadHistory()

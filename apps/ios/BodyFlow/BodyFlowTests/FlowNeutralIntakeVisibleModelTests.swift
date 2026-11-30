@@ -268,6 +268,51 @@ struct FlowNeutralIntakeVisibleModelTests {
     await model.close()
   }
 
+  @Test func retryHistoryRestoresTheOriginalQueuedOfflineWithoutSendingIt() async throws {
+    let f = try await neutralVisibleFixture()
+    defer { f.disk.remove() }
+    let model = try await FlowConversationModel.open(
+      transport: f.http.transport, lifecycle: f.http.lifecycle, store: f.disk.store,
+      keyVault: f.vault, historyVersion: .v3, neutralIntakeEnabled: true)
+    let neutral = try #require(model.neutralIntake)
+    let text = "O que comi hoje?"
+
+    await f.http.stub.respond { _, _ in throw URLError(.notConnectedToInternet) }
+    neutral.composer = text
+    await neutral.submit()
+    #expect(neutral.offlineQueuedCount == 1 && neutral.pendingRows.isEmpty)
+    #expect(neutral.failure == .offline)
+    #if canImport(UIKit)
+      let host = SignUpRenderingProbe.host(
+        FlowConversationHistoryRecoveryContent(model: model, english: false),
+        width: 390, height: 800)
+      defer { host.detach() }
+      let recovery = try #require(
+        host.nodes().first { $0.identifier == "conversation.history.retry" })
+      #expect(recovery.label == "Retomar conversa" && recovery.isEnabled)
+    #endif
+
+    await f.http.stub.respond { request, _ in
+      if request.url?.path == "/api/mobile/v1/conversation/journal" {
+        return .failure(503, "conversation_journal_unavailable")
+      }
+      return try await f.server.reply(request)
+    }
+    await model.retryHistory()
+    #expect(neutral.isVisible && neutral.offlineQueuedCount == 0)
+    #expect(neutral.pendingRows.count == 1)
+    let original = try #require(neutral.pendingRows.first)
+    #expect(original.state == .queued)
+    if case .text(let recovered) = original.input.source {
+      #expect(recovered == text)
+    } else {
+      Issue.record("The recovered original was not text.")
+    }
+    #expect(await f.http.stub.requests.allSatisfy { $0.httpMethod == "GET" })
+    #expect(model.savedEffectRevision == 0)
+    await model.close()
+  }
+
   @Test(arguments: ["upload", "processing"])
   func foregroundRefreshDuringMediaRestoresOriginalControlsWithoutDuplicateDispatch(_ stage: String)
     async throws

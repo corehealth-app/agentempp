@@ -2,6 +2,7 @@
  * request JSON cannot choose a typed writer, owner, epoch or factual result. */
 import type { ServiceClient } from '@mpp/db'
 import { z } from 'zod'
+import { createServiceClient } from '../supabase/server'
 import type { MobileAuthContext } from './auth'
 import {
   type ConversationFeedbackPresentationNegotiation,
@@ -15,6 +16,11 @@ import {
   conversationIntakeMediaEnabled,
   negotiateConversationIntakeMedia,
 } from './conversation-intake-media-negotiation'
+import {
+  photoIntakeProfileEnabled,
+  profilePhotoIntake,
+  profilePhotoIntakeFetch,
+} from './conversation-intake-profile'
 import { createOpenRouterConversationIntakeRouter } from './conversation-intake-router'
 import { createConversationIntakeRuntime } from './conversation-intake-runtime'
 import { createConversationIntakeSessionService } from './conversation-intake-session'
@@ -104,7 +110,16 @@ export function createConversationIntakeRoutes(
   ports: ConversationIntakeRoutePorts = {},
   runtime?: MobileRouteRuntime,
 ) {
-  const readonlyRuntime = runtime ?? createConversationMealReadonlyRuntime(),
+  const profile = runtime === undefined && photoIntakeProfileEnabled(),
+    defaultRuntime = createConversationMealReadonlyRuntime(),
+    readonlyRuntime =
+      runtime ??
+      (profile
+        ? {
+            ...defaultRuntime,
+            createServiceClient: () => createServiceClient(profilePhotoIntakeFetch),
+          }
+        : defaultRuntime),
     enabled = ports.enabled?.bind(ports) ?? conversationIntakesEnabled,
     mediaEnabled = ports.mediaEnabled?.bind(ports) ?? conversationIntakeMediaEnabled,
     service =
@@ -160,7 +175,7 @@ export function createConversationIntakeRoutes(
           'Conversation intake capability is unavailable',
         )
     }
-  return Object.freeze({
+  const routes = {
     SESSION: createMobileRoute(async (context) => {
       available()
       return mobileSuccess(
@@ -258,5 +273,6 @@ export function createConversationIntakeRoutes(
         earlierMealReceiptsSupported,
       )
     }, readonlyRuntime),
-  })
+  }
+  return Object.freeze({ ...routes, POST: profilePhotoIntake(profile, routes.POST) })
 }

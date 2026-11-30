@@ -33,11 +33,14 @@ export async function createClient() {
  * Cliente com permissões de service_role.
  * Usar apenas em Server Actions / Route Handlers de admin já protegidos por auth.
  */
-export function createServiceClient() {
+export function createServiceClient(fetcher?: typeof fetch) {
   return createSupabaseClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } },
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      ...(fetcher ? { global: { fetch: fetcher } } : {}),
+    },
   )
 }
 

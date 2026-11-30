@@ -266,12 +266,16 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ).toBe(hash)
   for (const [id, hash] of [
     ['26432', '3d789adce3f99dcbe6290a679a6f2f8c8a4559b7231defe20f10afe17cfbb2e9'],
-    ['418', '1c2da29d3556a3c86a93cbe1139b49ce88081e79c651a21e29620713d57411df'],
+    ['418', 'f78ccc4b48adb957417d6b4f99ec472f00ce6cf3dbf9882cd7f874420beff154'],
     // The reviewed catalogue fallback covers presentation variants and consumed combinations.
     ['69702', '9a30630b00a76948a356c8cc1d76d5df321241887090de9ef2a7c48796adca18'],
-    ['53637', '24a52b32484ed1661004e044c84360f8b88c831c459c8ceca19878e549256fe3'],
+    // The public composition, V3 bridge and shared V3 contract now compile
+    // as three bodies. Together they cover all eight sources from module 53637.
+    ['6717', '34a4d10765205780ea35993a31716b4a7d35147b9b438071d2a4a3863162ed93'],
+    ['76128', '1d23ea37852257f6362df5c0d78f41e2a3f155d6d8518d6ddccf65bd256a713e'],
+    ['87076', '7e11fc429a208e414fac536da33d9d1edba01674676ef8a5ce93e7b1035aef30'],
     // The verified-date picture caption changes only the bound interpretation body.
-    ['7311', 'b11fd4f875d046393266028129f95122b0ca3b5427180c1840c3a4ed07fe63ee'],
+    ['7311', 'cca4cc31cc84c56ae9e1e7312687b6672a8797ca6050cf41890b2422543936a7'],
     ['84883', '2d92f920dc7d68eef20d87309ecd098814392c103ab64ad71642b5a1b4f454b1'],
   ]) {
     const copies = walkFiles(resolve(buildRoot, 'server/chunks')).filter(
@@ -497,8 +501,8 @@ function certifyNutritionJournalSplitContent(text: string): void {
     'certified nutrition-shared module contents',
   ).toEqual(
     [
-      // Only the explicitly opted-in intake lane overlaps its mapping reads.
-      '11098:d4857c703c68cd66c3f72119bbc71906f1789861cc2123935c8f7b12120fc40b',
+      // The opted-in lanes may share a request observation before Auth starts.
+      '11098:95a0744581cbbb9787e463318bb2ba171c706312d552a677aad79867205f8745',
       '40747:411b3586832f4b981362200d53a3836cff6395e29cee48554464d97d48fa94a9',
       '93639:ce2fe7a229147bad36167351267198cbd255aa881701566612da47ce193e2e04',
       '49634:7677f2c398354eac5e6719df588b821a85f364543bf7774c95d96e6e7a5d6fb9',
@@ -598,7 +602,7 @@ function restoreWorkoutFacadeLinkR140(body: string): string {
   for (const [name, hash] of [
     [
       'conversation-current-scope.ts',
-      '1697025350068f1151c3c83207945c057737c2fb36918991b5d7496d594502c1',
+      'd517d976b73f0e4aeecb115a55314955806136c07045b061a2482c6672268d98',
     ],
     [
       'conversation-workout-command-service.ts',
@@ -611,7 +615,7 @@ function restoreWorkoutFacadeLinkR140(body: string): string {
         .digest('hex'),
     ).toBe(hash)
   for (const [id, hash] of [
-    ['93498', '06788d3574afea00d14f76dc02155fab92ff2eb38f0b38d37b065902447226d7'],
+    ['93498', '007ea1070ca112c02ce9f6c3612cecbfaa9dbf929203de214572042edc541d3e'],
     ['72820', '250d74fc4704ff8214446d9eefc20126b3dcafe3f99efb815436ad439be127f6'],
   ]) {
     const copies = walkFiles(resolve(buildRoot, 'server/chunks')).filter(
@@ -705,7 +709,7 @@ function certifyExactSharedTable(
 // validated discourse. Pin the complete intake table and its source boundaries.
 function certifyNegotiatedIntakeModule(body: string): void {
   expect(createHash('sha256').update(body).digest('hex')).toBe(
-    '0dded8e42f33edf70c71daa1bc9a051afa4b7fe657098121579740b96763a48e',
+    '684052cedc133ef6bb5ec00bb47b02afa4b6bce81c37d381db4fed974ce5346f',
   )
   for (const marker of [
     'admit_conversation_versioned_media_intake_v2',
@@ -722,9 +726,9 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
   const bodies = certifyExactSharedTable(chunk, [
     ['34168', '5c180f5861365e95d2485fc2d0348dd3b1405695cbb1441dad80341cf593a67b'],
     ['47804', '5d69e37d38dfebebad9a617cc333686fdeee9e6797e6640d8c595b97f1b7d209'],
-    ['80804', 'ea12ce0acbf1c6506289658678629ca9bd6fad8799719cee2389887b9c9ed079'],
+    ['48517', 'b0b7f33ae6893a4ada4be2b2d9f90867c1dd940c49ab8fa12897417702922cc0'],
   ])
-  const body = bodies.get('80804') ?? ''
+  const body = bodies.get('48517') ?? ''
   certifyNegotiatedIntakeModule(body)
   for (const [name, hash] of [
     [
@@ -733,7 +737,7 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-driver.ts',
-      '3df1b575e63ffa894a553c0d3c1f7dd237ed482b9e228dc3a3ef9397579c4b70',
+      '262f685602953ba3508fa5a2dcc3d4e2aba5b2ef5c28f03b1894b688c7e76c20',
     ],
     [
       'conversation-intake-media-negotiation.ts',
@@ -749,11 +753,11 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-routes.ts',
-      '6f54759f094b36dfc4d5a6260b6f4b5039417e53a0f233972476241be26ebd33',
+      '3c61d7b6e182e3a5c3ee4b1d8d1ffc9fa27b817c4fa9e746c2219e2aada48610',
     ],
     [
       'conversation-intake-runtime.ts',
-      '72886831b41d8239028dfbee28f2872b5ef942a112738da7f9d4bdbcd1e8dc1a',
+      'dca271a491808880d6a046950e90fc0550d2686d01b82dffb6bfa8d267005e51',
     ],
     [
       'conversation-intake-store.ts',
@@ -777,7 +781,7 @@ function certifyConversationTurnTable(chunk: string): string {
   const bodies = certifyExactSharedTable(
     chunk,
     [
-      ['1358', '4ba75630b2111e32d0f3144c133c4369290f3cea6019c4d8c5f403ac80514311'],
+      ['1358', '3c6f3272f20993082ab7459552dc2305e77b495b7e152a9e6609f610ce266981'],
       ['41216', conversationParserLinkPins['41216'].canonical],
       ['50522', '118251e5495e4fd0d0b63c5fc2bb8ace2590a7baa15b1dfbfa36cf126b4aaba0'],
     ],
@@ -867,9 +871,10 @@ function certifyStructuredMealHelperT51() {
   ])
   expect(providerChunks).toHaveLength(1)
   const providerWireChunk = providerChunks[0] ?? ''
-  // Only module 7311 changes; restoring that body reproduces the prior chunk.
+  // Pin the complete provider chunk in addition to the individually checked
+  // interpretation and validation bodies.
   expect(createHash('sha256').update(readFileSync(providerWireChunk)).digest('hex')).toBe(
-    'bc2654e811cb95f8c85f55947d83bbae00cd3bbbb25caec0c29ed46b39c4affb',
+    'b90579b8ae4e5cc3aff3a5522e23c5f617a8a27abcb48298e1f0ab971d17489d',
   )
   const interpreter = readFileSync(
     resolve(appRoot, '../admin/src/lib/mobile-api/conversation-meal-interpreter.ts'),
@@ -1848,8 +1853,8 @@ describe('authoritative Mobile API source surface', () => {
     expect(chunks).toHaveLength(1)
     const body = certifyNegotiatedIntakeTable(chunks[0] ?? '')
     for (const [original, replacement] of [
-      ['ol:()=>ah,', ''],
-      ['ol:()=>ah,', 'ol:()=>ah,x:()=>ah,'],
+      ['ol:()=>am,', ''],
+      ['ol:()=>am,', 'ol:()=>am,x:()=>am,'],
       ['MOBILE_CONVERSATION_INTAKES_ENABLED', 'MOBILE_CONVERSATION_UNREVIEWED'],
       ['X-Conversation-Media-Provenance', 'X-Unapproved-Provenance'],
       ['conversation.intake-result.v2', 'conversation.intake-result.v1'],
@@ -2163,7 +2168,7 @@ describe('authoritative Mobile API source surface', () => {
     ])
     const scope = parse('conversation-current-scope.ts')
     expect(createHash('sha256').update(scope.text).digest('hex')).toBe(
-      '1697025350068f1151c3c83207945c057737c2fb36918991b5d7496d594502c1',
+      'd517d976b73f0e4aeecb115a55314955806136c07045b061a2482c6672268d98',
     )
     const journal = scope.statements.find(
         (node): node is ts.ImportDeclaration =>
@@ -3727,7 +3732,7 @@ describe('authoritative Mobile API source surface', () => {
       // R140 full re-certification after shared current-scope extraction.
       // Old96 same-path baseline retained 4fccbc5a...; source bytes are
       // unchanged and BOTH replacement modules are pinned above.
-      '06788d3574afea00d14f76dc02155fab92ff2eb38f0b38d37b065902447226d7',
+      '007ea1070ca112c02ce9f6c3612cecbfaa9dbf929203de214572042edc541d3e',
     )
     // T48's lookup-only GET reuses the same qualified STABLE history reader.
     // The two new public markers must remain confined to that parent entry;

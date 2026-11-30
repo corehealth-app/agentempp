@@ -52,6 +52,7 @@ function exportStream(root: string, wrapper: boolean) {
     .filter(
       (file) =>
         ![
+          'conversation/meal-reminders/[noticeId]/route.ts',
           'training/execution/route.ts',
           'training/execution/[sessionId]/route.ts',
           'training/execution/commands/route.ts',

@@ -39,6 +39,7 @@ const addedIntakeRoutes = new Map([
   ['conversation/intakes/route.ts', ['GET', 'POST', 'maxDuration', 'runtime']],
   ['conversation/intakes/session/route.ts', ['GET', 'dynamic', 'runtime']],
 ])
+const mealReminderRoute = 'conversation/meal-reminders/[noticeId]/route.ts'
 const nutritionWindowRoute = 'nutrition/window/route.ts'
 const trainingWindowRoute = 'training/window/route.ts'
 const executionRouteFiles = new Set([
@@ -99,9 +100,16 @@ function sourceExports(source: string): string[] {
   ).sort()
 }
 
-function sourceRecords(includeExecution = false, includeCompletion = false): RouteRecord[] {
+function sourceRecords(
+  includeExecution = false,
+  includeCompletion = false,
+  includeReminder = false,
+): RouteRecord[] {
   return walkFiles(sourceRoot)
     .filter((path) => path.endsWith(`${sep}route.ts`))
+    .filter(
+      (path) => includeReminder || relative(sourceRoot, path).split(sep).join('/') !== mealReminderRoute,
+    )
     .filter((path) => !journeySocialTransports.has(relative(sourceRoot, path).split(sep).join('/')))
     .filter(
       (path) =>
@@ -120,9 +128,16 @@ function sourceRecords(includeExecution = false, includeCompletion = false): Rou
     .sort((left, right) => left.path.localeCompare(right.path, 'en'))
 }
 
-function wrapperRecords(includeExecution = false, includeCompletion = false): RouteRecord[] {
+function wrapperRecords(
+  includeExecution = false,
+  includeCompletion = false,
+  includeReminder = false,
+): RouteRecord[] {
   return walkFiles(wrapperRoot)
     .filter((path) => path.endsWith(`${sep}route.ts`))
+    .filter(
+      (path) => includeReminder || relative(wrapperRoot, path).split(sep).join('/') !== mealReminderRoute,
+    )
     .filter((path) => !journeySocialTransports.has(relative(wrapperRoot, path).split(sep).join('/')))
     .filter(
       (path) =>
@@ -311,6 +326,24 @@ function withNutritionMutation<T>(
 }
 
 describe('dedicated Mobile BFF wrapper mirror', () => {
+  test('mirrors the separately approved reminder route and leaves the earlier surface intact', () => {
+    const source = sourceRecords(true, true, true)
+    const wrappers = wrapperRecords(true, true, true)
+    expect(source).toHaveLength(102)
+    expect(wrappers.map(({ path, exports }) => ({ path, exports }))).toEqual(source)
+    expect(source.find(({ path }) => path === mealReminderRoute)?.exports).toEqual([
+      'GET',
+      'POST',
+      'runtime',
+    ])
+    expect(wrappers.find(({ path }) => path === mealReminderRoute)?.sourcePath).toBe(
+      '@/app/api/mobile/v1/conversation/meal-reminders/[noticeId]/route',
+    )
+    expect(hashRecords(source.filter(({ path }) => path !== mealReminderRoute))).toBe(
+      'f8c426ceead69e48c7adf898363126003b7f30d6542198b2e2d9f820cf0a4aae',
+    )
+  })
+
   test('adds the complete five-route versioned family while the original96 and frozen93 remain pinned', () => {
     const source = sourceRecords(true, true),
       wrappers = wrapperRecords(true, true)

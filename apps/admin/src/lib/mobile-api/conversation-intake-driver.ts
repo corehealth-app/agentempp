@@ -17,6 +17,7 @@ import {
 import type { ConversationIntakeMediaNegotiation } from './conversation-intake-media-negotiation'
 import type { createConversationIntakeRecoveryStore } from './conversation-intake-recovery-store'
 import {
+  type ConversationIntakeScopePort,
   ConversationIntakeScopeRefusal,
   type createConversationIntakeStore,
 } from './conversation-intake-store'
@@ -48,6 +49,12 @@ export interface ConversationIntakeLookup {
   readonly inputHash: string
   readonly epoch: string
 }
+type IntakePersistence = Pick<ConversationIntakeDriverPorts, 'store' | 'recovery'>
+type GuardedIntakeDriverPorts = Omit<ConversationIntakeDriverPorts, keyof IntakePersistence> & {
+  /** The concrete stores invoke this observer on both sides of each physical RPC. */
+  readonly bindPersistence: (scope: ConversationIntakeScopePort) => IntakePersistence
+}
+
 export interface ConversationIntakeDriverPorts {
   /** Independent trusted capability. Negotiation alone never enables media. */
   readonly mediaEnabled?: () => boolean
@@ -164,19 +171,27 @@ function childReply(raw: TypedReply, child: Child, now: CurrentClinicalSnapshot)
   }
   return currentFeedback(value, now)
 }
-export function createConversationIntakeDriver(ports: ConversationIntakeDriverPorts) {
-  const store = Object.freeze({
-      read: ports.store.read.bind(ports.store),
-      admit: ports.store.admit.bind(ports.store),
-      capture: ports.store.capture.bind(ports.store),
-      claim: ports.store.claim.bind(ports.store),
-      seal: ports.store.seal.bind(ports.store),
-    }),
+export function createConversationIntakeDriver(
+  ports: ConversationIntakeDriverPorts | GuardedIntakeDriverPorts,
+) {
+  const injected =
+      'bindPersistence' in ports
+        ? null
+        : {
+            store: Object.freeze({
+              read: ports.store.read.bind(ports.store),
+              admit: ports.store.admit.bind(ports.store),
+              capture: ports.store.capture.bind(ports.store),
+              claim: ports.store.claim.bind(ports.store),
+              seal: ports.store.seal.bind(ports.store),
+            }),
+            recovery: Object.freeze({
+              read: ports.recovery.read.bind(ports.recovery),
+              reconcile: ports.recovery.reconcile.bind(ports.recovery),
+            }),
+          },
+    bindPersistence = 'bindPersistence' in ports ? ports.bindPersistence.bind(ports) : null,
     observe = ports.scope.observeCurrentScope.bind(ports.scope),
-    recovery = Object.freeze({
-      read: ports.recovery.read.bind(ports.recovery),
-      reconcile: ports.recovery.reconcile.bind(ports.recovery),
-    }),
     makeRouter = ports.createRouter.bind(ports),
     mediaEnabled = ports.mediaEnabled?.bind(ports) ?? (() => false),
     domains = Object.freeze({
@@ -239,6 +254,32 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
       } catch (error) {
         await current()
         throw error
+      }
+    }
+    const persistence =
+      bindPersistence?.({
+        async checkCurrentScope(identity) {
+          if (!isDeepStrictEqual(identity, id)) {
+            closed ??= failure('conversation_intake_scope_changed')
+            throw closed
+          }
+          await current()
+          return true
+        },
+      }) ?? injected
+    if (!persistence) throw failure('conversation_intake_unavailable', 503)
+    const operationPersistence = persistence
+
+    async function persist<T>(fn: (persistence: IntakePersistence) => PromiseLike<T>): Promise<T> {
+      // The concrete stores clone the transport result before the same scope
+      // observer runs again. Injected ports still need the outer fence.
+      if (!bindPersistence) return call(() => fn(operationPersistence))
+      try {
+        return await fn(operationPersistence)
+      } catch (error) {
+        // The stores normalize observer refusals. Preserve the original error
+        // latched by this operation, including on a direct read.
+        throw closed ?? error
       }
     }
     function pending(
@@ -309,7 +350,7 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
           if (!turnReply && method === 'submit' && submitted) {
             let source = captured
             if (!source) {
-              const replay = await call(() => store.capture(submitted, id.epoch))
+              const replay = await persist(({ store }) => store.capture(submitted, id.epoch))
               if ('context' in replay)
                 source = parseConversationIntakeSource(submitted, selection.intake, {
                   source_hash: replay.source_hash,
@@ -383,7 +424,7 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
       })
     }
     async function readOnly(afterUnknown = false) {
-      const row = ownedRead(await call(() => store.read(id)))
+      const row = ownedRead(await persist(({ store }) => store.read(id)))
       if (row?.selection) return selected(row.selection, 'read')
       if (row?.command.input.source.channel === 'media' && !activateMedia())
         return mediaHold(row.intake)
@@ -404,7 +445,9 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
       const sourceHash = row.source_hash
       if (!row.claimed || sourceHash === null)
         return pending('routing_reconciliation_required', row.intake)
-      const proof = await call(() => recovery.read(row.command, row.intake, sourceHash))
+      const proof = await persist(({ recovery }) =>
+        recovery.read(row.command, row.intake, sourceHash),
+      )
       function refusal(action: string) {
         if (['stale_epoch', 'input_conflict', 'source_conflict', 'claim_conflict'].includes(action))
           throw failure('conversation_intake_changed')
@@ -418,7 +461,7 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
       } | null = proof.result
       // A concurrent real selection always wins. The private routing proof is
       // never itself a selection, child identity, factual record or public ACK.
-      let actual = ownedRead(await call(() => store.read(id)))
+      let actual = ownedRead(await persist(({ store }) => store.read(id)))
       if (actual?.selection) return selected(actual.selection, 'submit')
       if (!actual?.claimed || actual.source_hash !== sourceHash)
         throw failure('conversation_intake_changed')
@@ -426,10 +469,10 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
         // SQL alone owns the lease clock and60s policy. One POST reconciliation
         // may close an interrupted claim; GET and uncertain-outcome catch never
         // enter this branch or repeat a provider call.
-        const result = await call(() =>
+        const result = await persist(({ recovery }) =>
           recovery.reconcile(row.command, row.intake, sourceHash, claimId),
         )
-        actual = ownedRead(await call(() => store.read(id)))
+        actual = ownedRead(await persist(({ store }) => store.read(id)))
         if (actual?.selection) return selected(actual.selection, 'submit')
         if (!('result' in result)) return refusal(result.action)
         routing = result.result.result
@@ -439,9 +482,11 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
       // Resume the SAME immutable result/claim only. Quota/day/source guards
       // remain in the actual seal; no recapture or paid reclassification.
       const decision = parseConversationIntakeRoutingDecision(routing.decision),
-        sealed = await call(() => store.seal(row.command, id.epoch, sourceHash, claimId, decision))
+        sealed = await persist(({ store }) =>
+          store.seal(row.command, id.epoch, sourceHash, claimId, decision),
+        )
       if (!('selection' in sealed)) {
-        const current = ownedRead(await call(() => store.read(id)))
+        const current = ownedRead(await persist(({ store }) => store.read(id)))
         if (current?.selection) return selected(current.selection, 'submit')
         return pending(sealed.action, row.intake, 'held')
       }
@@ -452,8 +497,8 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
     }
     return {
       id,
-      current,
       call,
+      persist,
       pending,
       mediaHold,
       ownedRead,
@@ -504,19 +549,19 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
           command,
         )
       try {
-        const prior = op.ownedRead(await op.call(() => store.read(op.id)))
+        const prior = op.ownedRead(await op.persist(({ store }) => store.read(op.id)))
         if (prior?.selection) return await op.selected(prior.selection, 'submit')
         if (prior?.command.input.source.channel === 'media' && !op.activateMedia())
           return op.mediaHold(prior.intake)
         if (prior?.claimed) return await op.recover(prior)
         let binding = prior?.intake
         if (!binding) {
-          const admitted = await op.call(() => store.admit(command, epoch))
+          const admitted = await op.persist(({ store }) => store.admit(command, epoch))
           if (!('intake' in admitted)) return op.pending(admitted.action, null, 'held')
           binding = admitted.intake
           sameBinding(binding, op.id)
         }
-        const captured = await op.call(() => store.capture(command, epoch))
+        const captured = await op.persist(({ store }) => store.capture(command, epoch))
         if (!('context' in captured)) return op.pending(captured.action, binding, 'held')
         const source = parseConversationIntakeSource(command, binding, {
           source_hash: captured.source_hash,
@@ -528,18 +573,19 @@ export function createConversationIntakeDriver(ports: ConversationIntakeDriverPo
           return op.mediaHold(binding)
         const router = makeRouter(),
           route = router.route.bind(router)
-        const claim = await op.call(() => store.claim(command, epoch, source.sourceHash))
+        const claim = await op.persist(({ store }) =>
+          store.claim(command, epoch, source.sourceHash),
+        )
         if (claim.action === 'already_claimed') {
-          const actual = op.ownedRead(await op.call(() => store.read(op.id)))
+          const actual = op.ownedRead(await op.persist(({ store }) => store.read(op.id)))
           if (actual?.selection) return await op.selected(actual.selection, 'submit')
           return actual?.claimed
             ? await op.recover(actual)
             : op.pending('routing_reconciliation_required', binding)
         }
         if (claim.action !== 'claimed') return op.pending(claim.action, binding, 'held')
-        await op.current()
         const decision = parseConversationIntakeRoutingDecision(await op.call(() => route(source)))
-        const sealed = await op.call(() =>
+        const sealed = await op.persist(({ store }) =>
           store.seal(command, epoch, source.sourceHash, claim.claim_id, decision),
         )
         if (!('selection' in sealed)) return op.pending(sealed.action, binding, 'held')

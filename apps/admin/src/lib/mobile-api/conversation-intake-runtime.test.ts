@@ -528,6 +528,12 @@ describe('private request-bound intake runtime', () => {
       api = h.create()
     expect(await api.read()).toMatchObject({ status: 'absent' })
     expect(h.rpc.mock.calls.map(([name]) => name)).toEqual(['read_conversation_intake'])
+    const [rpcOrder] = h.rpc.mock.invocationCallOrder
+    if (rpcOrder === undefined) throw new Error('Expected one physical read')
+    const [before, after] = h.capture.mock.invocationCallOrder
+    expect(h.capture).toHaveBeenCalledTimes(2)
+    expect(before).toBeLessThan(rpcOrder)
+    expect(after).toBeGreaterThan(rpcOrder)
     expect(h.createRouter).not.toHaveBeenCalled()
     expect(h.route).not.toHaveBeenCalled()
     expect(h.authPort.isAdmin).toHaveBeenCalledWith(h.auth.authUserId)

@@ -242,29 +242,18 @@ export function createConversationIntakeRuntime(
   // Generated DB types do not yet declare these five names. Keep that transport
   // cast local and narrow; store codecs still validate every physical response.
   const rpc = db.rpc.bind(db) as unknown as ConversationIntakeRPCPort['rpc'],
-    scopePort = Object.freeze({
-      async checkCurrentScope(identity: ConversationIntakeLookup) {
-        await observe(identity)
-        return true
-      },
-    }),
-    store = createConversationIntakeStore(
-      createVersionedConversationIntakePort(
-        { rpc },
-        {
-          enabled: trustedPrivateCatalogEnabled,
-          beforeAdmission: () => {
-            // A private media write requires this same sticky policy on every
-            // original Auth/owner/epoch observation, including recovery.
-            mediaAuthorityRequired = true
-            available()
-          },
-        },
-      ),
-      scopePort,
-    ),
     recoveryRPC = db.rpc.bind(db) as unknown as ConversationIntakeRecoveryRPCPort['rpc'],
-    recovery = createConversationIntakeRecoveryStore({ rpc: recoveryRPC }, scopePort),
+    intakePort = createVersionedConversationIntakePort(
+      { rpc },
+      {
+        enabled: trustedPrivateCatalogEnabled,
+        beforeAdmission: () => {
+          // Keep private media authority sticky across the existing RPC fences.
+          mediaAuthorityRequired = true
+          available()
+        },
+      },
+    ),
     // The existing meal facade resumes prepared effects through several RPCs.
     // Its RPCs are awaited (not builder-chained). Guard the request-owned client
     // seam as well as the outer service, preserving the real writers/codecs.
@@ -300,8 +289,10 @@ export function createConversationIntakeRuntime(
     meal = createConversationMealCommandService(mealDb, dependencies),
     workout = createConversationWorkoutCommandService(db, dependencies),
     driver = createConversationIntakeDriver({
-      store,
-      recovery,
+      bindPersistence: (scope) => ({
+        store: createConversationIntakeStore(intakePort, scope),
+        recovery: createConversationIntakeRecoveryStore({ rpc: recoveryRPC }, scope),
+      }),
       scope: { observeCurrentScope: observe },
       createRouter: makeRouter,
       earlierMealReceiptsSupported: ports.earlierMealReceiptsSupported === true,

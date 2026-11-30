@@ -4,7 +4,7 @@ import { replyFixture } from './__fixtures__/conversation-meal-reply'
 import { createConversationCurrentScope } from './conversation-current-scope'
 import { createConversationMealReplyScope } from './conversation-meal-reply-scope'
 
-function setup(parallelMappingReads = false) {
+function setup(parallelMappingReads = false, sharePendingObservation = false) {
   const f = replyFixture(),
     binding = { authUserId: f.auth.authUserId, ownerId: f.auth.userId, epoch: f.identity.epoch },
     auth = {
@@ -17,6 +17,7 @@ function setup(parallelMappingReads = false) {
       auth,
       clinical: { capture },
       parallelMappingReads,
+      sharePendingObservation,
     })
   return { ...f, binding, authPort: auth, capture, scope }
 }
@@ -99,6 +100,43 @@ describe('shared current conversation owner and epoch observation', () => {
     expect(f.capture).not.toHaveBeenCalled()
     expect(await f.scope.check(f.binding)).toBe(false)
     expect(f.authPort.verifyAccessToken).toHaveBeenCalledOnce()
+  })
+
+  it('shares only matching observations queued before the fresh lookup starts', async () => {
+    const f = setup(true, true)
+    let start = () => {}
+    let release = () => {}
+    const started = new Promise<void>((resolve) => {
+      start = resolve
+    })
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    f.capture.mockImplementationOnce(async () => {
+      start()
+      await blocked
+      return f.profile
+    })
+    const first = f.scope.check(f.binding)
+    const concurrent = f.scope.check(f.binding)
+    await started
+    const late = f.scope.check(f.binding)
+    f.authPort.isAdmin
+      .mockResolvedValueOnce(false) // Complete the first observation.
+      .mockResolvedValueOnce(true) // The later one must get a fresh read.
+    release()
+    expect(await Promise.all([first, concurrent, late])).toEqual([true, true, false])
+    expect(f.capture).toHaveBeenCalledTimes(1)
+    expect(await f.scope.check()).toBe(false)
+  })
+
+  it('does not share a queued observation across a different requested scope', async () => {
+    const f = setup(true, true)
+    const first = f.scope.check(f.binding)
+    const other = f.scope.check({ ...f.binding, ownerId: f.binding.authUserId })
+    const afterWrongOwner = f.scope.check(f.binding)
+    expect(await Promise.all([first, other, afterWrongOwner])).toEqual([true, false, false])
+    expect(f.capture).toHaveBeenCalledTimes(1)
   })
 
   it('serializes observations and permanently refuses a backwards profile clock', async () => {

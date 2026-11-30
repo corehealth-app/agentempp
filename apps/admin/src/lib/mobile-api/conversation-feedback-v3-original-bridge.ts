@@ -149,6 +149,7 @@ export function createConversationFeedbackV3OriginalBridge(
     c = dependencies.clinical ?? createSupabaseCurrentClinicalStateSource(sdk)
   const scopeDependencies: ConversationCurrentScopeDependencies = Object.freeze({
     parallelMappingReads: dependencies.parallelMappingReads === true,
+    sharePendingObservation: dependencies.sharePendingObservation === true,
     auth: Object.freeze({
       verifyAccessToken: a.verifyAccessToken.bind(a),
       loadPatient: a.loadPatient.bind(a),

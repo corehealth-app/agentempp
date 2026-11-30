@@ -30,6 +30,8 @@ export interface ConversationCurrentScopeDependencies {
   readonly clinical?: CurrentClinicalStateSource
   /** The caller's mapping ports must be independent, read-only lookups. */
   readonly parallelMappingReads?: boolean
+  /** Only for concurrent reads within one original request scope. */
+  readonly sharePendingObservation?: boolean
 }
 const identitySchema = z
   .object({
@@ -166,7 +168,8 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
         return snapshot(await capture(request))
       },
     }),
-    parallelMappingReads = dependencies.parallelMappingReads === true
+    parallelMappingReads = dependencies.parallelMappingReads === true,
+    sharePendingObservation = dependencies.sharePendingObservation === true
   let closed: MobileApiError | null = null,
     previous: bigint | null = null
   const checkMapping = async () => {
@@ -213,7 +216,8 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
       throw closed
     }
   }
-  let lane: Promise<void> = Promise.resolve()
+  let lane: Promise<void> = Promise.resolve(),
+    queued: ReturnType<typeof observeNow> | null = null
   function observe(scope?: Scope) {
     let wanted: Scope | undefined
     try {
@@ -222,7 +226,16 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
       closed = failure(503, 'conversation_scope_unavailable')
       return Promise.reject(closed)
     }
-    const work = lane.then(() => observeNow(wanted))
+    const share =
+      sharePendingObservation && (wanted === undefined || isDeepStrictEqual(wanted, expectedScope))
+    if (share && queued) return queued
+    const work = lane.then(() => {
+      // Stop accepting waiters before the first Auth read begins. A read that
+      // finishes during this observation must get its own later post-check.
+      if (queued === work) queued = null
+      return observeNow(wanted)
+    })
+    queued = share ? work : null
     lane = work.then(
       () => undefined,
       () => undefined,

@@ -294,7 +294,10 @@ export function createConversationIntakeRuntime(
           // The canonical store and its clinical reader already fence each
           // dispatch through the same sticky request authority. Avoid nesting
           // mealRpc's identical fences inside those guarded operations.
-          original: createConversationFeedbackV3OriginalBridge(db, who, epoch, scopeDependencies),
+          original: createConversationFeedbackV3OriginalBridge(db, who, epoch, {
+            ...scopeDependencies,
+            sharePendingObservation: true,
+          }),
         }),
     }),
     workout = createConversationWorkoutCommandService(db, dependencies),

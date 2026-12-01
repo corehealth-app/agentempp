@@ -1708,7 +1708,7 @@ final class FlowConversationModel {
     }
   }
 
-  func refresh() async {
+  func refresh(retryConnectionFailure: Bool = false) async {
     guard !isClosed, !Task.isCancelled else { return }
     let id = UUID()
     publicationID = id
@@ -1720,12 +1720,25 @@ final class FlowConversationModel {
         isRefreshing = false
       }
     }
-    do { try await controller.refreshSession(publisher(for: id)) } catch is CancellationError {
+    let publish = publisher(for: id)
+    do {
+      do {
+        try await controller.refreshSession(publish)
+      } catch let error as MobileAPITransportError where retryConnectionFailure
+        && (error == .network || error == .timeout)
+      {
+        // Restoring the grant is a GET. Keep the same publication fenced
+        // while iOS recovers the connection after opening from the background.
+        try await Task.sleep(for: .milliseconds(350))
+        try await visible(publicationID: id) {}
+        try await controller.refreshSession(publish)
+      }
+    } catch is CancellationError {
       return
     } catch { await showFailure(error, publicationID: id) }
   }
   func refreshConversation() async {
-    guard !isClosed else { return }
+    guard !isClosed, !isRefreshing, !Task.isCancelled else { return }
     // Foreground/permission refresh must not revoke an original's active grant
     // halfway through upload/processing. Auth invalidation remains synchronous.
     if neutralIntake?.isWorking == true || linkedVoiceInProgress {
@@ -1734,7 +1747,7 @@ final class FlowConversationModel {
     }
     deferredConversationRefresh = false
     neutralIntake?.suspendVisibility()
-    await refresh()
+    await refresh(retryConnectionFailure: true)
     if hasCurrentScope {
       if let identity = context?.identity { neutralIntake?.acceptParent(identity) }
       await loadConversationContent()

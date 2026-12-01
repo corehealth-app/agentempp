@@ -277,7 +277,7 @@ struct FlowConversationView: View {
   }
 
   private var isHistoryLoading: Bool {
-    isOpeningConversation || model.isLoadingUnifiedHistory || model.isLoadingHistory
+    isOpeningConversation || model.isRefreshing || model.isLoadingUnifiedHistory || model.isLoadingHistory
   }
 
   private var showsOpeningSkeleton: Bool {
@@ -847,7 +847,7 @@ struct FlowConversationView: View {
   private func failureText(_ failure: FlowConversationFailure) -> String {
     switch failure {
     case .offline:
-      english ? "No connection. Update when you can." : "Sem conexão. Atualize quando for possível."
+      english ? "I couldn’t reach Flow right now." : "Não consegui acessar o Flow agora."
     case .storage:
       model.pendingDraftID != nil
         ? (english

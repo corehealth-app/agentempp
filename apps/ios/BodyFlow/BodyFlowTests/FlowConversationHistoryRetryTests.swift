@@ -8,6 +8,68 @@ import Testing
 
   @MainActor @Suite("Explicit recovery of unavailable conversation history", .serialized)
   struct FlowConversationHistoryRetryTests {
+    private actor FirstSessionAttempt {
+      private var isFirst = true
+
+      func consume() -> Bool {
+        defer { isFirst = false }
+        return isFirst
+      }
+    }
+
+    @Test(arguments: [URLError.Code.networkConnectionLost, .timedOut])
+    func openingFromALunchReminderRecoversTheConversationAfterASingleTransportFailure(
+      _ transportFailure: URLError.Code
+    ) async throws {
+      let f = try await journalV3HTTPFixture()
+      defer { f.disk.remove() }
+      let lease = await f.http.lifecycle.leaseForRequest()
+      let session = try await FlowConversationSessionSource(
+        transport: f.http.transport, lifecycle: f.http.lifecycle, media: nil, store: f.disk.store,
+        keyVault: f.vault, neutralIntakeEnabled: true
+      ).open(expectedUserID: lease.userID)
+      defer { session.invalidateSynchronously() }
+      let before = await f.http.stub.requests.count
+      let noticeID = UUID()
+      let notice = try neutralHTTP([
+        "id": noticeID.uuidString.lowercased(), "local_date": "2026-12-01",
+        "meal_type": "almoco", "state": "pending",
+      ])
+      let page = try neutralHTTP(JSONSerialization.jsonObject(with: f.page))
+      let first = FirstSessionAttempt()
+      let sessionPath = "/api/mobile/v1/conversation/session"
+      let noticePath = "/api/mobile/v1/conversation/meal-reminders/\(noticeID.uuidString.lowercased())"
+      await f.http.stub.respond { request, _ in
+        switch request.url?.path {
+        case sessionPath:
+          if await first.consume() { throw URLError(transportFailure) }
+          return f.mealSession
+        case noticePath: return notice
+        case "/api/mobile/v1/conversation/journal": return page
+        case "/api/mobile/v1/conversation/intakes/session": return f.intakeSession
+        default: return .failure(404, "unsupported_fixture_path")
+        }
+      }
+      let reminder = FlowMealReminderModel {
+        MobileFlowMealReminderRepository(transport: f.http.transport.scoped(to: lease))
+      }
+      reminder.open(noticeID)
+      async let openConversation: Void = session.model.refreshConversation()
+      await reminder.refresh()
+      await openConversation
+
+      #expect(reminder.reminder?.mealType == .lunch)
+      #expect(session.model.failure == nil)
+      #expect(session.model.unifiedRows.count == 1)
+      #expect(session.model.neutralIntake?.isVisible == true)
+      let reads = await f.http.stub.requests.dropFirst(before)
+      #expect(reads.filter { $0.url?.path == sessionPath }.count == 2)
+      #expect(reads.filter { $0.url?.path == noticePath }.count == 1)
+      #expect(reads.allSatisfy { $0.httpMethod == "GET" && $0.httpBody == nil })
+      #expect(session.model.savedEffectRevision == 0)
+      await session.close()
+    }
+
     @Test(arguments: [false, true])
     func failedHistoryOffersAnEnabledReadRetryInTheActualRecoveryContent(_ english: Bool) async throws {
       let f = try await journalV3HTTPFixture()

@@ -5,13 +5,18 @@ struct FlowMealReminder: Codable, Equatable, Sendable {
         case pending, processing, resolved, expired
     }
 
+    enum Kind: String, Codable, Sendable { case activity }
+
     let id: UUID
     let localDate: String
-    let mealType: MealType
+    let mealType: MealType?
     let state: State
+    var kind: Kind? = nil
+
+    var isActivity: Bool { kind == .activity }
 
     enum CodingKeys: String, CodingKey {
-        case id, state
+        case id, state, kind
         case localDate = "local_date"
         case mealType = "meal_type"
     }
@@ -33,10 +38,14 @@ struct MobileFlowMealReminderRepository: FlowMealReminderProviding {
                 unauthorizedReplay: skip ? .never : .standard
             )
         }
-        guard response.data.id == id, response.data.mealType != .other else {
+        let notice = response.data
+        let validSubject = notice.isActivity
+            ? notice.mealType == nil
+            : notice.mealType != nil && notice.mealType != .other
+        guard notice.id == id, validSubject else {
             throw BodyFlowCapabilityError.serviceUnavailable
         }
-        return response.data
+        return notice
     }
 }
 
@@ -44,6 +53,8 @@ struct MobileFlowMealPushRepository: Sendable {
     private struct DeviceInput: Encodable {
         struct FlowMealGap: Encodable {
             let daytime_enabled: Bool
+            let activity_enabled: Bool
+            let evening_enabled: Bool
         }
         let installation_id: UUID
         let apns_environment: FlowMealPushEnvironment
@@ -66,12 +77,12 @@ struct MobileFlowMealPushRepository: Sendable {
     private static let devicesPath = "/api/mobile/v1/devices"
 
     func register(installation: UUID, environment: FlowMealPushEnvironment, token: Data,
-                  daytime: Bool) async throws {
+                  daytime: Bool, activity: Bool, evening: Bool) async throws {
         let input = DeviceInput(
             installation_id: installation,
             apns_environment: environment,
             apns_token: token.map { String(format: "%02x", $0) }.joined(),
-            flow_meal_gap: .init(daytime_enabled: daytime)
+            flow_meal_gap: .init(daytime_enabled: daytime, activity_enabled: activity, evening_enabled: evening)
         )
         let response: MobileResponse<Device> = try await transport.executeCapability {
             try MobileAPIRequest(method: .post, path: Self.devicesPath,

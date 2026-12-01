@@ -73,6 +73,22 @@ describe('meal reminder device push', () => {
     )
   })
 
+  it('uses a separate link for activity without showing activity on the lock screen', async () => {
+    const exchange = vi.fn<NonNullable<Parameters<typeof createFlowMealGapPush>[1]>>(async () => ({
+      status: 200,
+      reason: null,
+    }))
+    const send = createFlowMealGapPush(config, exchange, () => now)
+    expect(await send({ ...notice, activity: true })).toBe('accepted')
+    const [request] = exchange.mock.calls[0] ?? []
+    expect(request).toBeDefined()
+    expect(JSON.parse(request?.body ?? 'null')).toEqual({
+      aps: { alert: { title: 'Performe AI', body: 'Você tem uma mensagem do Flow.' } },
+      flow_activity_check_in: notice.id,
+      owner: notice.ownerKey,
+    })
+  })
+
   it.each([
     [410, 'Unregistered', 'unregistered'],
     [400, 'BadDeviceToken', 'rejected'],

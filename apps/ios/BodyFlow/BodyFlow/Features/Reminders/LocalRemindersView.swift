@@ -73,14 +73,18 @@ struct LocalRemindersView: View {
                    }))
             .accessibilityIdentifier("reminders.flow.enable")
             .disabled(flow.status == .updating)
-            if flow.enabled {
-                Toggle(english ? "Remind me during the day too" : "Lembrar durante o dia também",
-                       isOn: Binding(get: { flow.daytime }, set: { value in
-                           Task { await flow.setDaytime(value) }
-                       }))
-                .accessibilityIdentifier("reminders.flow.daytime")
-                .disabled(flow.status == .updating)
-            }
+            Toggle(english ? "Remind me about meals during the day" : "Lembrar refeições durante o dia",
+                   isOn: Binding(get: { flow.daytime }, set: { value in
+                       Task { await flow.setDaytime(value) }
+                   }))
+            .accessibilityIdentifier("reminders.flow.daytime")
+            .disabled(flow.status == .updating)
+            Toggle(english ? "Check in on scheduled workouts" : "Perguntar sobre o treino do dia",
+                   isOn: Binding(get: { flow.activity }, set: { value in
+                       Task { await flow.setActivity(value) }
+                   }))
+            .accessibilityIdentifier("reminders.flow.activity")
+            .disabled(flow.status == .updating)
             switch flow.status {
             case .off:
                 EmptyView()
@@ -99,11 +103,11 @@ struct LocalRemindersView: View {
                     .foregroundStyle(BodyFlowColor.secondaryText)
             case .unavailable:
                 Button(english ? "Retry reminder settings" : "Tentar atualizar lembretes") {
-                    Task { await flow.refresh(requestPermission: flow.enabled) }
+                    Task { await flow.refresh(requestPermission: flow.hasActivePreference) }
                 }
             }
         } header: {
-            Text(english ? "Flow meal reminders" : "Lembretes de refeições do Flow")
+            Text(english ? "Flow reminders" : "Lembretes do Flow")
         }
         .bodyFlowListRow()
     }

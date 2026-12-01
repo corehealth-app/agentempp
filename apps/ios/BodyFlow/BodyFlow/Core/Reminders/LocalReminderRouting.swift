@@ -20,8 +20,11 @@ struct LocalReminderTap: Equatable, Sendable {
     }
 
     init?(userInfo: [AnyHashable: Any]) {
-        if let rawID = userInfo["flow_meal_gap"] {
-            guard let identifier = rawID as? String, identifier.count == 36,
+        let mealID = userInfo["flow_meal_gap"]
+        let activityID = userInfo["flow_activity_check_in"]
+        if let rawID = mealID ?? activityID {
+            guard mealID == nil || activityID == nil,
+                  let identifier = rawID as? String, identifier.count == 36,
                   let id = UUID(uuidString: identifier),
                   let owner = userInfo["owner"] as? String,
                   owner.range(of: "^[0-9a-f]{8}$", options: .regularExpression) != nil

@@ -120,7 +120,7 @@ struct FlowConversationView: View {
       }
     }
     .onChange(of: model.savedEffectRevision) {
-      guard mealReminder?.answerMeal != nil else { return }
+      guard mealReminder?.isAnswering == true || mealReminder?.reminder?.isActivity == true else { return }
       Task { await mealReminder?.refresh() }
     }
     .onDisappear { model.cancelTransientWork() }

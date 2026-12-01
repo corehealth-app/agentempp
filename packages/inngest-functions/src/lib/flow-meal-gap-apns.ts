@@ -15,6 +15,7 @@ export interface FlowMealGapPushNotice {
   ownerKey: string
   language: 'pt-BR' | 'en-US'
   expiresAt: number
+  activity?: boolean
 }
 
 export type FlowMealGapPushOutcome = 'accepted' | 'retry' | 'unregistered' | 'rejected' | 'expired'
@@ -147,7 +148,7 @@ export function createFlowMealGapPush(
                   : 'Você tem uma mensagem do Flow.',
             },
           },
-          flow_meal_gap: notice.id,
+          [notice.activity ? 'flow_activity_check_in' : 'flow_meal_gap']: notice.id,
           owner: notice.ownerKey,
         }),
       })

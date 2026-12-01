@@ -39,6 +39,38 @@ struct FlowMealReminderTests {
         #expect(model.id == nil)
     }
 
+    @MainActor
+    @Test("An activity notification opens the authenticated conversation without a meal hint")
+    func opensActivityCheckIn() async throws {
+        let id = UUID()
+        let tap = try #require(LocalReminderTap(userInfo: [
+            "flow_activity_check_in": id.uuidString,
+            "owner": "ef7eaf73",
+        ]))
+        #expect(tap.destination == .flowMealGap(noticeID: id))
+        let inbox = LocalReminderRouteInbox()
+        inbox.receive(tap)
+        #expect(inbox.take(ownerKey: "another", flowOwnerKey: "01234567") == nil)
+        inbox.receive(tap)
+        #expect(inbox.take(ownerKey: "authenticated", flowOwnerKey: "ef7eaf73") == tap)
+
+        let activity = try JSONDecoder().decode(FlowMealReminder.self, from: Data("""
+        {"id":"\(id.uuidString)","local_date":"2026-12-01","kind":"activity","meal_type":null,"state":"pending"}
+        """.utf8))
+        let model = FlowMealReminderModel { ActivityFixture(result: activity) }
+        model.open(id)
+        await model.refresh()
+        #expect(model.reminder?.isActivity == true)
+        model.beginAnswer()
+        #expect(model.isAnswering)
+        #expect(model.answerMeal == nil)
+    }
+
+    private struct ActivityFixture: FlowMealReminderProviding {
+        let result: FlowMealReminder
+        func reminder(id: UUID, skip: Bool) -> FlowMealReminder { result }
+    }
+
     private actor Transport: MobileAPIEnvelopeExecuting {
         private(set) var method: HTTPMethod?
         private(set) var replay: MobileAPIUnauthorizedReplay?

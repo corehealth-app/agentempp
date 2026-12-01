@@ -12,6 +12,8 @@ final class FlowMealPushModel {
     private(set) var status: Status = .off
     private(set) var enabled: Bool
     private(set) var daytime: Bool
+    private(set) var activity: Bool
+    var hasActivePreference: Bool { enabled || daytime || activity }
     @ObservationIgnored private let ownerKey: String
     @ObservationIgnored private let environment: FlowMealPushEnvironment
     @ObservationIgnored private let provider: @Sendable () async throws -> MobileFlowMealPushRepository
@@ -21,6 +23,8 @@ final class FlowMealPushModel {
     @ObservationIgnored private var paused = false
     @ObservationIgnored private var confirmedToken: Data?
     @ObservationIgnored private var confirmedDaytime: Bool?
+    @ObservationIgnored private var confirmedActivity: Bool?
+    @ObservationIgnored private var confirmedEvening: Bool?
 
     init(ownerKey: String, environment: FlowMealPushEnvironment,
          provider: @escaping @Sendable () async throws -> MobileFlowMealPushRepository) {
@@ -28,9 +32,15 @@ final class FlowMealPushModel {
         self.environment = environment
         self.provider = provider
         let prefix = Self.prefix(ownerKey)
-        enabled = UserDefaults.standard.bool(forKey: prefix + ".enabled")
-        daytime = UserDefaults.standard.bool(forKey: prefix + ".daytime")
-        if enabled { status = .updating }
+        let preferences = UserDefaults.standard
+        let evening = preferences.bool(forKey: prefix + ".enabled")
+        enabled = evening
+        daytime = (evening || preferences.bool(forKey: prefix + ".independent"))
+            && preferences.bool(forKey: prefix + ".daytime")
+        activity = preferences.bool(forKey: prefix + ".activity")
+        preferences.set(daytime, forKey: prefix + ".daytime")
+        preferences.set(true, forKey: prefix + ".independent")
+        if hasActivePreference { status = .updating }
     }
 
     private static func prefix(_ ownerKey: String) -> String { "pai.flow-meal-push." + ownerKey }
@@ -56,10 +66,17 @@ final class FlowMealPushModel {
     }
 
     func setDaytime(_ value: Bool) async {
-        guard enabled, running == nil, !paused else { return }
+        guard running == nil, !paused else { return }
         daytime = value
         defaults.set(value, forKey: prefix + ".daytime")
-        await refresh(requestPermission: false)
+        await refresh(requestPermission: value)
+    }
+
+    func setActivity(_ value: Bool) async {
+        guard running == nil, !paused else { return }
+        activity = value
+        defaults.set(value, forKey: prefix + ".activity")
+        await refresh(requestPermission: value)
     }
 
     func refresh(requestPermission: Bool = false) async {
@@ -68,7 +85,7 @@ final class FlowMealPushModel {
             await running.value
             return
         }
-        guard enabled || mayHaveRegistration else { return }
+        guard hasActivePreference || mayHaveRegistration else { return }
         let task = Task { await sync(requestPermission: requestPermission) }
         running = task
         await task.value
@@ -98,7 +115,7 @@ final class FlowMealPushModel {
     }
 
     private func sync(requestPermission: Bool) async {
-        if !enabled {
+        if !hasActivePreference {
             await withdraw()
             return
         }
@@ -112,7 +129,7 @@ final class FlowMealPushModel {
                 if status != .unavailable { status = .permissionDenied }
                 return
             }
-            if confirmedToken == nil || confirmedDaytime != daytime { status = .updating }
+            if confirmedToken == nil || confirmedDaytime != daytime || confirmedActivity != activity || confirmedEvening != enabled { status = .updating }
             let repository = try await provider()
             let preferences = try await MobileReminderRepository(transport: repository.transport)
                 .notificationPreferences().data
@@ -123,13 +140,15 @@ final class FlowMealPushModel {
             let token = try await FlowMealPushRegistration.shared.token()
             try Task.checkCancellation()
             guard !paused else { return }
-            if confirmedToken != token || confirmedDaytime != daytime {
+            if confirmedToken != token || confirmedDaytime != daytime || confirmedActivity != activity || confirmedEvening != enabled {
                 mayHaveRegistration = true
                 try await repository.register(installation: installation, environment: environment,
-                                              token: token, daytime: daytime)
+                                              token: token, daytime: daytime, activity: activity, evening: enabled)
                 try Task.checkCancellation()
                 confirmedToken = token
                 confirmedDaytime = daytime
+                confirmedActivity = activity
+                confirmedEvening = enabled
             }
             status = .active
         } catch is CancellationError {
@@ -145,6 +164,8 @@ final class FlowMealPushModel {
         }
         confirmedToken = nil
         confirmedDaytime = nil
+        confirmedActivity = nil
+        confirmedEvening = nil
         do {
             if mayHaveRegistration {
                 status = .updating

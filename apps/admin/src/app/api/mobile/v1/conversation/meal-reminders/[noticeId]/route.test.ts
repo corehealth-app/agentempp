@@ -60,6 +60,14 @@ describe('Flow meal reminder read', () => {
     })
   })
 
+  it('returns an activity question without representing it as a meal', async () => {
+    const activity = { ...fixture, kind: 'activity', meal_type: null }
+    rpc.mockResolvedValue({ data: activity, error: null })
+    const response = await getNotice()
+    expect(response.status).toBe(200)
+    expect((await response.json()).data).toEqual(activity)
+  })
+
   it('treats absent and foreign notices the same', async () => {
     rpc.mockResolvedValue({ data: null, error: null })
     await expect(getNotice()).rejects.toMatchObject({ status: 404 })

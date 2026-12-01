@@ -33,6 +33,34 @@ describe('mobile meal gap reminder policy', () => {
     expect(selectFlowMealGap({ ...facts, skipped: new Set(['lanche']) })).toBeNull()
   })
 
+  it('asks about breakfast after its window even before the first daily nutrition snapshot', () => {
+    const morning = {
+      ...facts,
+      localHour: 11,
+      patternReliable: false,
+      expected: new Set<MealType>(),
+      registered: new Set<MealType>(),
+      lastMealLoggedAt: null,
+      dayProteinGrams: null,
+      dayProteinTargetGrams: null,
+    }
+    expect(selectFlowMealGap(morning)).toEqual({ mode: 'daytime', meal: 'cafe' })
+    expect(selectFlowMealGap({ ...morning, localHour: 10 })).toBeNull()
+    expect(selectFlowMealGap({ ...morning, skipped: new Set(['cafe']) })).toBeNull()
+  })
+
+  it('asks about overdue lunch even if breakfast met the protein threshold', () => {
+    const afternoon = {
+      ...facts,
+      localHour: 15,
+      dayProteinGrams: 70,
+      registered: new Set<MealType>(['cafe']),
+    }
+    expect(selectFlowMealGap(afternoon)).toEqual({ mode: 'daytime', meal: 'almoco' })
+    expect(selectFlowMealGap({ ...afternoon, registered: new Set(['cafe', 'almoco']) })).toBeNull()
+    expect(selectFlowMealGap({ ...afternoon, personalEndHours: { almoco: 15 } })).toBeNull()
+  })
+
   it('honors a later personal window for that meal', () => {
     expect(selectFlowMealGap({ ...facts, personalEndHours: { lanche: 18 } })).toBeNull()
     expect(
@@ -68,7 +96,7 @@ describe('mobile meal gap reminder policy', () => {
     { optedIn: false },
     { daytimeEnabled: false },
     { dayClosed: true },
-    { patternReliable: false },
+    { patternReliable: false, registered: new Set<MealType>(['cafe', 'almoco']) },
     { intakeProcessing: true },
     { dailyLimit: 0 },
     { localHour: 20 },

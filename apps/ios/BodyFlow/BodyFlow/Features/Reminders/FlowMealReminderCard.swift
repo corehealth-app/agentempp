@@ -26,7 +26,7 @@ struct FlowMealReminderCard: View {
                     Task { await model.refresh() }
                 }
                 .disabled(model.isWorking)
-            } else if model.reminder?.state == .pending && model.answerMeal == nil {
+            } else if model.reminder?.state == .pending && !model.isAnswering {
                 ViewThatFits(in: .horizontal) {
                     HStack { replyActions }
                     VStack(alignment: .leading) { replyActions }
@@ -41,13 +41,17 @@ struct FlowMealReminderCard: View {
 
     @ViewBuilder
     private var replyActions: some View {
-        Button(english ? "Tell Flow" : "Contar o que comi", action: reply)
+        Button(model.reminder?.isActivity == true
+               ? (english ? "Tell Flow" : "Contar minha atividade")
+               : (english ? "Tell Flow" : "Contar o que comi"), action: reply)
             .disabled(model.isWorking || !canAnswer)
         Button(english ? "Already logged" : "Já registrei") {
             Task { await model.refresh(alreadyLogged: true) }
         }
         .disabled(model.isWorking)
-        Button(english ? "I skipped it" : "Pulei") {
+        Button(model.reminder?.isActivity == true
+               ? (english ? "Not today" : "Hoje não")
+               : (english ? "I skipped it" : "Pulei")) {
             Task { await model.refresh(skip: true) }
         }
         .disabled(model.isWorking)
@@ -71,16 +75,28 @@ struct FlowMealReminderCard: View {
         case .expired:
             return english ? "The day for this reminder has ended." : "O dia desse lembrete já terminou."
         case .pending:
-            if model.answerMeal != nil {
+            guard let meal = notice.mealType else {
+                if model.isAnswering {
+                    return english ? "Tell me which activity you did and for how long."
+                        : "Me conte qual atividade você fez e por quanto tempo."
+                }
+                if model.hasNoMatchingMeal {
+                    return english ? "I haven’t found an activity in today’s diary yet."
+                        : "Ainda não encontrei uma atividade no diário de hoje."
+                }
+                return english ? "Have you done any physical activity today?"
+                    : "Você já fez atividade física hoje?"
+            }
+            if model.isAnswering {
                 return english ? "Tell me what you ate. You can type or send a photo or voice note."
                     : "Me conte o que você comeu. Pode escrever ou mandar uma foto ou um áudio."
             }
             if model.hasNoMatchingMeal {
-                return english ? "I haven’t found \(mealName(notice.mealType)) in today’s diary yet."
-                    : "Ainda não encontrei \(mealName(notice.mealType)) no diário de hoje."
+                return english ? "I haven’t found \(mealName(meal)) in today’s diary yet."
+                    : "Ainda não encontrei \(mealName(meal)) no diário de hoje."
             }
-            return english ? "How did \(mealName(notice.mealType)) go today?"
-                : "Como foi \(mealName(notice.mealType)) hoje?"
+            return english ? "How did \(mealName(meal)) go today?"
+                : "Como foi \(mealName(meal)) hoje?"
         }
     }
 

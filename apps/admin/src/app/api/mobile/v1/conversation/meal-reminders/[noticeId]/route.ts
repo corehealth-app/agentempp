@@ -4,12 +4,18 @@ import { createMobileRouteWithContext, type MobileRouteContext } from '@/lib/mob
 
 export const runtime = 'nodejs'
 
-const noticeSchema = z.object({
+const noticeBase = z.object({
   id: z.string().uuid(),
   local_date: z.string().date(),
-  meal_type: z.enum(['cafe', 'almoco', 'lanche', 'jantar', 'ceia']),
   state: z.enum(['pending', 'resolved', 'expired', 'processing']),
 })
+const noticeSchema = z.union([
+  noticeBase.extend({ kind: z.literal('activity'), meal_type: z.null() }),
+  noticeBase.extend({
+    kind: z.undefined(),
+    meal_type: z.enum(['cafe', 'almoco', 'lanche', 'jantar', 'ceia']),
+  }),
+])
 
 interface NoticeRouteContext {
   params: Promise<{ noticeId: string }>
@@ -29,7 +35,7 @@ async function reminder(context: MobileRouteContext, route: NoticeRouteContext, 
       'Flow meal reminders are unavailable',
     )
   }
-  const noticeId = noticeSchema.shape.id.parse((await route.params).noticeId)
+  const noticeId = noticeBase.shape.id.parse((await route.params).noticeId)
   if (skip) skipInput.parse(await readJsonBody(context.request))
   const { data, error } = await (
     context.supabase as unknown as {

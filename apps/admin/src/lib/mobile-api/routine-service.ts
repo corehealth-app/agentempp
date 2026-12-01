@@ -62,7 +62,12 @@ interface UpsertDeviceInput {
   installationId: string
   apnsEnvironment: 'sandbox' | 'production'
   apnsToken: string
-  flowMealGap?: { topic: string; daytimeEnabled: boolean }
+  flowMealGap?: {
+    topic: string
+    daytimeEnabled: boolean
+    activityEnabled?: boolean
+    eveningEnabled?: boolean
+  }
 }
 
 interface CreateReminderRepositoryInput extends CreateReminderInput {
@@ -230,6 +235,8 @@ export async function registerMobileDevice(
             flowMealGap: {
               topic: trustedTopic,
               daytimeEnabled: input.flow_meal_gap.daytime_enabled,
+              activityEnabled: input.flow_meal_gap.activity_enabled,
+              eveningEnabled: input.flow_meal_gap.evening_enabled,
             },
           }
         : {}),

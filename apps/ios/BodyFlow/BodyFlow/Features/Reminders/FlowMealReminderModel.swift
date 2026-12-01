@@ -10,6 +10,7 @@ final class FlowMealReminderModel {
     private(set) var isWorking = false
     private(set) var hasFailure = false
     private(set) var hasNoMatchingMeal = false
+    private(set) var isAnswering = false
     private(set) var answerMeal: ConversationMealCommand.MealType?
     @ObservationIgnored private let repository: @Sendable () async throws -> any FlowMealReminderProviding
     @ObservationIgnored private var operation: UUID?
@@ -25,8 +26,9 @@ final class FlowMealReminderModel {
     }
 
     func beginAnswer() {
-        guard reminder?.state == .pending, let meal = reminder?.mealType else { return }
-        answerMeal = ConversationMealCommand.MealType(rawValue: meal.rawValue)
+        guard let reminder, reminder.state == .pending else { return }
+        isAnswering = true
+        answerMeal = reminder.mealType.flatMap { ConversationMealCommand.MealType(rawValue: $0.rawValue) }
     }
 
     func dismiss() {
@@ -36,6 +38,7 @@ final class FlowMealReminderModel {
         isWorking = false
         hasFailure = false
         hasNoMatchingMeal = false
+        isAnswering = false
         answerMeal = nil
     }
 
@@ -59,7 +62,10 @@ final class FlowMealReminderModel {
             guard self.id == id, operation == attempt else { return }
             reminder = current
             hasNoMatchingMeal = alreadyLogged && current.state == .pending
-            if current.state != .pending { answerMeal = nil }
+            if current.state != .pending {
+                isAnswering = false
+                answerMeal = nil
+            }
         } catch is CancellationError {
             return
         } catch {

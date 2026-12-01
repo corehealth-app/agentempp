@@ -33,6 +33,18 @@ const defaultFirstReminderHour: Readonly<Record<MealType, number>> = {
   ceia: 24,
 }
 const hourMs = 3_600_000
+const mainMeals: readonly MealType[] = ['cafe', 'almoco']
+
+function isEligibleDaytimeMeal(meal: MealType, facts: FlowMealGapFacts): boolean {
+  if (mainMeals.includes(meal)) return true
+  return (
+    facts.lastMealLoggedAt !== null &&
+    facts.dayProteinGrams !== null &&
+    facts.dayProteinTargetGrams !== null &&
+    facts.dayProteinTargetGrams > 0 &&
+    facts.dayProteinGrams < 0.6 * facts.dayProteinTargetGrams
+  )
+}
 
 export function selectFlowMealGap(facts: FlowMealGapFacts): {
   mode: FlowMealGapMode
@@ -41,7 +53,6 @@ export function selectFlowMealGap(facts: FlowMealGapFacts): {
   if (
     !facts.optedIn ||
     facts.dayClosed ||
-    !facts.patternReliable ||
     facts.intakeProcessing ||
     facts.priorNotices.length >= facts.dailyLimit
   )
@@ -51,23 +62,20 @@ export function selectFlowMealGap(facts: FlowMealGapFacts): {
   const mode = beforeClose ? 'before_close' : 'daytime'
   const sentInMode = facts.priorNotices.filter((notice) => notice.mode === mode)
   if (beforeClose) {
-    if (sentInMode.length > 0) return null
+    if (!facts.patternReliable || sentInMode.length > 0) return null
   } else if (
     !facts.daytimeEnabled ||
     !isProactiveReminderHour(facts.localHour) ||
-    facts.lastMealLoggedAt === null ||
-    facts.now - facts.lastMealLoggedAt < 4 * hourMs ||
+    (facts.lastMealLoggedAt !== null && facts.now - facts.lastMealLoggedAt < 4 * hourMs) ||
     (facts.lastIntakeAt !== null && facts.now - facts.lastIntakeAt < hourMs) ||
-    facts.dayProteinGrams === null ||
-    facts.dayProteinTargetGrams === null ||
-    facts.dayProteinTargetGrams <= 0 ||
-    facts.dayProteinGrams >= 0.6 * facts.dayProteinTargetGrams ||
     sentInMode.length >= 2 ||
     sentInMode.some((notice) => facts.now - notice.at < 4 * hourMs)
   )
     return null
 
-  const missing = [...facts.expected]
+  const expected = facts.patternReliable ? facts.expected : mainMeals
+  const missing = [...expected]
+    .filter((meal) => beforeClose || isEligibleDaytimeMeal(meal, facts))
     .filter((meal) => !facts.registered.has(meal) && !facts.skipped.has(meal))
     .filter((meal) => !sentInMode.some((notice) => notice.meal === meal))
     .map((meal) => {

@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto'
 import { getGapForDate, getLocalDateString, getLocalHour, getPersonalMealWindows } from '@mpp/agent'
+import type { MealType } from '@mpp/core'
 import type { ServiceClient } from '@mpp/db'
 import { z } from 'zod'
 import { inngest } from '../client.js'
 import { assertClinicalStagingWorkerTarget } from '../lib/clinical-staging-worker-target.js'
 import { createWorkerSupabase } from '../lib/env.js'
 import { createFlowMealGapPush } from '../lib/flow-meal-gap-apns.js'
-import { type FlowMealGapFacts, selectFlowMealGap } from '../lib/flow-meal-gap-policy.js'
+import {
+  type FlowMealGapFacts,
+  type FlowMealGapMode,
+  selectFlowMealGap,
+} from '../lib/flow-meal-gap-policy.js'
 
 const instant = z.string().datetime({ offset: true })
 const activity = z.object({
   blocked: z.boolean(),
   last_intake_at: instant.nullable(),
+  activity_due: z.boolean().default(false),
   accepted: z.array(
     z.object({
       mode: z.enum(['daytime', 'before_close']),
@@ -70,7 +76,6 @@ async function deliverToTarget(
   const localHour = getLocalHour(target.timezone, instant)
   const daytime = localHour >= 10 && localHour < 20
   const beforeClose = localHour >= 21 && localHour < 24
-  if ((!daytime && !beforeClose) || (daytime && !target.daytime_enabled)) return false
   const localDate = getLocalDateString(target.timezone, instant)
   const rpc = gapRpc(db)
   const raw = await rpc('read_flow_meal_gap_activity', {
@@ -80,6 +85,12 @@ async function deliverToTarget(
   if (raw === null) return false
   const current = activity.parse(raw)
   if (current.blocked) return false
+  if (
+    current.activity_due &&
+    (await deliverNotice(db, target, topic, send, localDate, 'activity', null))
+  )
+    return true
+  if ((!daytime && !beforeClose) || (daytime && !target.daytime_enabled)) return false
 
   const gapPromise = getGapForDate(db, target.user_id, target.timezone, localDate)
   const windowsPromise = getPersonalMealWindows(db, target.user_id, target.timezone, instant, {
@@ -128,7 +139,19 @@ async function deliverToTarget(
     priorNotices: current.accepted.map((sent) => ({ ...sent, at: Date.parse(sent.at) })),
   })
   if (!decision) return false
+  return deliverNotice(db, target, topic, send, localDate, decision.mode, decision.meal)
+}
 
+async function deliverNotice(
+  db: ServiceClient,
+  target: Target,
+  topic: string,
+  send: PushEnvironments,
+  localDate: string,
+  mode: FlowMealGapMode | 'activity',
+  meal: MealType | null,
+) {
+  const rpc = gapRpc(db)
   const [identity, device] = await Promise.all([
     db.from('users').select('auth_user_id').eq('id', target.user_id).single(),
     db
@@ -151,8 +174,8 @@ async function deliverToTarget(
     p_device_id: target.device_id,
     p_topic: topic,
     p_date: localDate,
-    p_mode: decision.mode,
-    p_meal: decision.meal,
+    p_mode: mode,
+    p_meal: meal,
   })
   if (leased === null) return false
   const notice = claim.parse(leased)
@@ -164,6 +187,7 @@ async function deliverToTarget(
       ownerKey: createHash('sha256').update(authOwner).digest('hex').slice(0, 8),
       language: target.locale === 'en-US' ? 'en-US' : 'pt-BR',
       expiresAt: Date.parse(notice.expires_at),
+      activity: mode === 'activity',
     })) ?? 'retry'
   const finished = await rpc('finish_flow_meal_gap_notice', {
     p_id: notice.id,

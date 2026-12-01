@@ -150,22 +150,32 @@ struct TrainingExecutionView: View {
           : text("Há uma alteração pendente de confirmação.", "An update is awaiting confirmation.")
       )
       if let home = model.home, held.binding.matches(home.scope) {
+        let canCancelCompletion = held.kind == "finish" && model.supportsCompletion
         Text(
           text(
             "Tentar novamente recupera a mesma alteração, sem criar outra série.",
             "Retry recovers the same update without creating another set."))
-        Button(text("Tentar novamente", "Try again")) { Task { _ = await model.retryPending() } }
-          .disabled(model.isWorking).accessibilityIdentifier("training.execution.retry-pending")
-        if held.kind == "finish" && model.supportsCompletion {
+        if canCancelCompletion {
           Text(
             text(
               "Se a atividade já foi registrada, ela será preservada.",
               "If the activity was already recorded, it will be preserved."))
-          Button(text("Cancelar tentativa de conclusão", "Cancel completion attempt")) {
-            Task { _ = await model.cancelPendingCompletion() }
-          }
-          .disabled(model.isWorking).accessibilityIdentifier("training.execution.cancel-completion")
         }
+        BodyFlowActionGroup(surface: .surfaceElevated) {
+          Button(text("Tentar novamente", "Try again")) {
+            Task { _ = await model.retryPending() }
+          }
+          .buttonStyle(BodyFlowButtonStyle(role: .primary))
+          .accessibilityIdentifier("training.execution.retry-pending")
+          if canCancelCompletion {
+            Button(text("Cancelar tentativa de conclusão", "Cancel completion attempt")) {
+              Task { _ = await model.cancelPendingCompletion() }
+            }
+            .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+            .accessibilityIdentifier("training.execution.cancel-completion")
+          }
+        }
+        .disabled(model.isWorking)
       } else {
         Text(
           text(

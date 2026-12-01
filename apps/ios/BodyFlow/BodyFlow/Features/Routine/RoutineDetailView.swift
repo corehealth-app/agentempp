@@ -201,17 +201,17 @@ struct RoutineDetailView: View {
     }
 
     // Taken is the expected outcome (primary); snoozing keeps the item alive
-    // (secondary); skipping is the quiet exit (tertiary).
+    // (secondary); skipping is an alternative outcome (secondary).
     private var actionButtons: some View {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
             Text(copy("routine.actions.title"))
                 .font(BodyFlowTypography.cardTitle)
                 .foregroundStyle(BodyFlowColor.primaryText)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+            BodyFlowActionGroup(surface: .surfaceElevated) {
                 actionButton(.taken, title: copy("routine.action.taken"), role: .primary)
                 actionButton(.snoozed, title: copy("routine.action.snooze"), role: .secondary)
-                actionButton(.skipped, title: copy("routine.action.skip"), role: .tertiary)
+                actionButton(.skipped, title: copy("routine.action.skip"), role: .secondary)
             }
         }
     }

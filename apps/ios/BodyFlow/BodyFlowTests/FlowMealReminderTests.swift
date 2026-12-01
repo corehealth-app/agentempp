@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import BodyFlow
 
@@ -57,7 +58,7 @@ struct FlowMealReminderTests {
         let activity = try JSONDecoder().decode(FlowMealReminder.self, from: Data("""
         {"id":"\(id.uuidString)","local_date":"2026-12-01","kind":"activity","meal_type":null,"state":"pending"}
         """.utf8))
-        let model = FlowMealReminderModel { ActivityFixture(result: activity) }
+        let model = FlowMealReminderModel { NoticeFixture(result: activity) }
         model.open(id)
         await model.refresh()
         #expect(model.reminder?.isActivity == true)
@@ -66,7 +67,40 @@ struct FlowMealReminderTests {
         #expect(model.answerMeal == nil)
     }
 
-    private struct ActivityFixture: FlowMealReminderProviding {
+    @MainActor
+    @Test("Reminder choices remain separate and tappable with large text", arguments: [false, true])
+    func reminderChoicesAreDistinct(activity: Bool) async throws {
+        let id = UUID()
+        let notice = FlowMealReminder(
+            id: id, localDate: "2026-12-01", mealType: activity ? nil : .lunch,
+            state: .pending, kind: activity ? .activity : nil
+        )
+        let model = FlowMealReminderModel { NoticeFixture(result: notice) }
+        model.open(id)
+        await model.refresh()
+
+        let card = FlowMealReminderCard(
+            model: model, english: false, canAnswer: true, reply: {}, dismiss: {}
+        )
+        let labels = [
+            activity ? "Contar minha atividade" : "Contar o que comi",
+            "Já registrei",
+            activity ? "Hoje não" : "Pulei",
+        ]
+        for size in [DynamicTypeSize.large, .accessibility5] {
+            let nodes = SignUpRenderingProbe.nodes(card, width: 320, size: size)
+            let frames = try labels.map { label in
+                let button = try #require(nodes.first { $0.isButton && $0.isEnabled && $0.label == label })
+                #expect(button.frame.width >= 44 && button.frame.height >= 44)
+                return button.frame
+            }
+            #expect(!frames[0].intersects(frames[1]))
+            #expect(!frames[0].intersects(frames[2]))
+            #expect(!frames[1].intersects(frames[2]))
+        }
+    }
+
+    private struct NoticeFixture: FlowMealReminderProviding {
         let result: FlowMealReminder
         func reminder(id: UUID, skip: Bool) -> FlowMealReminder { result }
     }

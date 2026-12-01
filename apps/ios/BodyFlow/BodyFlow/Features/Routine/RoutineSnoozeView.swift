@@ -28,16 +28,18 @@ struct RoutineSnoozeView: View {
 
             // The three presets share a row while they fit and stack when
             // the text grows; each keeps the 44 pt floor.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: BodyFlowSpacing.sm) {
-                    presetButton(15)
-                    presetButton(30)
-                    presetButton(60)
-                }
-                VStack(spacing: BodyFlowSpacing.sm) {
-                    presetButton(15)
-                    presetButton(30)
-                    presetButton(60)
+            BodyFlowActionGroup(surface: .surfaceElevated) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: BodyFlowSpacing.sm) {
+                        presetButton(15)
+                        presetButton(30)
+                        presetButton(60)
+                    }
+                    VStack(spacing: BodyFlowSpacing.sm) {
+                        presetButton(15)
+                        presetButton(30)
+                        presetButton(60)
+                    }
                 }
             }
 

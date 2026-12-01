@@ -352,22 +352,28 @@ struct FlowNeutralIntakeTranscriptContent: View {
         } else if !isRestoredQuestion(row) {
           Text(status(row)).accessibilityIdentifier("conversation.neutral.state")
         }
-        if row.state == .queued && row.hold == nil {
-          Button(english ? "Send original" : "Enviar original") {
-            Task { await model.sendQueued(intakeID: row.input.intakeID) }
-          }
-          Button(english ? "Discard unsent" : "Descartar não enviado", role: .destructive) {
-            Task { await model.discardUnsent(intakeID: row.input.intakeID) }
-          }
-        } else {
-          Button(reviewButtonLabel(row)) {
-            Task { await model.reconcile(intakeID: row.input.intakeID) }
-          }
-          if model.canContinue(intakeID: row.input.intakeID) {
-            Button(english ? "Continue the same original" : "Continuar o mesmo original") {
-              Task { await model.continueOriginal(intakeID: row.input.intakeID) }
+        BodyFlowActionGroup {
+          if row.state == .queued && row.hold == nil {
+            Button(english ? "Send original" : "Enviar original") {
+              Task { await model.sendQueued(intakeID: row.input.intakeID) }
             }
-            .accessibilityIdentifier("conversation.neutral.continue")
+            .buttonStyle(BodyFlowButtonStyle(role: .primary))
+            Button(english ? "Discard unsent" : "Descartar não enviado", role: .destructive) {
+              Task { await model.discardUnsent(intakeID: row.input.intakeID) }
+            }
+            .buttonStyle(BodyFlowButtonStyle(role: .destructive))
+          } else {
+            Button(reviewButtonLabel(row)) {
+              Task { await model.reconcile(intakeID: row.input.intakeID) }
+            }
+            .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+            if model.canContinue(intakeID: row.input.intakeID) {
+              Button(english ? "Continue the same original" : "Continuar o mesmo original") {
+                Task { await model.continueOriginal(intakeID: row.input.intakeID) }
+              }
+              .buttonStyle(BodyFlowButtonStyle(role: .primary))
+              .accessibilityIdentifier("conversation.neutral.continue")
+            }
           }
         }
       }

@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 struct FlowMealReminderCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let model: FlowMealReminderModel
     let english: Bool
     let canAnswer: Bool
@@ -22,15 +23,33 @@ struct FlowMealReminderCard: View {
                 .accessibilityLabel(english ? "Close reminder" : "Fechar lembrete")
             }
             if model.hasFailure || model.reminder?.state == .processing {
-                Button(english ? "Check again" : "Consultar de novo") {
-                    Task { await model.refresh() }
+                BodyFlowActionGroup {
+                    Button {
+                        Task { await model.refresh() }
+                    } label: {
+                        Label(english ? "Check again" : "Consultar de novo", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+                    .disabled(model.isWorking)
                 }
-                .disabled(model.isWorking)
             } else if model.reminder?.state == .pending && !model.isAnswering {
-                ViewThatFits(in: .horizontal) {
-                    HStack { replyActions }
-                    VStack(alignment: .leading) { replyActions }
+                BodyFlowActionGroup {
+                    Button(action: reply) {
+                        Label(replyTitle, systemImage: "bubble.left")
+                    }
+                    .buttonStyle(BodyFlowButtonStyle(role: .primary))
+                    .disabled(model.isWorking || !canAnswer)
+
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(spacing: BodyFlowSpacing.sm) { secondaryActions }
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: BodyFlowSpacing.sm) { secondaryActions }
+                            VStack(spacing: BodyFlowSpacing.sm) { secondaryActions }
+                        }
+                    }
                 }
+                .accessibilityIdentifier("conversation.reminder.actions")
             }
         }
         .padding(BodyFlowSpacing.md)
@@ -39,21 +58,32 @@ struct FlowMealReminderCard: View {
         .accessibilityIdentifier("conversation.meal-reminder")
     }
 
+    private var replyTitle: String {
+        if english { return "Tell Flow" }
+        return model.reminder?.isActivity == true ? "Contar minha atividade" : "Contar o que comi"
+    }
+
     @ViewBuilder
-    private var replyActions: some View {
-        Button(model.reminder?.isActivity == true
-               ? (english ? "Tell Flow" : "Contar minha atividade")
-               : (english ? "Tell Flow" : "Contar o que comi"), action: reply)
-            .disabled(model.isWorking || !canAnswer)
-        Button(english ? "Already logged" : "Já registrei") {
+    private var secondaryActions: some View {
+        Button {
             Task { await model.refresh(alreadyLogged: true) }
+        } label: {
+            Label(english ? "Already logged" : "Já registrei", systemImage: "checkmark.circle")
         }
+        .buttonStyle(BodyFlowButtonStyle(role: .secondary))
         .disabled(model.isWorking)
-        Button(model.reminder?.isActivity == true
-               ? (english ? "Not today" : "Hoje não")
-               : (english ? "I skipped it" : "Pulei")) {
+
+        Button {
             Task { await model.refresh(skip: true) }
+        } label: {
+            Label(
+                model.reminder?.isActivity == true
+                    ? (english ? "Not today" : "Hoje não")
+                    : (english ? "I skipped it" : "Pulei"),
+                systemImage: "minus.circle"
+            )
         }
+        .buttonStyle(BodyFlowButtonStyle(role: .secondary))
         .disabled(model.isWorking)
     }
 

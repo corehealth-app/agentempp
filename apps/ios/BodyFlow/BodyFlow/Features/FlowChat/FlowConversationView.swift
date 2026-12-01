@@ -440,20 +440,26 @@ struct FlowConversationView: View {
             FlowConversationThreadEventPresentation.question($0, english: english)
           } ?? questionText(question.reason)
         ).font(BodyFlowTypography.headline)
-        if model.canAnswerLinkedQuestion(parentID: question.commandID) {
-          Button(english ? "Answer Flow" : "Responder ao Flow") {
-            model.beginLinkedReply(parentID: question.commandID)
-          }
-          .accessibilityIdentifier("conversation.reply.answer-question")
-        } else if model.mealReplies == nil || question.observedQuestion == nil {
+        let canAnswerQuestion = model.canAnswerLinkedQuestion(parentID: question.commandID)
+        if !canAnswerQuestion && (model.mealReplies == nil || question.observedQuestion == nil) {
           Text(
             english
               ? "A linked reply is unavailable right now. Your original report is preserved and has not recorded a meal."
               : "A resposta vinculada está indisponível no momento. Seu relato original está preservado e não registrou uma refeição."
           )
         }
-        Button(english ? "Write an independent report" : "Escrever relato independente") {
-          model.beginIndependentReport()
+        BodyFlowActionGroup {
+          if canAnswerQuestion {
+            Button(english ? "Answer Flow" : "Responder ao Flow") {
+              model.beginLinkedReply(parentID: question.commandID)
+            }
+            .buttonStyle(BodyFlowButtonStyle(role: .primary))
+            .accessibilityIdentifier("conversation.reply.answer-question")
+          }
+          Button(english ? "Write an independent report" : "Escrever relato independente") {
+            model.beginIndependentReport()
+          }
+          .buttonStyle(BodyFlowButtonStyle(role: canAnswerQuestion ? .secondary : .primary))
         }
       }
       .padding(BodyFlowSpacing.md)

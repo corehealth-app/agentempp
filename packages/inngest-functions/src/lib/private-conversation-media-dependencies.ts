@@ -88,7 +88,10 @@ export function createPrivateMediaProcessingDependencies(
           ...(options.providerFetch ? { fetch: options.providerFetch } : {}),
           apiKey,
           heliconeApiKey: env.HELICONE_API_KEY,
-          model: config.model,
+          // The retired Gemini 2.5 route has no endpoints. Only this photo
+          // worker needs the replacement. Keep other configured models.
+          model:
+            config.model === 'google/gemini-2.5-flash' ? 'google/gemini-3.8-flash' : config.model,
           nutritionLabelModel: config.nutrition_label_model,
           prompts: config.prompts,
         })

@@ -140,7 +140,19 @@ export async function processPrivateConversationMedia(
                 contextText: claim.asset.context_text,
               }),
             )
-    } catch {
+    } catch (error) {
+      if (identity.kind === 'conversation_photo') {
+        const status =
+          typeof error === 'object' && error !== null && 'status' in error
+            ? error.status
+            : undefined
+        const diagnostic =
+          typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+            ? { category: 'provider_http', status }
+            : { category: 'analysis_failed' }
+        // Avoid the provider error body, which may contain media, prompts, or credentials.
+        console.warn('[flow-photo] analysis failed', diagnostic)
+      }
       return await fail('provider_error')
     }
     // Never mark failure after an uncertain completion: it may have committed.

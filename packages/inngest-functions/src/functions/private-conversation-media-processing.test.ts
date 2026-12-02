@@ -257,6 +257,28 @@ describe('private conversation processing with owner-bound leases', () => {
     expect(s.catalog.completeProcessing).not.toHaveBeenCalled()
   })
 
+  it('logs the upstream photo status without leaking its message, headers, or asset', async () => {
+    const s = setup()
+    s.deps.providers.analyzeImage.mockRejectedValue(
+      Object.assign(new Error('private diagnostic containing user content'), {
+        status: 402,
+        headers: { authorization: 'private credential' },
+      }),
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await expect(processPrivateConversationMedia(s.deps, input)).resolves.toEqual({
+        status: 'failed',
+        reason: 'provider_error',
+      })
+      expect(warn.mock.calls).toEqual([
+        ['[flow-photo] analysis failed', { category: 'provider_http', status: 402 }],
+      ])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('never marks failure or repeats the provider after an uncertain completion', async () => {
     const s = setup()
     s.catalog.completeProcessing.mockRejectedValue(new Error('private database diagnostic'))

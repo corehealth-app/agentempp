@@ -18,6 +18,7 @@ struct FlowConversationView: View {
   @State private var transcriptPositioning = FlowTranscriptPositioning()
   @State private var transcriptScrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
   @State private var isOpeningConversation = true
+  @State private var isTranscriptVisible = false
   @State private var isLoadingEarlierHistory = false
   @State private var earlierMessagesExpanded = false
   @State private var linkedRecordingCaption: String?
@@ -104,8 +105,10 @@ struct FlowConversationView: View {
         set: { if $0 == nil && model.mealEditor?.isPhotoAnswerForm != true { model.mealEditor?.dismiss() } }
       )
     ) { presentation in FlowConversationMealEditorView(model: presentation.model) }
+    .onAppear { isTranscriptVisible = true }
     .task {
       await model.resumeConversationView()
+      guard !Task.isCancelled else { return }
       isOpeningConversation = false
     }
     .task(id: mealReminder?.id) { await mealReminder?.refresh() }
@@ -123,7 +126,12 @@ struct FlowConversationView: View {
       guard mealReminder?.isAnswering == true || mealReminder?.reminder?.isActivity == true else { return }
       Task { await mealReminder?.refresh() }
     }
-    .onDisappear { model.cancelTransientWork() }
+    .onDisappear {
+      transcriptPositioning.transcriptDidDisappear(
+        visibleAnchor: transcriptScrollPosition.viewID(type: String.self))
+      isTranscriptVisible = false
+      model.cancelTransientWork()
+    }
     .onChange(of: model.isWorking) { _, busy in if !busy { Task { await model.loadHistory() } } }
     .onChange(of: model.neutralIntake?.historyRefreshID) { _, completedWork in
       if completedWork != nil { Task { await model.loadHistory() } }
@@ -232,6 +240,7 @@ struct FlowConversationView: View {
     transcriptScrollView
       .scrollPosition($transcriptScrollPosition, anchor: .top)
       .onScrollPhaseChange { _, phase, context in
+        guard isTranscriptVisible else { return }
         if phase == .interacting { transcriptPositioning.userScrolled() }
         if phase == .idle {
           let geometry = context.geometry
@@ -255,7 +264,9 @@ struct FlowConversationView: View {
         }
       }
       .onChange(of: transcriptPositionObservation, initial: true) { _, observation in
-        guard let anchor = transcriptPositioning.observe(observation) else { return }
+        let visibleAnchor = transcriptScrollPosition.viewID(type: String.self)
+        guard let anchor = transcriptPositioning.observe(observation, visibleAnchor: visibleAnchor)
+        else { return }
         scrollTranscript(to: anchor)
       }
   }
@@ -681,7 +692,7 @@ struct FlowConversationView: View {
       historyLoading: isHistoryLoading,
       localResultIDs: results, historicalAnchors: history,
       activeSendID: model.neutralIntake?.respondingIntakeID, opening: showsOpeningSkeleton,
-      acceptedIdentity: model.acceptedIdentity,
+      isVisible: isTranscriptVisible, acceptedIdentity: model.acceptedIdentity,
       authoritySuspensionRevision: model.authoritySuspensionRevision)
   }
 

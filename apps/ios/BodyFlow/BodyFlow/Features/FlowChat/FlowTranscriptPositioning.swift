@@ -20,6 +20,7 @@ struct FlowTranscriptPositioning {
     var historicalAnchors: [ResultID: String] = [:]
     var activeSendID: UUID? = nil
     var opening = false
+    var isVisible = true
     var acceptedIdentity: ConversationCommandContext.Identity? = nil
     var authoritySuspensionRevision: UInt64 = 0
   }
@@ -37,13 +38,15 @@ struct FlowTranscriptPositioning {
   private var readingEarlier = false
   private var userIsMoving = false
   private var userMovementRevision: UInt64 = 0
+  private var positionOnReturn: AuthorityRefreshPosition?
   private var pendingRefreshPosition: (
     identity: ConversationCommandContext.Identity, suspension: UInt64, position: AuthorityRefreshPosition
   )?
   var followsSendingMessage: Bool { activeSendID != nil && followedSend }
 
   func shouldPinLayoutToLatest(positionedAtBottom: Bool) -> Bool {
-    !readingEarlier && (positionedAtBottom || followsSendingMessage)
+    !readingEarlier && (positionedAtBottom || followsSendingMessage
+      || positionOnReturn?.anchor == Self.latestAnchor)
   }
 
   func positionBeforeAuthorityRefresh(visibleAnchor: String?) -> AuthorityRefreshPosition? {
@@ -152,7 +155,8 @@ struct FlowTranscriptPositioning {
     return observation.historyIDs.contains(anchor) ? anchor : nil
   }
 
-  mutating func observe(_ observation: Observation) -> String? {
+  mutating func observe(_ observation: Observation, visibleAnchor: String? = nil) -> String? {
+    guard observation.isVisible else { return nil }
     if owner != observation.owner {
       owner = observation.owner
       initiallyPositioned = false
@@ -164,6 +168,7 @@ struct FlowTranscriptPositioning {
       readingEarlier = false
       userIsMoving = false
       pendingRefreshPosition = nil
+      positionOnReturn = nil
       latestHistoryID = nil
       hasNewMessage = false
     }
@@ -209,6 +214,16 @@ struct FlowTranscriptPositioning {
       awaitingSendHistory = nil
       return Self.latestAnchor
     }
+    // A retained tab may lay out its transcript again while the history
+    // refreshes. Wait for the attached transcript and use its last read anchor.
+    if let position = positionOnReturn, !observation.historyLoading, !observation.historyIDs.isEmpty {
+      positionOnReturn = nil
+      if let anchor = positionAfterAuthorityRefresh(position, historyIDs: observation.historyIDs),
+        anchor == Self.latestAnchor || anchor != visibleAnchor
+      {
+        return anchor
+      }
+    }
     if !readingEarlier, let latest = newResults.last {
       initiallyPositioned = true
       let historical = historicalAnchor(latest, in: observation)
@@ -231,12 +246,20 @@ struct FlowTranscriptPositioning {
     return Self.latestAnchor
   }
 
+  mutating func transcriptDidDisappear(visibleAnchor: String?) {
+    userIsMoving = false
+    if positionOnReturn == nil {
+      positionOnReturn = positionBeforeAuthorityRefresh(visibleAnchor: visibleAnchor)
+    }
+  }
+
   mutating func userScrolled() {
     initiallyPositioned = true
     userIsMoving = true
     userMovementRevision &+= 1
     readingEarlier = true
     pendingRefreshPosition = nil
+    positionOnReturn = nil
     awaitingHistoryResult = nil
     awaitingSendHistory = nil
     followedSend = false
@@ -254,6 +277,7 @@ struct FlowTranscriptPositioning {
     readingEarlier = false
     userMovementRevision &+= 1
     pendingRefreshPosition = nil
+    positionOnReturn = nil
     hasNewMessage = false
     if activeSendID != nil { followedSend = true }
   }

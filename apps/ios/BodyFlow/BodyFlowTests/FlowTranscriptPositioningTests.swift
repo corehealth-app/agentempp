@@ -83,6 +83,56 @@ struct FlowTranscriptPositioningTests {
     #expect(policy.shouldPinLayoutToLatest(positionedAtBottom: true))
   }
 
+  @Test func historyArrivingWhileAnotherTabIsOpenPositionsOnlyOnReturn() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    #expect(policy.observe(snapshot(owner, loading: true)) == nil)
+    policy.transcriptDidDisappear(visibleAnchor: nil)
+
+    var loaded = snapshot(owner, history: ["latest", "old"])
+    loaded.isVisible = false
+    #expect(policy.observe(loaded) == nil)
+    loaded.isVisible = true
+    #expect(policy.observe(loaded) == FlowTranscriptPositioning.latestAnchor)
+    #expect(policy.observe(loaded) == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func returningFromAnotherTabRestoresTheSameReadingContext(_ readingEarlier: Bool) {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    let loaded = snapshot(owner, history: ["latest", "old"])
+    _ = policy.observe(loaded)
+    if readingEarlier {
+      policy.userScrolled()
+      _ = policy.userScrollSettled(atLatest: false)
+    }
+    policy.transcriptDidDisappear(visibleAnchor: "old")
+
+    let refreshing = snapshot(owner, history: loaded.historyIDs, loading: true)
+    #expect(policy.observe(refreshing) == nil)
+    let expected = readingEarlier ? "old" : FlowTranscriptPositioning.latestAnchor
+    #expect(policy.observe(loaded) == expected)
+    #expect(policy.observe(loaded) == nil)
+  }
+
+  @Test(arguments: [false, true])
+  func tabReturnDoesNotMoveTheReaderWhosePositionIsAlreadyPreserved(_ movedDuringLoad: Bool) {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    let loaded = snapshot(owner, history: ["latest", "old"])
+    _ = policy.observe(loaded)
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    policy.transcriptDidDisappear(visibleAnchor: "old")
+    if movedDuringLoad {
+      policy.userScrolled()
+      _ = policy.userScrollSettled(atLatest: false)
+    }
+    let currentAnchor = movedDuringLoad ? "latest" : "old"
+    #expect(policy.observe(loaded, visibleAnchor: currentAnchor) == nil)
+  }
+
   @Test func initialHistoryPositionsNewestOnlyAfterItsPageSettles() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()

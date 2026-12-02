@@ -26,8 +26,7 @@ struct ConversationMealItemEditDraft: Sendable {
     foodName = photoQuestion.name
     originalName = photoQuestion.name
     addsPhotoItem = true
-    originalReference = MealQuantityValue(
-      grams: photoQuestion.estimatedQuantityG, metadata: nil, name: photoQuestion.name)
+    originalReference = photoQuestion.estimate
   }
 
   /// A rename cannot carry a milk density or whey scoop to a different food.
@@ -35,6 +34,7 @@ struct ConversationMealItemEditDraft: Sendable {
   /// shown in grams; it is never re-read as a different unit or erased.
   var referenceChanged: Bool {
     guard let reference = originalReference.metadata else { return false }
+    if addsPhotoItem { return MealQuantityDisplay.photoVolumeReference(for: foodName) != reference }
     return reference.validated(for: foodName) == nil
   }
   private var displaysReference: Bool {
@@ -61,6 +61,28 @@ struct ConversationMealItemEditDraft: Sendable {
     // and unit of authorship until the person actually changes that text.
     guard explicitlyAuthored || text != quantityText(language: language) else { return }
     quantityEntry.setText(text, usesReference: displaysReference)
+  }
+  mutating func setPhotoVoiceQuantity(
+    _ quantity: FlowVoiceMealAnswer.Quantity, language: SupportedAppLanguage
+  ) throws {
+    let amount: Decimal
+    let usesVolume: Bool
+    switch quantity.unit {
+    case "g", "kg":
+      amount = quantity.amount * (quantity.unit == "kg" ? 1_000 : 1)
+      usesVolume = false
+    case "mL", "L":
+      guard originalReference.isVolume, !referenceChanged else { throw MealCaptureFailure.invalidInput }
+      amount = quantity.amount * (quantity.unit == "L" ? 1_000 : 1)
+      usesVolume = true
+    default: throw MealCaptureFailure.invalidInput
+    }
+    let reference = originalReference.presenting(grams: nil, inGrams: !usesVolume)
+    let text = MealProposalNumberParser.format(amount, language: language)
+    guard reference.grams(from: text, language: language) != nil else {
+      throw MealCaptureFailure.invalidInput
+    }
+    quantityEntry.setText(text, usesReference: usesVolume)
   }
   func canToggleQuantityUnit(language: SupportedAppLanguage) -> Bool {
     !referenceChanged && quantityEntry.canToggle(originalReference, language: language)

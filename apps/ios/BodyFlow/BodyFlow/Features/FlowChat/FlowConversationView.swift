@@ -67,7 +67,7 @@ struct FlowConversationView: View {
                 if editor.photoVoiceNeedsQuantity,
                   editor.quantityText(language: language).isEmpty
                 {
-                  Text(english ? "How many grams did you eat?" : "Quantos gramas você comeu?")
+                  Text(english ? "How much did you have?" : "Qual foi a quantidade?")
                 }
                 FlowConversationMealEditorContent(model: editor)
                   .disabled(model.linkedVoiceInProgress || linkedRecordingCaption != nil)

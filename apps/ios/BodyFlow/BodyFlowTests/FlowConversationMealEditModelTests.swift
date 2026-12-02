@@ -75,6 +75,27 @@ struct FlowConversationMealEditModelTests {
     }
     await model.close()
   }
+  @Test func photoQuestionShowsNaturalOrangeJuiceInMillilitersAndPreservesItsEstimate() throws {
+    let juice = ConversationMealGroupSnapshot.PhotoQuestion(
+      id: 4, name: "suco de laranja natural", estimatedQuantityG: 250)
+    var draft = ConversationMealItemEditDraft(photoQuestion: juice, anchorID: UUID())
+    #expect(draft.quantityUnit == "mL")
+    #expect(juice.estimate.label(language: .portugueseBrazil) == "≈ 240,85 mL")
+    #expect(draft.quantityText(language: .portugueseBrazil).hasPrefix("240,847"))
+    let request = try #require(draft.request(language: .portugueseBrazil))
+    #expect(request.quantityG == 250 && request.quantityBasis == .visualEstimate)
+
+    try draft.setPhotoVoiceQuantity(.init(amount: 200, unit: "mL"), language: .portugueseBrazil)
+    #expect(draft.request(language: .portugueseBrazil)?.quantityG == Decimal(2076) / 10)
+    try draft.setPhotoVoiceQuantity(.init(amount: 200, unit: "g"), language: .portugueseBrazil)
+    #expect(draft.request(language: .portugueseBrazil)?.quantityG == 200)
+
+    let unknown = ConversationMealGroupSnapshot.PhotoQuestion(
+      id: 5, name: "suco de laranja em pó", estimatedQuantityG: 20)
+    let unknownDraft = ConversationMealItemEditDraft(photoQuestion: unknown, anchorID: UUID())
+    #expect(unknownDraft.quantityUnit == "g")
+  }
+
   @Test(arguments: [false, true])
   func coldRestoredACKRefreshesOfficialReadersEvenWhileJournalIsUnavailable(_ knownConflict: Bool)
     async throws

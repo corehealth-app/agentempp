@@ -328,25 +328,16 @@ final class FlowConversationMealEditModel {
   func submitPhotoVoiceAnswer(
     _ transcript: String, for expectedForm: UUID, language: SupportedAppLanguage
   ) async throws {
-    guard photoVoiceAnswerFormID == expectedForm, draft != nil else {
+    guard photoVoiceAnswerFormID == expectedForm, var draft else {
       throw ConversationOutboxError.staleObservation
     }
     let answer = FlowVoiceMealAnswer.photo(transcript, language: language)
     guard answer.name != nil || answer.amount != nil else {
       throw MealCaptureFailure.nothingRecognized
     }
-    if let amount = answer.amount {
-      let grams: Decimal
-      switch amount.unit {
-      case "g": grams = amount.amount
-      case "kg": grams = amount.amount * 1_000
-      default: throw MealCaptureFailure.invalidInput
-      }
-      guard grams <= 9_999 else { throw MealCaptureFailure.invalidInput }
-      setQuantityText(MealProposalNumberParser.format(grams, language: language), language: language,
-        explicitlyAuthored: true)
-    }
-    if let name = answer.name { foodName = name }
+    if let name = answer.name { draft.foodName = name }
+    if let amount = answer.amount { try draft.setPhotoVoiceQuantity(amount, language: language) }
+    self.draft = draft
     // Only the same item's already-authored quantity may complete a name-only answer.
     // A detection without a reliable quantity requires the person to supply it.
     guard canSave(language: language) else {

@@ -168,7 +168,13 @@ struct FlowTranscriptPositioning {
       hasNewMessage = false
     }
 
-    let newResults = observation.localResultIDs.filter { !seenLocalResults.contains($0) }
+    let newResults = observation.localResultIDs.filter { result in
+      guard !seenLocalResults.contains(result) else { return false }
+      // Restoring a local acknowledgement for an older visible message is a
+      // refresh of that message, not a new response worth moving to.
+      guard let anchor = historicalAnchor(result, in: observation) else { return true }
+      return anchor == observation.historyIDs.first
+    }
     seenLocalResults.formUnion(observation.localResultIDs)
     guard !observation.opening else { return nil }
     if readingEarlier && !newResults.isEmpty { hasNewMessage = true }
@@ -216,7 +222,7 @@ struct FlowTranscriptPositioning {
       let anchor = historicalAnchor(result, in: observation)
     {
       awaitingHistoryResult = nil
-      return anchor
+      return anchor == observation.historyIDs.first ? anchor : nil
     }
 
     guard !initiallyPositioned, !observation.historyLoading else { return nil }

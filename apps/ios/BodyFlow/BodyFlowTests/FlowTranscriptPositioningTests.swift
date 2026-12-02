@@ -259,6 +259,16 @@ struct FlowTranscriptPositioningTests {
       policy.observe(snapshot(owner, history: [intake(first), "old"], local: [first])) == nil)
   }
 
+  @Test func reloadingAnEditedMealDoesNotFocusItsOlderPhoto() {
+    let owner = Owner()
+    let history = ["edited-lunch", "training-answer", "voice-answer", intake(first)]
+    var policy = FlowTranscriptPositioning()
+    #expect(policy.observe(snapshot(owner, history: Array(history.dropFirst())))
+      == FlowTranscriptPositioning.latestAnchor)
+    #expect(policy.observe(snapshot(owner, history: history, loading: true, local: [first])) == nil)
+    #expect(policy.observe(snapshot(owner, history: history, local: [first])) == nil)
+  }
+
   @Test func commandAcknowledgementUsesItsOwnAnchorAndThenTheActualHistoricalEventID() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()

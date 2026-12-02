@@ -130,6 +130,7 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
     let id: Int
     let name: String
     let estimatedQuantityG: Decimal?
+    var estimate: MealQuantityValue { .init(photoEstimate: estimatedQuantityG, name: name) }
   }
   /// Nil when the server has not negotiated photo review. Empty means no
   /// questions are available at this exact current revision.

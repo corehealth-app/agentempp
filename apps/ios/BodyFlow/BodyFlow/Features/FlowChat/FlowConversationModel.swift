@@ -1696,6 +1696,7 @@ final class FlowConversationModel {
         }
       }
     } catch {
+      guard !Task.isCancelled else { return }
       try? await lifecycle.performVisiblePatientStateOperation(lease: lease) {
         try self.lifetime.check()
         try context.withCurrentAuthority {

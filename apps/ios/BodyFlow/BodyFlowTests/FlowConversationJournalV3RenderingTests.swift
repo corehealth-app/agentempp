@@ -9,6 +9,23 @@ import Testing
 
   @MainActor @Suite("Cold reopened actual historical content")
   struct FlowConversationJournalV3RenderingTests {
+    @Test func photoReviewGroupsFiveUncertainItemsIntoOneCard() {
+      let questions: [ConversationMealGroupSnapshot.PhotoQuestion] = [
+        .init(id: 0, name: "carne bovina grelhada em tiras", estimatedQuantityG: 90),
+        .init(id: 1, name: "batata rústica assada", estimatedQuantityG: 80),
+        .init(id: 2, name: "tomate", estimatedQuantityG: 50),
+        .init(id: 3, name: "alface crespa", estimatedQuantityG: 30),
+        .init(id: 4, name: "suco de laranja natural", estimatedQuantityG: 250),
+      ]
+      let host = SignUpRenderingProbe.host(
+        FlowConversationPhotoReviewContent(questions: questions, english: false, canAnswer: true) { _ in },
+        width: 390, height: 600)
+      defer { host.detach() }
+      let nodes = host.nodes()
+      #expect(nodes.filter { $0.label.contains("Revisar 5 itens da foto") }.count == 1)
+      #expect(!nodes.contains { $0.label.contains("Era suco de laranja natural?") })
+    }
+
     @Test(arguments: [false, true])
     func ambiguousOriginalAttachmentShowsAnActionableQuestionWithoutAFailureHeading(
       _ english: Bool

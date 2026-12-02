@@ -35,6 +35,20 @@ struct MealQuantityDisplay: Codable, Hashable, Sendable {
     return self
   }
 
+  /// Photo review is a display and edit surface; this alias does not extend
+  /// the closed quantity-reference contract used by linked text questions.
+  static func photoVolumeReference(for name: String) -> MealQuantityDisplay? {
+    let normalized = name.folding(
+      options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR")
+    )
+    .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    let referenceName = normalized == "suco de laranja natural" ? "suco de laranja" : name
+    guard let reference = reference(for: referenceName), reference.unit == "mL" else {
+      return nil
+    }
+    return reference
+  }
+
   /// The same existing whole-name references used by display validation.
   /// Unknown names have no inferred liquid or household conversion.
   static func reference(for name: String) -> MealQuantityDisplay? {
@@ -79,6 +93,11 @@ struct MealQuantityValue: Equatable, Sendable {
   init(grams: Decimal?, metadata: MealQuantityDisplay?, name: String) {
     canonicalGrams = grams
     self.metadata = metadata?.validated(for: name)
+  }
+
+  init(photoEstimate grams: Decimal?, name: String) {
+    canonicalGrams = grams
+    metadata = MealQuantityDisplay.photoVolumeReference(for: name)
   }
 
   var usesReference: Bool { metadata != nil }

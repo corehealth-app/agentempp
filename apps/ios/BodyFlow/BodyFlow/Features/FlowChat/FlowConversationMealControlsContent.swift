@@ -8,31 +8,29 @@
     let model: FlowConversationModel
     let commandID: UUID
     var needsPhotoReview = false
-    @State private var userExpansion: Bool?
+    @State private var expanded = false
     @Environment(\.locale) private var locale
     private var english: Bool {
       BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates
     }
-    private var expanded: Bool {
-      userExpansion ?? (model.currentGroup(commandID: commandID) != nil
-        || model.groupUnavailable(commandID: commandID))
+    private struct DetailsRequest: Equatable {
+      let revision: Int
+      let needed: Bool
     }
     var body: some View {
       if model.canLoadMealDetails(commandID: commandID) {
-        if needsPhotoReview {
-          reviewQuestions
-        }
-        DisclosureGroup(isExpanded: Binding(
-          get: { expanded }, set: { userExpansion = $0 }
-        )) {
-          if expanded {
-            currentMeal
-              .task(id: model.knownEditRevision(commandID: commandID)) {
-                if !model.groupUnavailable(commandID: commandID) {
-                  await model.loadCurrentGroup(commandID: commandID)
-                }
-              }
+        if let group = model.currentGroup(commandID: commandID), group.actions.save.allowed,
+          let questions = group.photoReview, !questions.isEmpty
+        {
+          FlowConversationPhotoReviewContent(
+            questions: questions, english: english,
+            canAnswer: model.mealEditor?.canBeginEditing == true
+          ) { index in
+            Task { await model.beginPhotoAnswer(commandID: commandID, index: index) }
           }
+        }
+        DisclosureGroup(isExpanded: $expanded) {
+          currentMeal
         } label: {
           Label(english ? "Edit item" : "Editar item", systemImage: "pencil")
             .font(BodyFlowTypography.body)
@@ -41,37 +39,12 @@
         .padding(.horizontal, BodyFlowSpacing.sm)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("conversation.meal.controls.\(commandID.uuidString.lowercased())")
-        .task(id: model.knownEditRevision(commandID: commandID)) {
-          if needsPhotoReview && model.currentGroup(commandID: commandID) == nil {
-            await model.loadCurrentGroup(commandID: commandID)
-          }
-        }
-      }
-    }
-
-    @ViewBuilder private var reviewQuestions: some View {
-      if let group = model.currentGroup(commandID: commandID),
-        group.actions.save.allowed, let questions = group.photoReview
-      {
-        ForEach(questions) { item in
-          FlowChatBubble {
-            VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-              if let grams = item.estimatedQuantityG {
-                let amount = MealProposalNumberParser.format(grams,
-                  language: english ? .englishUnitedStates : .portugueseBrazil)
-                Text(english ? "Was that \(item.name)? I estimated about \(amount) g."
-                  : "Era \(item.name)? Pela foto, estimei cerca de \(amount) g.")
-              } else {
-                Text(english ? "Was that \(item.name)? How much did you eat?"
-                  : "Era \(item.name)? Quanto você comeu?")
-              }
-              Button(english ? "Answer Flow" : "Responder ao Flow") {
-                Task { await model.beginPhotoAnswer(commandID: commandID, index: item.id) }
-              }
-              .disabled(model.mealEditor?.canBeginEditing != true)
-              .accessibilityIdentifier("conversation.photo-review.answer.\(item.id)")
-            }
-          }
+        .task(id: DetailsRequest(
+          revision: model.knownEditRevision(commandID: commandID), needed: expanded || needsPhotoReview
+        )) {
+          guard expanded || needsPhotoReview, model.currentGroup(commandID: commandID) == nil,
+            !model.groupUnavailable(commandID: commandID) else { return }
+          await model.loadCurrentGroup(commandID: commandID)
         }
       }
     }
@@ -104,6 +77,73 @@
         }
       }
       .padding(.vertical, BodyFlowSpacing.sm)
+    }
+  }
+
+  /// One review card belongs to the photo. Each choice retains its original
+  /// server index so answering it updates only the selected pending item.
+  @MainActor
+  struct FlowConversationPhotoReviewContent: View {
+    let questions: [ConversationMealGroupSnapshot.PhotoQuestion]
+    let english: Bool
+    let canAnswer: Bool
+    let answer: (Int) -> Void
+    @State private var expanded = false
+
+    var body: some View {
+      FlowChatBubble {
+        if questions.count == 1, let item = questions.first {
+          row(item)
+        } else {
+          DisclosureGroup(isExpanded: $expanded) {
+            VStack(spacing: 0) {
+              ForEach(questions) { item in
+                Divider()
+                row(item)
+              }
+            }
+            .padding(.top, BodyFlowSpacing.sm)
+          } label: {
+            Text(english ? "Review \(questions.count) items from the photo"
+              : "Revisar \(questions.count) itens da foto")
+              .font(BodyFlowTypography.headline)
+          }
+          .tint(BodyFlowColor.accent)
+          .accessibilityIdentifier("conversation.photo-review.items")
+        }
+      }
+    }
+
+    private func row(_ item: ConversationMealGroupSnapshot.PhotoQuestion) -> some View {
+      let estimate = item.estimate
+      let language: SupportedAppLanguage = english ? .englishUnitedStates : .portugueseBrazil
+      return Button {
+        answer(item.id)
+      } label: {
+        HStack {
+          VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
+            Text(english ? "Was that \(item.name)?" : "Era \(item.name)?")
+              .foregroundStyle(BodyFlowColor.primaryText)
+            if let label = estimate.label(language: language) {
+              Text(estimate.usesReference ? label : "≈ \(label)")
+                .foregroundStyle(BodyFlowColor.secondaryText)
+            } else {
+              Text(english ? "Enter the amount" : "Informar quantidade")
+                .foregroundStyle(BodyFlowColor.secondaryText)
+            }
+          }
+          Spacer()
+          Image(systemName: "chevron.right")
+            .foregroundStyle(BodyFlowColor.accent)
+            .accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .padding(.vertical, BodyFlowSpacing.xs)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .disabled(!canAnswer)
+      .accessibilityIdentifier("conversation.photo-review.answer.\(item.id)")
     }
   }
 #endif

@@ -8,7 +8,8 @@
     let model: FlowConversationModel
     let commandID: UUID
     var needsPhotoReview = false
-    @State private var expanded = false
+    @State private var userExpansion: Bool?
+    @State private var hasOpenedLoadedDetails = false
     @Environment(\.locale) private var locale
     private var english: Bool {
       BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates
@@ -16,6 +17,12 @@
     private struct DetailsRequest: Equatable {
       let revision: Int
       let needed: Bool
+    }
+    private var detailsReady: Bool {
+      model.currentGroup(commandID: commandID) != nil || model.groupUnavailable(commandID: commandID)
+    }
+    private var expanded: Bool {
+      userExpansion ?? (hasOpenedLoadedDetails || detailsReady)
     }
     var body: some View {
       if model.canLoadMealDetails(commandID: commandID) {
@@ -29,7 +36,9 @@
             Task { await model.beginPhotoAnswer(commandID: commandID, index: index) }
           }
         }
-        DisclosureGroup(isExpanded: $expanded) {
+        DisclosureGroup(isExpanded: Binding(
+          get: { expanded }, set: { userExpansion = $0 }
+        )) {
           currentMeal
         } label: {
           Label(english ? "Edit item" : "Editar item", systemImage: "pencil")
@@ -39,6 +48,10 @@
         .padding(.horizontal, BodyFlowSpacing.sm)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("conversation.meal.controls.\(commandID.uuidString.lowercased())")
+        // Keep an open panel open while its invalidated details are re-read.
+        .onChange(of: detailsReady, initial: true) { _, ready in
+          if ready { hasOpenedLoadedDetails = true }
+        }
         .task(id: DetailsRequest(
           revision: model.knownEditRevision(commandID: commandID), needed: expanded || needsPhotoReview
         )) {

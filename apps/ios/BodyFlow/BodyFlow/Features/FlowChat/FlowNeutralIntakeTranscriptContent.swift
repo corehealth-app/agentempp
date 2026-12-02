@@ -330,9 +330,13 @@ struct FlowNeutralIntakeTranscriptContent: View {
 
   private func isEarlierMessage(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
     if isRestoredQuestion(row) { return true }
-    // A restored outbox entry has no admission timestamp until its history page is loaded.
-    return row.state != .queued && row.hold != .notRecorded && !belongsWithHistoricalMessage(row)
-      && model.latestSubmittedIntakeID != row.input.intakeID
+    guard row.hold != .notRecorded, !belongsWithHistoricalMessage(row),
+      model.latestSubmittedIntakeID != row.input.intakeID
+    else { return false }
+    // Restored attachments can be queued before an intake is admitted. Keep them with
+    // earlier messages so they do not appear after new replies. Unsent text stays visible.
+    if row.state == .queued, case .text = row.input.source { return false }
+    return true
   }
 
   private func isRestoredQuestion(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {

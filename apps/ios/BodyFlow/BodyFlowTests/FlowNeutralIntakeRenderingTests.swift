@@ -331,6 +331,26 @@ import Testing
         $0.httpMethod == "POST" && $0.url?.path.hasSuffix("/conversation/intakes") == true
       })
       await conversation.close()
+
+      let reopened = try await FlowConversationModel.open(
+        transport: f.http.transport, lifecycle: f.http.lifecycle, store: f.disk.store,
+        keyVault: f.vault,
+        media: .init(uploader: ConversationMediaUploaderProbe(), staging: staging),
+        neutralIntakeEnabled: true)
+      let restored = try #require(reopened.neutralIntake)
+      #expect(restored.pendingRows.contains { $0.input.intakeID == row.input.intakeID })
+      let collapsed = SignUpRenderingProbe.host(
+        FlowNeutralIntakeTranscriptContent(model: restored)
+          .environment(\.locale, Locale(identifier: "pt_BR")), width: 390, height: 900)
+      #expect(collapsed.nodes().contains { $0.label == "Mensagens anteriores para revisar" })
+      #expect(!collapsed.nodes().contains { $0.label == "Remover pendência" })
+      collapsed.detach()
+      let expanded = SignUpRenderingProbe.host(
+        FlowNeutralIntakeTranscriptContent(model: restored, restoredQuestionsExpanded: true)
+          .environment(\.locale, Locale(identifier: "pt_BR")), width: 390, height: 900)
+      #expect(expanded.nodes().contains { $0.label == "Remover pendência" && $0.isEnabled })
+      expanded.detach()
+      await reopened.close()
     }
 
     @Test(arguments: [false, true])

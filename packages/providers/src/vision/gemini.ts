@@ -655,7 +655,10 @@ export class GeminiVision {
         {
           model: this.model,
           temperature: 0,
-          max_tokens: 12,
+          ...(this.model === 'google/gemini-3.8-flash'
+            ? // Gemini 3 counts thinking and the visible label together.
+              { max_tokens: 512, reasoning: { effort: 'minimal', exclude: true } }
+            : { max_tokens: 12 }),
           messages: [
             { role: 'system', content: this.prompts.classifier },
             { role: 'user', content: [{ type: 'image_url', image_url: { url: imageUrl } }] },
@@ -665,6 +668,9 @@ export class GeminiVision {
       ),
       classified = (response.choices[0]?.message?.content ?? '').trim().toLowerCase()
     current()
+    if (!classified && response.choices[0]?.finish_reason === 'length') {
+      throw new Error('Conversation image classification incomplete')
+    }
     if (classified !== 'meal' && classified !== 'equipment' && classified !== 'nutrition_label')
       return parseConversationImageResult({
         schema: 'conversation.image-result.v1',

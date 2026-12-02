@@ -71,6 +71,7 @@ final class FlowNeutralIntakeModel {
   private var delivered: Set<UUID> = []
   private var pendingNotifications: Set<UUID> = []
   private var queuedIDs: Set<UUID> = []
+  private var failedMediaAnalysisIDs: Set<UUID> = []
   private var task: Task<Void, Never>?
   private var operationID = UUID()
   private var closed = false
@@ -257,6 +258,9 @@ final class FlowNeutralIntakeModel {
     return neutralText(draft, limit: 2000)
   }
   var pendingRows: [ConversationNeutralIntakeOutboxEntry] { isVisible ? entries : [] }
+  func mediaAnalysisFailed(intakeID: UUID) -> Bool {
+    isVisible && failedMediaAnalysisIDs.contains(intakeID)
+  }
   var savedRows: [FlowNeutralIntakeSavedRow] { isVisible ? records : [] }
   var terminalRows: [FlowNeutralIntakeTerminalRow] { isVisible ? terminalRecords : [] }
   func turnReply(intakeID: UUID) -> String? {
@@ -458,19 +462,19 @@ final class FlowNeutralIntakeModel {
       self.preparedCapture = nil
       self.selectedAttachment = nil
       self.durableOriginal = nil
-      try await self.process(original.input, identity: original.identity)
+      guard try await self.process(original.input, identity: original.identity) else { return }
       try await self.controller.send(intakeID: id, publish: publish)
     }
   }
   func sendQueued(intakeID: UUID) async {
-    guard
+    guard !mediaAnalysisFailed(intakeID: intakeID),
       let row = pendingRows.first(where: {
         $0.input.intakeID == intakeID && $0.state == .queued && $0.hold == nil
       })
     else { return }
     await run(respondingTo: intakeID, isNewSubmission: true) { id in
       let publish = self.publisher(id)
-      try await self.process(row.input, identity: self.parentIdentity)
+      guard try await self.process(row.input, identity: self.parentIdentity) else { return }
       try await self.controller.send(intakeID: intakeID, publish: publish)
     }
   }
@@ -558,6 +562,7 @@ final class FlowNeutralIntakeModel {
     records.removeAll()
     terminalRecords.removeAll()
     entries.removeAll()
+    failedMediaAnalysisIDs.removeAll()
     states.removeAll()
     continuationIDs.removeAll()
   }
@@ -626,8 +631,8 @@ final class FlowNeutralIntakeModel {
   }
   private func process(
     _ input: FlowNeutralIntakeInput, identity: ConversationCommandContext.Identity
-  ) async throws {
-    guard case .media = input.source else { return }
+  ) async throws -> Bool {
+    guard case .media = input.source else { return true }
     guard let mediaService, let context, isVisible, context.identity == identity else {
       throw ConversationOutboxError.invalidServerObservation
     }
@@ -638,10 +643,19 @@ final class FlowNeutralIntakeModel {
       }
     }
     mediaPhase = .processing
-    try await mediaService.process(input: input, expectedContext: identity, context: context)
+    do {
+      try await mediaService.process(input: input, expectedContext: identity, context: context)
+    } catch MealCaptureFailure.processingFailed {
+      guard isVisible, self.context?.identity == identity, !Task.isCancelled else {
+        throw CancellationError()
+      }
+      failedMediaAnalysisIDs.insert(input.intakeID)
+      return false
+    }
     guard isVisible, self.context?.identity == identity else {
       throw ConversationOutboxError.invalidServerObservation
     }
+    return true
   }
   private func publisher(_ id: UUID) -> ConversationNeutralIntakeController.Publisher {
     { [weak self] event in
@@ -665,6 +679,7 @@ final class FlowNeutralIntakeModel {
         terminalRecords.removeAll()
         visibleTurnReplies.removeAll()
         entries.removeAll()
+        failedMediaAnalysisIDs.removeAll()
         states.removeAll()
         prepared = nil
         draft = ""
@@ -681,6 +696,7 @@ final class FlowNeutralIntakeModel {
       entries = snapshot.entries
       heldIntakeCount = snapshot.heldIDs.count
       queuedIDs = Set(entries.map { $0.input.intakeID })
+      failedMediaAnalysisIDs.formIntersection(queuedIDs)
     case .queued(let id): queuedIDs.insert(id)
     case .saved(let publication):
       guard publication.context.identity == parentIdentity,

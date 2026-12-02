@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { GeminiVision } from './gemini.js'
 
-function fixture(contents: string[]) {
-  const vision = new GeminiVision({ apiKey: 'synthetic-vision-key' }),
+function fixture(contents: string[], model?: string) {
+  const vision = new GeminiVision({ apiKey: 'synthetic-vision-key', model }),
     create = vi.fn().mockImplementation(async () => ({
       choices: [{ message: { content: contents.shift() ?? 'unexpected extra request' } }],
       usage: { prompt_tokens: 10, completion_tokens: 5 },
@@ -126,6 +126,38 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     expect(result).not.toHaveProperty('consumed_quantity')
     expect(JSON.stringify(result)).not.toContain('raw_response')
     expect(h.create).toHaveBeenCalledTimes(2)
+  })
+  it('reserves space for a visible label on Gemini 3.8 without changing the meal analysis', async () => {
+    const h = fixture(
+      [
+        'meal',
+        JSON.stringify({
+          items: [{ name: 'banana', quantity_g_estimate: 125, confidence: 0.9 }],
+        }),
+      ],
+      'google/gemini-3.8-flash',
+    )
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      analysis: { type: 'meal', items: [{ name: 'banana', quantity_g_estimate: 125 }] },
+    })
+    expect(h.create.mock.calls[0]?.[0]).toMatchObject({
+      max_tokens: 512,
+      reasoning: { effort: 'minimal', exclude: true },
+    })
+    expect(h.create.mock.calls[1]?.[0]).not.toHaveProperty('reasoning')
+  })
+  it('treats an empty truncated classification as a reading failure', async () => {
+    const h = fixture([])
+    h.create.mockResolvedValueOnce({
+      choices: [{ finish_reason: 'length', message: { content: '' } }],
+    })
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).rejects.toThrow('Conversation image classification incomplete')
+    expect(h.create).toHaveBeenCalledOnce()
   })
   it('identifies equipment without inventing a performed workout or energy estimate', async () => {
     const h = fixture([

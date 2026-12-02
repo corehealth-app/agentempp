@@ -342,23 +342,38 @@ struct FlowNeutralIntakeTranscriptContent: View {
   }
 
   func pendingRow(_ row: ConversationNeutralIntakeOutboxEntry) -> some View {
-    VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+    let receivedAttachment = switch row.input.source {
+    case .media: true
+    case .text: false
+    }
+    let analysisFailed = model.mediaAnalysisFailed(intakeID: row.input.intakeID)
+    return VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
       if !historicalOriginalIntakeIDs.contains(row.input.intakeID) {
-        source(row.input, sent: false)
+        source(row.input, sent: receivedAttachment)
       }
       if model.respondingIntakeID != row.input.intakeID {
         if let question = pendingQuestion(for: row) {
           FlowChatBubble { Text(verbatim: question) }
         } else if !isRestoredQuestion(row) {
-          Text(status(row)).accessibilityIdentifier("conversation.neutral.state")
+          Text(status(row, receivedAttachment: receivedAttachment, analysisFailed: analysisFailed))
+            .accessibilityIdentifier("conversation.neutral.state")
         }
         BodyFlowActionGroup {
           if row.state == .queued && row.hold == nil {
-            Button(english ? "Send original" : "Enviar original") {
-              Task { await model.sendQueued(intakeID: row.input.intakeID) }
+            if !analysisFailed {
+              Button(receivedAttachment
+                ? (english ? "Resume analysis" : "Retomar análise")
+                : (english ? "Send original" : "Enviar original")
+              ) {
+                Task { await model.sendQueued(intakeID: row.input.intakeID) }
+              }
+              .buttonStyle(BodyFlowButtonStyle(role: .primary))
             }
-            .buttonStyle(BodyFlowButtonStyle(role: .primary))
-            Button(english ? "Discard unsent" : "Descartar não enviado", role: .destructive) {
+            Button(receivedAttachment
+              ? (english ? "Remove from queue" : "Remover pendência")
+              : (english ? "Discard unsent" : "Descartar não enviado"),
+              role: .destructive
+            ) {
               Task { await model.discardUnsent(intakeID: row.input.intakeID) }
             }
             .buttonStyle(BodyFlowButtonStyle(role: .destructive))
@@ -408,9 +423,21 @@ struct FlowNeutralIntakeTranscriptContent: View {
     if case .workout(.state(let state)) = response.result { return state.question?.text }
     return nil
   }
-  private func status(_ row: ConversationNeutralIntakeOutboxEntry) -> String {
+  private func status(
+    _ row: ConversationNeutralIntakeOutboxEntry, receivedAttachment: Bool, analysisFailed: Bool
+  ) -> String {
     if let value = model.state(intakeID: row.input.intakeID) { return status(value) }
     if row.hold == .notRecorded { return clarificationStatus }
+    if analysisFailed {
+      return english
+        ? "I couldn't analyze this attachment. You can send another one or tell me in a message."
+        : "Não consegui analisar este anexo. Você pode mandar outro ou me contar por texto."
+    }
+    if receivedAttachment && row.state == .queued {
+      return english
+        ? "Attachment received. No entry has been recorded yet."
+        : "Anexo recebido. O registro ainda está pendente."
+    }
     return row.state == .queued
       ? (english ? "Stored and not dispatched." : "Guardado e ainda não enviado.")
       : (english

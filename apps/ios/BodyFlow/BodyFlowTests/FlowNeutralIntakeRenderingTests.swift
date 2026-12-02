@@ -293,6 +293,46 @@ import Testing
       #expect(!host.nodes().contains { $0.label.contains("Sem indicação de refeição") })
       await model.close()
     }
+    @Test
+    func uploadedPhotoWithKnownAnalysisFailureDoesNotOfferToSendItAgain() async throws {
+      let f = try await neutralVisibleFixture()
+      defer { f.disk.remove() }
+      let staging = MediaStagingStore(temporaryDirectory: f.disk.directory)
+      let server = NeutralCaptureUnitServer(
+        sessions: f.server, kind: "conversation_photo", failProcessing: true)
+      await f.http.stub.respond { request, _ in try await server.reply(request) }
+      let conversation = try await FlowConversationModel.open(
+        transport: f.http.transport, lifecycle: f.http.lifecycle, store: f.disk.store,
+        keyVault: f.vault,
+        media: .init(uploader: ConversationMediaUploaderProbe(), staging: staging),
+        neutralIntakeEnabled: true)
+      let model = try #require(conversation.neutralIntake)
+      let bytes = Data([0xff, 0xd8, 0xff, 0xd9])
+      let file = try stageConversationSyntheticMedia(
+        staging: staging, data: bytes, fileExtension: "jpg")
+      try conversation.attach(
+        .init(fileURL: file, kind: .conversationPhoto, mimeType: "image/jpeg",
+          sizeBytes: bytes.count, duration: nil, channel: .camera),
+        expectedContext: #require(conversation.captureContext))
+      await model.submit()
+      let row = try #require(model.pendingRows.first)
+      let host = PremiumRenderingTestSupport.liveAccessibilityHost(
+        FlowNeutralIntakeTranscriptContent(model: model)
+          .environment(\.locale, Locale(identifier: "pt_BR")), width: 390)
+      defer { host.detach() }
+      let nodes = host.probe()
+      #expect(nodes.contains { $0.label.contains("Não consegui analisar este anexo") })
+      #expect(!nodes.contains { $0.label == "Guardado e ainda não enviado." })
+      #expect(!nodes.contains { $0.label == "Enviar original" })
+      await model.sendQueued(intakeID: row.input.intakeID)
+      let requests = await f.http.stub.requests
+      #expect(requests.filter { $0.url?.path.hasSuffix("/process") == true }.count == 1)
+      #expect(!requests.contains {
+        $0.httpMethod == "POST" && $0.url?.path.hasSuffix("/conversation/intakes") == true
+      })
+      await conversation.close()
+    }
+
     @Test(arguments: [false, true])
     func failedUploadHasOneUsableSendActionInsteadOfLookingUpAnUnqueuedMessage(
       _ loseTemporaryFile: Bool

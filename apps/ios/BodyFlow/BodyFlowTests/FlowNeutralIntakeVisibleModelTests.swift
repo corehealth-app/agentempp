@@ -951,18 +951,20 @@ actor NeutralCaptureUnitServer {
   private var processed = false
   private var loseProcessing: Bool
   private var failCreate: Bool
+  private let failProcessing: Bool
   private var processingProbe: (@Sendable () async throws -> Void)?
   func watchProcessing(_ probe: @escaping @Sendable () async throws -> Void) {
     processingProbe = probe
   }
   init(
     sessions: NeutralVisibleUnitServer, kind: String, loseProcessing: Bool = false,
-    failCreate: Bool = false
+    failCreate: Bool = false, failProcessing: Bool = false
   ) {
     self.sessions = sessions
     self.kind = kind
     self.loseProcessing = loseProcessing
     self.failCreate = failCreate
+    self.failProcessing = failProcessing
   }
   func reply(_ request: URLRequest) async throws -> ConversationHTTPReply {
     let path = request.url!.path
@@ -983,8 +985,10 @@ actor NeutralCaptureUnitServer {
         }
       }
       let asset: [String: Any] = [
-        "id": Self.assetID, "kind": kind, "status": processed ? "processed" : "uploaded",
-        "failure_stage": NSNull(), "failure_code": NSNull(),
+        "id": Self.assetID, "kind": kind,
+        "status": processed ? (failProcessing ? "failed" : "processed") : "uploaded",
+        "failure_stage": processed && failProcessing ? "processing" as Any : NSNull(),
+        "failure_code": processed && failProcessing ? "provider_error" as Any : NSNull(),
       ]
       if create {
         var pending = asset

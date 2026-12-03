@@ -177,6 +177,51 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     expect(h.create).toHaveBeenCalledTimes(3)
   })
 
+  it.each([
+    'batata frita tipo chips',
+    'Batatas fritas estilo chips',
+    'batata frita chips',
+  ])('uses the plated preparation for the ambiguous visual description %s', async (name) => {
+    const meal = JSON.stringify({
+      items: [{ name, quantity_g_estimate: 80, confidence: 0.87 }],
+      nutrition_label_visible: false,
+    })
+    const h = fixture(['meal', meal, meal])
+
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      analysis: {
+        items: [{ name: 'batata frita em rodelas', quantity_g_estimate: 80, confidence: 0.87 }],
+      },
+    })
+    expect((await h.vision.analyzeMeal(image)).items[0]?.name).toBe(name)
+  })
+
+  it.each([
+    { name: 'batata frita tipo chips industrializada', caption: undefined },
+    { name: 'batata frita tipo chips', caption: 'São chips industrializados da embalagem.' },
+    { name: 'batata doce frita tipo chips', caption: undefined },
+    { name: 'batata frita em rodelas', caption: undefined },
+  ])('preserves differentiated or explicitly described foods $name', async ({ name, caption }) => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [{ name, quantity_g_estimate: 80, confidence: 0.87 }],
+        nutrition_label_visible: false,
+      }),
+    ])
+
+    await expect(
+      h.vision.analyzeConversationImage(image, {
+        purposeEnabled: () => true,
+        userMessage: caption,
+      }),
+    ).resolves.toMatchObject({
+      analysis: { items: [{ name, quantity_g_estimate: 80, confidence: 0.87 }] },
+    })
+  })
+
   it('treats an empty truncated classification as a reading failure', async () => {
     const h = fixture([])
     h.create.mockResolvedValueOnce({

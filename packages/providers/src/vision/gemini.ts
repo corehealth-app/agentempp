@@ -374,7 +374,8 @@ const MEAL_RUNTIME_CONTRACT = `# CONTRATO RUNTIME VISION MEAL V1 — prevalece s
 const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos do Flow
 - Antes de fechar a lista, percorra todas as regiões do prato e examine as bordas e camadas visíveis dos alimentos sobrepostos, inclusive sob ovo, queijo e molhos.
 - Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
-- Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.`
+- Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.
+- Para fatias arredondadas de batata frita servidas no prato, use "batata frita em rodelas". Formato fino ou crocante não identifica um produto industrializado. Use "chips industrializados" apenas quando a embalagem do produto ou a legenda sustentarem essa identificação.`
 
 function appendRuntimeContract(prompt: string, contract: string): string {
   const marker = contract.split('\n', 1)[0]
@@ -816,7 +817,19 @@ export class GeminiVision {
       s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()
     const seen = new Map<string, number>()
     const items: VisionMealAnalysis['items'] = []
-    for (const it of itemsRaw) {
+    const photoWithoutProductContext =
+      purpose === 'conversation' && !userMessage?.trim() && parsed.nutrition_label_visible !== true
+    for (const observation of itemsRaw) {
+      // "Tipo chips" can describe only the cut of fried potato in an uncaptioned photo.
+      // Avoid turning this shape into the catalogue's industrial snack preparation.
+      const shape = photoWithoutProductContext
+        ? /^(\d+\s*[x×]\s*)?batatas? fritas? (?:(?:tipo|estilo) )?chips$/u.exec(
+            normName(observation.name),
+          )
+        : null
+      const it = shape
+        ? { ...observation, name: `${shape[1] ?? ''}batata frita em rodelas` }
+        : observation
       const key = normName(it.name)
       if (!key) {
         items.push(it)

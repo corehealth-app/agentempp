@@ -149,6 +149,34 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     })
     expect(h.create.mock.calls[1]?.[0]).not.toHaveProperty('reasoning')
   })
+  it('asks the meal model to inspect partially covered ingredients only for conversation photos', async () => {
+    const meal = JSON.stringify({
+      items: [
+        { name: 'presunto cozido fatiado', quantity_g_estimate: 15, confidence: 0.8 },
+        { name: 'queijo', quantity_g_estimate: 20, confidence: 0.7 },
+      ],
+      nutrition_label_visible: false,
+    })
+    const h = fixture(['meal', meal, meal])
+    const result = await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true })
+    await h.vision.analyzeMeal(image)
+
+    const conversationRequest = h.create.mock.calls[1]?.[0]
+    const regularRequest = h.create.mock.calls[2]?.[0]
+    expect(conversationRequest.messages[0].content).toContain('bordas e camadas visíveis')
+    expect(conversationRequest.messages[0].content).toContain(
+      'não presuma ingredientes pela receita',
+    )
+    expect(conversationRequest.temperature).toBe(0)
+    expect(regularRequest.messages[0].content).not.toContain('bordas e camadas visíveis')
+    expect(regularRequest.temperature).toBe(0.2)
+    expect(result).toMatchObject({
+      status: 'ready',
+      analysis: { items: [{ name: 'presunto cozido fatiado' }, { name: 'queijo' }] },
+    })
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+
   it('treats an empty truncated classification as a reading failure', async () => {
     const h = fixture([])
     h.create.mockResolvedValueOnce({

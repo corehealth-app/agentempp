@@ -371,6 +371,11 @@ const MEAL_RUNTIME_CONTRACT = `# CONTRATO RUNTIME VISION MEAL V1 — prevalece s
 - Se houver "Nutrition Facts" ou tabela nutricional legível, use nutrition_label_visible=true. Caso contrário, use false.
 - O JSON deve conter exatamente items, meal_context e nutrition_label_visible; cada item deve conter name, quantity_g_estimate e confidence.`
 
+const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos do Flow
+- Antes de fechar a lista, percorra todas as regiões do prato e examine as bordas e camadas visíveis dos alimentos sobrepostos, inclusive sob ovo, queijo e molhos.
+- Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
+- Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.`
+
 function appendRuntimeContract(prompt: string, contract: string): string {
   const marker = contract.split('\n', 1)[0]
   const markerIndex = marker ? prompt.indexOf(marker) : -1
@@ -688,7 +693,7 @@ export class GeminiVision {
       current()
       return projectConversationImageResult(classified, result)
     }
-    let meal = await this.analyzeMeal(imageUrl, userMessage, requestOptions)
+    let meal = await this.analyzeMeal(imageUrl, userMessage, requestOptions, 'conversation')
     current()
     if (meal.nutrition_label_visible) {
       try {
@@ -760,16 +765,21 @@ export class GeminiVision {
     imageUrl: string,
     userMessage?: string,
     requestOptions?: Pick<RequestOptions, 'signal' | 'timeout' | 'maxRetries'>,
+    purpose?: 'conversation',
   ): Promise<VisionMealAnalysis> {
     const start = Date.now()
+    const systemPrompt =
+      purpose === 'conversation'
+        ? `${this.prompts.meal}\n\n${CONVERSATION_MEAL_VISUAL_CHECK}`
+        : this.prompts.meal
     const completion = await this.client.chat.completions.create(
       {
         model: this.model,
-        temperature: 0.2,
+        temperature: purpose === 'conversation' ? 0 : 0.2,
         max_tokens: 2048,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: this.prompts.meal },
+          { role: 'system', content: systemPrompt },
           {
             role: 'user',
             content: [

@@ -720,6 +720,9 @@ export function consumedIngredientReference(name: string): string | null {
     return 'Pão, trigo, francês'
   if (/^(?:ovo frito|ovos fritos)$/u.test(whole)) return 'Ovo, de galinha, inteiro, frito'
   if (/^(?:ovo mexido|ovos mexidos)$/u.test(whole)) return 'Egg, whole, cooked, scrambled'
+  if (/^(?:batata frita|batatas fritas)$/u.test(whole)) return 'Batata, inglesa, frita'
+  if (/^alface crespa(?: crua)?$/u.test(whole)) return 'Alface, crespa, crua'
+  if (/^tomates? crus?$/u.test(whole)) return 'Tomate, com semente, cru'
   if (/^banana prata(?: crua)?$/u.test(whole)) return 'Banana, prata, crua'
   if (whole === 'cebola') return 'Cebola, crua'
   return null
@@ -751,12 +754,17 @@ const consumedCatalogueEstimates = new Map(
 export function consumedMealEstimateReference(name: string): string | null {
   const whole = normalizeFoodText(name)
   if (/^bananas?(?: cruas?)?$/u.test(whole)) return 'Bananas, raw'
+  if (/^tomates?$/u.test(whole)) return 'Tomate, com semente, cru'
   const catalogueEstimate = consumedCatalogueEstimates.get(whole)
   if (catalogueEstimate) return catalogueEstimate
   // TACO's fried preparation is a comparable for an unspecified filling.
   // Keep the original description and report the calculation as estimated.
   if (/^(?:pastel(?: frito)?|pasteis(?: fritos)?)(?: de feira)?$/u.test(whole))
     return 'Pastel, de carne, frito'
+  // TACO4:370 represents a comparable grilled steak. Do not infer the cut
+  // from the photo or replace the user's description with the reference name.
+  if (/^(?:bife (?:bovino )?grelhado|bifes (?:bovinos )?grelhados)$/u.test(whole))
+    return 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'
   if (/^cuscuz (?:nordestino|de milho)$/u.test(whole)) return 'Cuscuz, de milho, cozido com sal'
   return /^(?:bebidas? achocolatadas?|(?:bebidas?(?: (?:quentes?|frias?))?|cafe com leite) com (?:chocolate|achocolatado) em po)$/u.test(
     whole,

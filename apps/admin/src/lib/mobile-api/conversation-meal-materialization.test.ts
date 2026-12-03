@@ -620,6 +620,56 @@ describe('actual command interpretation materialization', () => {
     )
   })
 
+  it('keeps all identified foods in a photo of steak, egg, rice, fries and salad', async () => {
+    const foods = [
+      ['bife grelhado', 130, 'Carne, bovina, miolo de alcatra, sem gordura, grelhado', 370, 241.36],
+      ['ovo frito', 55, 'Ovo, de galinha, inteiro, frito', 635, 240.19],
+      ['arroz branco cozido', 120, 'Arroz, tipo 1, cozido', 160, 128.26],
+      ['batata frita', 90, 'Batata, inglesa, frita', 93, 267.16],
+      ['alface crespa', 25, 'Alface, crespa, crua', 78, 10.68],
+      ['tomate', 25, 'Tomate, com semente, cru', 157, 15.34],
+    ] as const
+    const photo = visualFixture(
+      foods.map(([name, grams]) => ({ name, quantity_g_estimate: grams, confidence: 0.9 })),
+    )
+    const references = foods.map(([, , name, id, kcal]) => ({
+      ...row(name, id),
+      kcal_per_100g: kcal,
+      ...(id === 160 ? { protein_g: 2.52, carbs_g: 28.06, fat_g: 0.23 } : {}),
+    }))
+    const state = calculationDb(references)
+    const searchKey = (value: string) =>
+      value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(',', '')
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data: references.filter(
+        (entry) => searchKey(String(params.search_term)) === searchKey(entry.name_pt),
+      ),
+      error: null,
+    }))
+    const meal = prepared(await materialize(photo, state))
+    const result = await calcMealMacros(
+      state.client,
+      meal.inputs.map((input) => input.calculation_input),
+      'BR',
+      OWNER,
+      {
+        consumptionPolicy: 'consumed-meal-v1',
+        sourceReader: photo.capture.sourceReader,
+        auditSink: photo.capture.auditSink,
+      },
+    )
+    expect(result.items).toMatchObject(
+      foods.map(([name, grams, , id]) => ({
+        food_name: name,
+        quantity_g: grams,
+        matched_taco_id: id,
+      })),
+    )
+    expect(result.items[0]?.source).toBe('llm_estimate')
+    expect(result.items[5]?.source).toBe('llm_estimate')
+    expect(result.user_warnings).toEqual([expect.stringContaining('arroz branco cozido')])
+  })
+
   it('keeps fried banana separate from raw fruit when the picture shows slices', async () => {
     const name = 'banana frita em rodelas'
     const f = visualFixture([{ name, quantity_g_estimate: 80, confidence: 0.92 }])

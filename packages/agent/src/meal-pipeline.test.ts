@@ -2614,6 +2614,72 @@ describe('generic fresh banana estimate', () => {
   })
 })
 
+describe('verified catalogue references for visible meal sides and grilled steak', () => {
+  it.each([
+    ['batata frita', 'Batata, inglesa, frita', 267.16, 90, 'canonical_fuzzy'],
+    ['alface crespa', 'Alface, crespa, crua', 10.68, 25, 'canonical_fuzzy'],
+    ['tomate', 'Tomate, com semente, cru', 15.34, 25, 'llm_estimate'],
+    [
+      'bife grelhado',
+      'Carne, bovina, miolo de alcatra, sem gordura, grelhado',
+      241.36,
+      130,
+      'llm_estimate',
+    ],
+  ] as const)('resolves %s using the verified food and retains its reported identity', async (name, reference, kcal, grams, source) => {
+    const db = makeMock({
+      [reference.toLowerCase()]: {
+        id: 1,
+        name_pt: reference,
+        similarity: 1,
+        kcal_per_100g: kcal,
+        protein_g: 10,
+        carbs_g: 0,
+        fat_g: 0,
+        fiber_g: 0,
+      },
+    })
+    const result = await calcMealMacros(
+      db,
+      [{ food_name: name, quantity_g: grams }],
+      'BR',
+      undefined,
+      {
+        consumptionPolicy: 'consumed-meal-v1',
+      },
+    )
+    expect(result.items).toMatchObject([
+      {
+        food_name: name,
+        matched_taco_name: reference,
+        matched_taco_id: 1,
+        quantity_g: grams,
+        source,
+      },
+    ])
+    expect(result.items[0]?.kcal).toBeCloseTo((kcal * grams) / 100, 0)
+    expect(result.user_warnings).toEqual([])
+  })
+
+  it('preserves explicit cuts, methods and recipe modifiers', () => {
+    for (const name of [
+      'bife de picanha grelhado',
+      'bife empanado',
+      'tomate assado',
+      'tomate seco',
+    ]) {
+      expect(consumedMealEstimateReference(name)).toBeNull()
+    }
+    for (const name of [
+      'batata doce frita',
+      'batata frita de air fryer',
+      'alface crespa refogada',
+    ]) {
+      expect(consumedIngredientReference(name)).toBeNull()
+    }
+  })
+})
+
 describe('consumed composition identity and mass', () => {
   it('preserves decimals when cleaning editorial catalogue commas', () => {
     expect(stripEditorialFoodCommas('Arroz, tipo 1, cozido')).toBe('Arroz tipo 1 cozido')

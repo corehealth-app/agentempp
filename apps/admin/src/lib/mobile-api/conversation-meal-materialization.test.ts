@@ -5,6 +5,7 @@ import {
   type MealCalcResult,
 } from '@mpp/agent'
 import type { Json, ServiceClient } from '@mpp/db'
+import { GeminiVision, parseConversationImageResult } from '@mpp/providers/vision'
 import { describe, expect, it, vi } from 'vitest'
 import { bindConversationCommand } from './conversation-command-contracts'
 import {
@@ -21,6 +22,7 @@ import {
 } from './conversation-meal-materialization'
 import { createBoundConversationMealCorrectionReader } from './conversation-meal-personal-correction'
 import type { CapturedConversationMealSource } from './conversation-meal-source'
+import { workoutDigest } from './conversation-workout-contracts'
 import { mobileQuantityDisplay } from './mobile-quantity-display'
 import { applyMobilePreparedDishEstimate } from './prepared-dish-estimate'
 
@@ -705,6 +707,119 @@ describe('actual command interpretation materialization', () => {
     expect(result.items[0]?.source).toBe('llm_estimate')
     expect(result.items[5]?.source).toBe('llm_estimate')
     expect(result.user_warnings).toEqual([expect.stringContaining('arroz branco cozido')])
+  })
+
+  it.each([
+    ['presunto cozido fatiado', 'queijo prato derretido', 'batata frita tipo chips'],
+    ['1x fatia de presunto', 'queijo mussarela fatiado', 'batatas fritas estilo chips'],
+    ['presunto cozido', 'queijo derretido', 'batata frita em rodelas'],
+  ])('calculates the same photo meal with varying labels and defers its cheese (%#)', async (ham, cheese, potato) => {
+    const observations = [
+      { name: ham, quantity_g_estimate: 15, confidence: 0.9 },
+      { name: cheese, quantity_g_estimate: 20, confidence: 0.9 },
+      { name: potato, quantity_g_estimate: 80, confidence: 0.9 },
+    ]
+    const completion = (content: string) =>
+      Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(completion('meal'))
+      .mockResolvedValueOnce(
+        completion(JSON.stringify({ items: observations, nutrition_label_visible: false })),
+      )
+    const vision = new GeminiVision({ apiKey: 'synthetic-key', fetch })
+    const response = await vision.analyzeConversationImage('data:image/jpeg;base64,synthetic', {
+      purposeEnabled: () => true,
+    })
+    const result = parseConversationImageResult(JSON.parse(JSON.stringify(response)))
+    if (result.status !== 'ready' || result.analysis.type !== 'meal')
+      throw new Error('Expected projected meal observations')
+
+    const base = visualFixture(result.analysis.items)
+    const origin = {
+      schema: 'conversation.intake-media-origin.v1' as const,
+      intake_id: '10000000-0000-4000-8000-000000000006',
+      claim_id: '10000000-0000-4000-8000-000000000007',
+      input_hash: 'd'.repeat(64),
+      source_hash: 'e'.repeat(64),
+      decision_hash: 'f'.repeat(64),
+      epoch: EPOCH,
+    }
+    const command = bindConversationCommand(OWNER, `cmsg1:${COMMAND}`, {
+      ...base.command.command,
+      source: { channel: 'media', media_asset_id: ASSET, user_action: 'report_actual_record' },
+      intake_origin: origin,
+    })
+    const media = {
+      asset_id: ASSET,
+      owner_id: OWNER,
+      catalog_version: 2 as const,
+      kind: 'conversation_photo' as const,
+      status: 'processed' as const,
+      processed_at: '2026-11-05T01:00:00Z',
+      updated_at: '2026-11-05T01:00:00Z',
+      context_text: null,
+      processing_result: result,
+    }
+    const capture: CapturedConversationMealSource = {
+      ...base.capture,
+      context: {
+        ...base.capture.context,
+        schema: 'conversation.meal-source.v2',
+        input_hash: command.inputHash,
+        source_input: command.command,
+        source_evidence: { caption: null, context_text: null, transcript: null },
+        media,
+        intake_projection: {
+          schema: 'conversation.intake-media-projection.v1',
+          origin,
+          media: {
+            asset_id: ASSET,
+            owner_id: OWNER,
+            kind: media.kind,
+            catalog_version: 2,
+            processed_at: media.processed_at,
+            updated_at: media.updated_at,
+            processing_hash: workoutDigest({ context_text: null, processing_result: result }),
+          },
+          child_input_hash: command.inputHash,
+        },
+      },
+    }
+    const catalog = [
+      { ...row('Presunto, sem capa de gordura', 588), kcal_per_100g: 93.74 },
+      { ...row('Batata, inglesa, frita', 250), kcal_per_100g: 267.16 },
+      { ...row('Batata, frita, tipo chips, industrializada', 247), kcal_per_100g: 542.73 },
+    ]
+    const state = calculationDb(catalog)
+    const searchKey = (name: string) => name.toLowerCase().replaceAll(',', '')
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data: catalog.filter(
+        (entry) => searchKey(entry.name_pt) === searchKey(String(params.search_term)),
+      ),
+      error: null,
+    }))
+    const meal = prepared(
+      await materializeConversationMealInterpretation(
+        state.client,
+        command,
+        capture,
+        { ...base.interpretation, input_hash: command.inputHash },
+        options,
+      ),
+    )
+    expect(meal.photo_review).toEqual([1])
+    const calculation = await calcMealMacros(
+      state.client,
+      meal.inputs.map((input) => input.calculation_input),
+      'BR',
+      OWNER,
+      { consumptionPolicy: 'consumed-meal-v1', sourceReader: capture.sourceReader },
+    )
+    expect(calculation.items).toMatchObject([
+      { matched_taco_id: 588, quantity_g: 15, kcal: 14.1 },
+      { food_name: 'batata frita em rodelas', matched_taco_id: 250, quantity_g: 80, kcal: 213.7 },
+    ])
   })
 
   it('keeps fried banana separate from raw fruit when the picture shows slices', async () => {

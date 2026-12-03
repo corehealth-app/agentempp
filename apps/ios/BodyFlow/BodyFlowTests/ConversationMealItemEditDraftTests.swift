@@ -105,6 +105,21 @@ struct ConversationMealItemEditDraftTests {
     #expect(request.userKcal == nil && request.candidateID == nil)
     #expect(draft.recordID == original.id)
   }
+  @Test func photoAnswerAsksForCheeseTypeAndKeepsTheEstimatedPortion() throws {
+    let question = ConversationMealGroupSnapshot.PhotoQuestion(
+      id: 2, name: "Queijo derretido", estimatedQuantityG: 20)
+    let anchor = UUID()
+    #expect(question.prompt(english: false) == "Qual era o queijo?")
+    var draft = ConversationMealItemEditDraft(photoQuestion: question, anchorID: anchor)
+    #expect(draft.foodName.isEmpty)
+    #expect(draft.request(language: .portugueseBrazil) == nil)
+    #expect(draft.quantityText(language: .portugueseBrazil) == "20")
+    draft.foodName = "queijo mussarela"
+    let request = try #require(draft.request(language: .portugueseBrazil))
+    #expect(request.foodName == "queijo mussarela")
+    #expect(request.quantityG == 20 && request.quantityBasis == .visualEstimate)
+    #expect(draft.recordID == anchor)
+  }
   private func payload(_ key: String) throws -> [String: Any] {
     #if SWIFT_PACKAGE
       let url = try #require(

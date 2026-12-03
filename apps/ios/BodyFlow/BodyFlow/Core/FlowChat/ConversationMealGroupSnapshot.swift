@@ -131,6 +131,19 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
     let name: String
     let estimatedQuantityG: Decimal?
     var estimate: MealQuantityValue { .init(photoEstimate: estimatedQuantityG, name: name) }
+
+    var needsCheeseType: Bool {
+      let description = name.lowercased().split(whereSeparator: { $0.isWhitespace })
+        .joined(separator: " ")
+      return ["queijo", "queijo derretido", "cheese", "melted cheese"].contains(description)
+    }
+
+    func prompt(english: Bool) -> String {
+      if needsCheeseType {
+        return english ? "What kind of cheese was it?" : "Qual era o queijo?"
+      }
+      return english ? "Was that \(name)?" : "Era \(name)?"
+    }
   }
   /// Nil when the server has not negotiated photo review. Empty means no
   /// questions are available at this exact current revision.

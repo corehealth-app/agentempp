@@ -135,7 +135,7 @@
       } label: {
         HStack {
           VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
-            Text(english ? "Was that \(item.name)?" : "Era \(item.name)?")
+            Text(item.prompt(english: english))
               .foregroundStyle(BodyFlowColor.primaryText)
             if let label = estimate.label(language: language) {
               Text(estimate.usesReference ? label : "≈ \(label)")

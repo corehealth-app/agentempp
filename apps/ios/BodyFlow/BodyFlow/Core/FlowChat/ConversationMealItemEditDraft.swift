@@ -23,7 +23,7 @@ struct ConversationMealItemEditDraft: Sendable {
 
   init(photoQuestion: ConversationMealGroupSnapshot.PhotoQuestion, anchorID: UUID) {
     recordID = anchorID
-    foodName = photoQuestion.name
+    foodName = photoQuestion.needsCheeseType ? "" : photoQuestion.name
     originalName = photoQuestion.name
     addsPhotoItem = true
     originalReference = photoQuestion.estimate

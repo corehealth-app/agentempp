@@ -576,6 +576,15 @@ describe('actual command interpretation materialization', () => {
       macros: { protein_g: 28.77, carbs_g: 0, fat_g: 21.06, fiber_g: 0 },
     },
     {
+      name: 'presunto cozido',
+      grams: 15,
+      canonical: 'Presunto, sem capa de gordura',
+      referenceId: 588,
+      kcalPer100g: 93.74,
+      expectedKcal: 14.1,
+      macros: { protein_g: 14.27, carbs_g: 2.72, fat_g: 2.71, fiber_g: null },
+    },
+    {
       name: 'queijo mussarela derretido',
       grams: 20,
       canonical: 'Queijo, mozarela',

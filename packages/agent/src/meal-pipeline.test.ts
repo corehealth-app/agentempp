@@ -2666,6 +2666,7 @@ describe('verified catalogue references for visible meal sides and grilled steak
     ['batata frita chips', 'Batata, frita, tipo chips, industrializada'],
     ['azeitona preta', 'Azeitona, preta, conserva'],
     ['presunto', 'Presunto, sem capa de gordura'],
+    ['presunto cozido', 'Presunto, sem capa de gordura'],
   ])('finds a comparable for the photographed description %s', (name, comparable) => {
     expect(consumedMealEstimateReference(name)).toBe(comparable)
   })

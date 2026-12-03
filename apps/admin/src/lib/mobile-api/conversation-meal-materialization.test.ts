@@ -710,14 +710,25 @@ describe('actual command interpretation materialization', () => {
   })
 
   it.each([
-    ['presunto cozido fatiado', 'queijo prato derretido', 'batata frita tipo chips'],
-    ['1x fatia de presunto', 'queijo mussarela fatiado', 'batatas fritas estilo chips'],
-    ['presunto cozido', 'queijo derretido', 'batata frita em rodelas'],
-  ])('calculates the same photo meal with varying labels and defers its cheese (%#)', async (ham, cheese, potato) => {
+    [
+      'presunto cozido fatiado',
+      'queijo prato derretido',
+      'batata frita tipo chips',
+      'bife bovino frito',
+    ],
+    [
+      '1x fatia de presunto',
+      'queijo mussarela fatiado',
+      'batatas fritas estilo chips',
+      'bife de carne bovina grelhado',
+    ],
+    ['presunto cozido', 'queijo derretido', 'batata frita em rodelas', 'bife bovino grelhado'],
+  ])('calculates the same photo meal with varying labels and defers cheese and steak preparation (%#)', async (ham, cheese, potato, steak) => {
     const observations = [
       { name: ham, quantity_g_estimate: 15, confidence: 0.9 },
       { name: cheese, quantity_g_estimate: 20, confidence: 0.9 },
       { name: potato, quantity_g_estimate: 80, confidence: 0.9 },
+      { name: steak, quantity_g_estimate: 130, confidence: 0.95 },
     ]
     const completion = (content: string) =>
       Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
@@ -790,6 +801,17 @@ describe('actual command interpretation materialization', () => {
       { ...row('Presunto, sem capa de gordura', 588), kcal_per_100g: 93.74 },
       { ...row('Batata, inglesa, frita', 250), kcal_per_100g: 267.16 },
       { ...row('Batata, frita, tipo chips, industrializada', 247), kcal_per_100g: 542.73 },
+      {
+        ...row('Carne, bovina, miolo de alcatra, sem gordura, grelhado', 519),
+        kcal_per_100g: 241.36,
+      },
+      {
+        ...row(
+          'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, choice, cooked, pan-fried',
+          2777,
+        ),
+        kcal_per_100g: 313,
+      },
     ]
     const state = calculationDb(catalog)
     const searchKey = (name: string) => name.toLowerCase().replaceAll(',', '')
@@ -808,7 +830,7 @@ describe('actual command interpretation materialization', () => {
         options,
       ),
     )
-    expect(meal.photo_review).toEqual([1])
+    expect(meal.photo_review).toEqual([1, 3])
     const calculation = await calcMealMacros(
       state.client,
       meal.inputs.map((input) => input.calculation_input),

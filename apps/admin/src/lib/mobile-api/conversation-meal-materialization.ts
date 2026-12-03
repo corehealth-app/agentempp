@@ -41,7 +41,7 @@ import { createBoundConversationMealCorrectionReader } from './conversation-meal
 import type { CapturedConversationMealSource } from './conversation-meal-source'
 import {
   conversationMealMediaAnalysis,
-  unconfirmedPhotoCheeseName,
+  unconfirmedPhotoFoodName,
 } from './conversation-photo-observations'
 import { MobileApiError } from './http'
 import type { MealDraft } from './meal-draft-service'
@@ -799,7 +799,7 @@ async function materializeConversationMealCore(
             const item = draftFromVisionItems([raw], threshold)[0]
             if (!item) return
             const name = stripEditorialFoodCommas(item.name)
-            if (unconfirmedPhotoCheeseName(name) === null) await qualify(name)
+            if (unconfirmedPhotoFoodName(name) === null) await qualify(name)
           }),
         )
       }
@@ -867,7 +867,7 @@ async function materializeConversationMealCore(
           return clarify('ambiguous_source_group', [food.index])
         const correctedName = replacementName ?? stripEditorialFoodCommas(visual.name)
         if (
-          unconfirmedPhotoCheeseName(correctedName) !== null &&
+          unconfirmedPhotoFoodName(correctedName) !== null &&
           deferPhotoItem(food.visual_index, food.index, 'unqualified_whole_name')
         )
           continue

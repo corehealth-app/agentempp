@@ -3,20 +3,32 @@
 import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
 import { z } from 'zod'
 
+/** A photo alone cannot distinguish oil or the cooking surface for a plain steak. */
+function unconfirmedPhotoSteakName(name: string): string | null {
+  const plainSteak =
+    /^bifes?(?: bovinos?| de carne bovina)?(?: fritos?| grelhados?| na frigideira| na chapa)?$/u
+  return plainSteak.test(name) ? 'bife bovino' : null
+}
+
 /** The type of an isolated, unlabeled cheese needs the person's confirmation. */
-export function unconfirmedPhotoCheeseName(name: string): string | null {
-  const cheese = name
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/gu, ' ')
-    .replace(/^(?:\d+ )?fatias? (?:finas? )?de /u, '')
+function unconfirmedPhotoCheeseName(name: string): string | null {
+  const cheese = name.replace(/^(?:\d+ )?fatias? (?:finas? )?de /u, '')
   const standalone = /^(?:queijos?|mussarelas?|mucarelas?|mozarelas?|mozzarellas?)\b/u
   const englishCheese = /^(?:melted |sliced )?cheese$/u
   if (!standalone.test(cheese) && !englishCheese.test(cheese)) return null
   if (/^queijo quente\b|\b(?:com|e|rechead[oa]s?)\b/u.test(cheese)) return null
   return /\b(?:derretid[oa]s?|melted)\b/u.test(cheese) ? 'queijo derretido' : 'queijo'
+}
+
+/** Name shown for an observation that needs a user answer before calculation. */
+export function unconfirmedPhotoFoodName(name: string): string | null {
+  const normalized = name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/gu, ' ')
+  return unconfirmedPhotoSteakName(normalized) ?? unconfirmedPhotoCheeseName(normalized)
 }
 
 export function conversationPhotoDomainAllowed(

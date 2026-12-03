@@ -119,6 +119,7 @@ final class FlowConversationMealEditModel {
   var isPhotoAnswerForm: Bool {
     hasScope && (intent?.photoReviewIndex ?? photoReviewIndex) != nil
   }
+  var needsSteakPreparation: Bool { hasScope && draft?.needsSteakPreparation == true }
   var foodName: String {
     get {
       guard hasScope else { return "" }
@@ -335,7 +336,16 @@ final class FlowConversationMealEditModel {
     guard answer.name != nil || answer.amount != nil else {
       throw MealCaptureFailure.nothingRecognized
     }
-    if let name = answer.name { draft.foodName = name }
+    if let name = answer.name {
+      if draft.needsSteakPreparation {
+        guard let preparation = ConversationMealGroupSnapshot.PhotoQuestion.SteakPreparation(
+          answer: name)
+        else { throw MealCaptureFailure.nothingRecognized }
+        draft.foodName = preparation.foodName
+      } else {
+        draft.foodName = name
+      }
+    }
     if let amount = answer.amount { try draft.setPhotoVoiceQuantity(amount, language: language) }
     self.draft = draft
     // Only the same item's already-authored quantity may complete a name-only answer.

@@ -76,19 +76,41 @@ struct FlowConversationMealEditorContent: View {
             Text(english ? "Complete the meal" : "Completar refeição")
               .font(BodyFlowTypography.headline)
           }
-          Text(english ? "Food" : "Alimento").font(BodyFlowTypography.headline)
-          TextField(
-            english ? "Food name" : "Nome do alimento",
-            text: Binding(
-              get: { FoodDisplayLocalization.name(model.foodName, english: english) },
-              set: { value in
-                // A formatted display echo is not a user-authored rename.
-                if value != FoodDisplayLocalization.name(model.foodName, english: english) {
-                  model.foodName = value
+          if model.needsSteakPreparation {
+            Text(english ? "Was the steak fried or grilled?" : "O bife foi frito ou grelhado?")
+              .font(BodyFlowTypography.headline)
+            HStack {
+              ForEach(ConversationMealGroupSnapshot.PhotoQuestion.SteakPreparation.allCases, id: \.self) { preparation in
+                Button {
+                  model.foodName = preparation.foodName
+                } label: {
+                  Label(
+                    preparation.label(english: english),
+                    systemImage: model.foodName == preparation.foodName ? "checkmark.circle.fill" : "circle"
+                  )
+                  .frame(minHeight: 28)
                 }
-              })
-          )
-          .textFieldStyle(.roundedBorder).accessibilityIdentifier("conversation.edit.name")
+                .buttonStyle(.bordered)
+                .tint(BodyFlowColor.accent)
+                .accessibilityAddTraits(model.foodName == preparation.foodName ? .isSelected : [])
+                .accessibilityIdentifier("conversation.edit.steak-preparation.\(preparation.rawValue)")
+              }
+            }
+          } else {
+            Text(english ? "Food" : "Alimento").font(BodyFlowTypography.headline)
+            TextField(
+              english ? "Food name" : "Nome do alimento",
+              text: Binding(
+                get: { FoodDisplayLocalization.name(model.foodName, english: english) },
+                set: { value in
+                  // A formatted display echo is not a user-authored rename.
+                  if value != FoodDisplayLocalization.name(model.foodName, english: english) {
+                    model.foodName = value
+                  }
+                })
+            )
+            .textFieldStyle(.roundedBorder).accessibilityIdentifier("conversation.edit.name")
+          }
           Text(english ? "Quantity" : "Quantidade").font(BodyFlowTypography.headline)
           HStack {
             TextField(

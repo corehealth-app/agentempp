@@ -14,7 +14,7 @@ import { parseConversationMealContinuationFeedbackBinding } from './conversation
 import { parseConversationMealEffectReceipt } from './conversation-meal-feedback-store'
 import { createSupabaseConversationMealWriter } from './conversation-meal-writer'
 import { conversationMealPhotoReviewNames } from './conversation-meal-writer-contracts'
-import { unconfirmedPhotoCheeseName } from './conversation-photo-observations'
+import { unconfirmedPhotoFoodName } from './conversation-photo-observations'
 
 export interface ConversationFeedbackPublicCompositionDependencies
   extends ConversationCurrentScopeDependencies {
@@ -59,7 +59,7 @@ export function createConversationFeedbackPublicComposition(
         )
           throw new Error('Photo review is unavailable')
         return conversationMealPhotoReviewNames(meal.resolved.value, meal.source).map(
-          (name) => unconfirmedPhotoCheeseName(name) ?? name,
+          (name) => unconfirmedPhotoFoodName(name) ?? name,
         )
       },
       original: {

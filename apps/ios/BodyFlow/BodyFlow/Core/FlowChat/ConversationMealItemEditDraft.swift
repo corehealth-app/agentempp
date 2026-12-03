@@ -23,7 +23,8 @@ struct ConversationMealItemEditDraft: Sendable {
 
   init(photoQuestion: ConversationMealGroupSnapshot.PhotoQuestion, anchorID: UUID) {
     recordID = anchorID
-    foodName = photoQuestion.needsCheeseType ? "" : photoQuestion.name
+    foodName = photoQuestion.needsCheeseType || photoQuestion.needsSteakPreparation
+      ? "" : photoQuestion.name
     originalName = photoQuestion.name
     addsPhotoItem = true
     originalReference = photoQuestion.estimate
@@ -96,7 +97,13 @@ struct ConversationMealItemEditDraft: Sendable {
       || quantityEntry.grams(originalReference, language: language)
         != originalReference.canonicalGrams
   }
+  var needsSteakPreparation: Bool { addsPhotoItem && originalName == "bife bovino" }
+
   func request(language: SupportedAppLanguage) -> ConversationMealEditOperation.Item? {
+    if needsSteakPreparation,
+      !ConversationMealGroupSnapshot.PhotoQuestion.SteakPreparation.allCases.contains(where: {
+        $0.foodName == foodName
+      }) { return nil }
     guard let grams = quantityEntry.grams(originalReference, language: language) else { return nil }
     let basis: ConversationMealEditOperation.Item.QuantityBasis? =
       usesPhotoEstimate ? .visualEstimate : quantityEntry.text == nil

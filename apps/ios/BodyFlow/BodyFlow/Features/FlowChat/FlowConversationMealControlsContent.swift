@@ -105,8 +105,13 @@
 
     var body: some View {
       FlowChatBubble {
-        if questions.count == 1, let item = questions.first {
-          row(item)
+        if questions.count == 1
+          || (questions.count == 2 && questions.contains(where: \.needsSteakPreparation))
+        {
+          ForEach(questions) { item in
+            if item.id != questions.first?.id { Divider() }
+            row(item)
+          }
         } else {
           DisclosureGroup(isExpanded: $expanded) {
             VStack(spacing: 0) {

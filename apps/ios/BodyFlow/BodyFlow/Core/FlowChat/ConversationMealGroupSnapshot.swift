@@ -138,7 +138,32 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
       return ["queijo", "queijo derretido", "cheese", "melted cheese"].contains(description)
     }
 
+    enum SteakPreparation: String, CaseIterable {
+      case fried = "frito"
+      case grilled = "grelhado"
+
+      var foodName: String { "bife bovino \(rawValue)" }
+
+      func label(english: Bool) -> String {
+        switch self {
+        case .fried: english ? "Fried" : "Frito"
+        case .grilled: english ? "Grilled" : "Grelhado"
+        }
+      }
+
+      init?(answer: String) {
+        let value = answer.lowercased()
+          .replacingOccurrences(of: #"^bife(?: bovino)?\s+"#, with: "", options: .regularExpression)
+        self.init(rawValue: value)
+      }
+    }
+
+    var needsSteakPreparation: Bool { name == "bife bovino" }
+
     func prompt(english: Bool) -> String {
+      if needsSteakPreparation {
+        return english ? "Was the steak fried or grilled?" : "O bife foi frito ou grelhado?"
+      }
       if needsCheeseType {
         return english ? "What kind of cheese was it?" : "Qual era o queijo?"
       }

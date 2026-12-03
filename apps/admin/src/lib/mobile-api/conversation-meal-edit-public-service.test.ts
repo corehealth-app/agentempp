@@ -103,6 +103,25 @@ describe('public factual command edit service without implicit effects', () => {
     ])
     expect(f.execute).not.toHaveBeenCalled()
   })
+  it.each([
+    ['queijo mussarela derretido', 'queijo derretido'],
+    ['mussarela', 'queijo'],
+  ])('asks for the type of photo cheese %s and preserves grams and index', async (name, questionName) => {
+    const f = setup()
+    const rpc = vi.fn().mockResolvedValue({
+      data: [{ index: 3, name, estimated_quantity_g: 20 }],
+      error: null,
+    })
+    const service = createConversationMealEditPublicService({ rpc } as unknown as ServiceClient, {
+      store: f.store,
+      writer: { execute: f.execute },
+    })
+    expect(await service.readGroup(auth, original(), true, true, true)).toHaveProperty(
+      'photo_review',
+      [{ index: 3, name: questionName, estimated_quantity_g: 20 }],
+    )
+    expect(f.execute).not.toHaveBeenCalled()
+  })
   it('reads a group once and projects its actual binding and private version', async () => {
     const f = setup(),
       value = await f.service.readGroup(auth, original())

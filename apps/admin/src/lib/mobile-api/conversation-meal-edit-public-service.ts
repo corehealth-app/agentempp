@@ -24,6 +24,7 @@ import {
   createSupabaseConversationMealEditStore,
 } from './conversation-meal-edit-store'
 import { freezeConversationWriter } from './conversation-meal-writer-contracts'
+import { unconfirmedPhotoCheeseName } from './conversation-photo-observations'
 import { workoutText } from './conversation-workout-contracts'
 import { MobileApiError } from './http'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
@@ -142,7 +143,10 @@ export function createConversationMealEditPublicService(
       const pending = reviewItems.safeParse(data)
       if (!pending.success) return group
       const questions = pending.data.flatMap((item) => {
-        const name = workoutText(160).safeParse(visionFoodIdentity(item.name).name.trim())
+        const observedName = visionFoodIdentity(item.name).name.trim()
+        const name = workoutText(160).safeParse(
+          unconfirmedPhotoCheeseName(observedName) ?? observedName,
+        )
         return name.success
           ? [
               {

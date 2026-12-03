@@ -582,7 +582,7 @@ describe('actual command interpretation materialization', () => {
       referenceId: 588,
       kcalPer100g: 93.74,
       expectedKcal: 14.1,
-      macros: { protein_g: 14.27, carbs_g: 2.72, fat_g: 2.71, fiber_g: null },
+      macros: { protein_g: 14.29, carbs_g: 2.15, fat_g: 2.71, fiber_g: null },
     },
     {
       name: 'queijo mussarela derretido',

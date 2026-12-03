@@ -758,7 +758,8 @@ export function consumedMealEstimateReference(name: string): string | null {
   if (/^bananas?(?: cruas?)?$/u.test(whole)) return 'Bananas, raw'
   if (/^tomates?$/u.test(whole)) return 'Tomate, com semente, cru'
   if (/^azeitonas? pretas?$/u.test(whole)) return 'Azeitona, preta, conserva'
-  if (/^presuntos?(?: cozidos?)?$/u.test(whole)) return 'Presunto, sem capa de gordura'
+  if (/^(?:fatias? de )?presuntos?(?: cozidos?)?(?: fatiados?)?$/u.test(whole))
+    return 'Presunto, sem capa de gordura'
   if (/^batatas? (?:fritas? (?:tipo )?chips|chips fritas?)$/u.test(whole))
     return POTATO_CHIPS_ESTIMATE_REFERENCE
   if (/^queijo (?:mussarela|mucarela|mozarela|mozzarella) derretid[oa]$/u.test(whole))

@@ -39,7 +39,10 @@ import {
 import { validateConversationMealInterpretationModel } from './conversation-meal-interpretation-validation'
 import { createBoundConversationMealCorrectionReader } from './conversation-meal-personal-correction'
 import type { CapturedConversationMealSource } from './conversation-meal-source'
-import { conversationMealMediaAnalysis } from './conversation-photo-observations'
+import {
+  conversationMealMediaAnalysis,
+  unconfirmedPhotoCheeseName,
+} from './conversation-photo-observations'
 import { MobileApiError } from './http'
 import type { MealDraft } from './meal-draft-service'
 import {
@@ -794,7 +797,9 @@ async function materializeConversationMealCore(
         await Promise.allSettled(
           observations.slice(offset, offset + 4).map(async (raw) => {
             const item = draftFromVisionItems([raw], threshold)[0]
-            if (item) await qualify(stripEditorialFoodCommas(item.name))
+            if (!item) return
+            const name = stripEditorialFoodCommas(item.name)
+            if (unconfirmedPhotoCheeseName(name) === null) await qualify(name)
           }),
         )
       }
@@ -861,6 +866,11 @@ async function materializeConversationMealCore(
         if (quantityText !== null || unitText !== null)
           return clarify('ambiguous_source_group', [food.index])
         const correctedName = replacementName ?? stripEditorialFoodCommas(visual.name)
+        if (
+          unconfirmedPhotoCheeseName(correctedName) !== null &&
+          deferPhotoItem(food.visual_index, food.index, 'unqualified_whole_name')
+        )
+          continue
         const qualification = await qualify(correctedName)
         if (qualification !== 'qualified') {
           if (

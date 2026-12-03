@@ -158,7 +158,7 @@ struct FlowConversationJournalV3Presentation {
     let feedback: ConversationFeedbackPresentationSnapshot.Bound?
     let english: Bool
     var media: FlowChatMediaPreview? = nil
-    var showsPhotoQuestion = true
+    var photoReview: [ConversationMealGroupSnapshot.PhotoQuestion]? = nil
     var showsOutcome = true
     var answerQuestion: (() -> Void)? = nil
 
@@ -196,7 +196,7 @@ struct FlowConversationJournalV3Presentation {
             .accessibilityIdentifier("conversation.turn.reply")
         } else if let feedback {
           ConversationFeedbackPresentationView(
-            feedback: feedback, compact: true, showsPhotoQuestion: showsPhotoQuestion)
+            feedback: feedback, compact: true, photoReview: photoReview)
         } else {
           VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
             if entry.question == nil

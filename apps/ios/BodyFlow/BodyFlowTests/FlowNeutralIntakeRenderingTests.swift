@@ -606,7 +606,60 @@ import Testing
       #expect(await f.http.stub.requests.filter { $0.httpMethod == "POST" }.count == 1)
       await reopened.close()
     }
-    @Test func partialPhotoPreviewUsesSavedNutritionAndAsksAboutOnlyTheExcludedItem() throws {
+    @Test func partialPhotoPreviewUsesSavedNutritionAndNamesTheExcludedItem() throws {
+      let presentation = try partialPhotoPresentation("queijo ralado")
+      let preview = FlowFeedbackPreview(presentation, english: false)
+      #expect(preview.title == "Refeição registrada parcialmente.")
+      #expect(preview.summary == "Aprox. 126,1 kcal · 6,3 g de proteína")
+      #expect(preview.pending == "Falta revisar queijo ralado para incluir no total.")
+    }
+
+    @Test func partialPhotoNamesTheFourFoodsFromTheLunchInTheChatReceipt() throws {
+      let presentation = try partialPhotoPresentation(
+        "bife grelhado, batata frita, alface crespa, tomate")
+      let pending: [ConversationMealGroupSnapshot.PhotoQuestion] = [
+        .init(id: 0, name: "bife grelhado", estimatedQuantityG: 130),
+        .init(id: 3, name: "batata frita", estimatedQuantityG: 90),
+        .init(id: 4, name: "alface crespa", estimatedQuantityG: 25),
+        .init(id: 5, name: "tomate", estimatedQuantityG: 25),
+      ]
+      let initial = FlowFeedbackPreview(presentation, english: false)
+      #expect(initial.pending == "Falta revisar bife grelhado, batata frita, alface crespa, tomate para incluir no total.")
+
+      let loaded = FlowFeedbackPreview(presentation, english: false, photoReview: pending)
+      #expect(loaded.pending == "Falta revisar bife grelhado (≈ 130 g), batata frita (≈ 90 g), alface crespa (≈ 25 g) e tomate (≈ 25 g) para incluir no total.")
+      #expect(loaded.summary == initial.summary)
+      #expect(loaded.details == initial.details)
+
+      guard case let .v3Sections(.meal(meal), _) = presentation.content else {
+        Issue.record("Expected a meal receipt")
+        return
+      }
+      let scope = ConversationFeedbackPresentationSnapshot.Scope(
+        ownerID: UUID().uuidString.lowercased(), sessionGeneration: 1, epoch: presentation.provenance.epoch)
+      let bound = try #require(presentation.bound(
+        to: .init(scope: scope, commandID: presentation.provenance.commandID,
+          registrationID: presentation.original.registrationID, localDate: presentation.original.localDate,
+          mealKind: meal.mealKind, logIDs: meal.items.map(\.logID), admittedAt: presentation.provenance.observedAt),
+        current: scope))
+      let host = SignUpRenderingProbe.host(
+        ConversationFeedbackPresentationView(feedback: bound, compact: true, photoReview: pending)
+          .environment(\.locale, Locale(identifier: "pt_BR")), width: 390, height: 1200)
+      defer { host.detach() }
+      #expect(host.nodes().contains {
+        $0.identifier == "conversation.feedback.photo-question" && $0.label == loaded.pending
+      })
+
+      let afterConfirmingSteak = FlowFeedbackPreview(
+        presentation, english: false, photoReview: Array(pending.dropFirst()))
+      #expect(afterConfirmingSteak.pending ==
+        "Falta revisar batata frita (≈ 90 g), alface crespa (≈ 25 g) e tomate (≈ 25 g) para incluir no total.")
+      #expect(FlowFeedbackPreview(presentation, english: false, photoReview: []).pending == nil)
+    }
+
+    private func partialPhotoPresentation(_ unrecorded: String) throws
+      -> ConversationFeedbackPresentationSnapshot
+    {
       let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
         "Fixtures/ConversationFeedbackPresentationV2Fixtures.json")
       let root = try #require(
@@ -619,14 +672,10 @@ import Testing
       let summary = try #require(sections.firstIndex { $0["key"] == "summary" })
       sections[saved]["text"] = "Refeição registrada parcialmente."
       sections[summary]["text", default: ""] +=
-        "\nFicou para revisar: queijo ralado. Se confirmar, registre só o que ficou de fora."
+        "\nFicou para revisar: \(unrecorded). Se confirmar, registre só o que ficou de fora."
       wrapper["sections"] = sections
-      let presentation = try ConversationFeedbackPresentationSelection.decoder(selection: .v2)
+      return try ConversationFeedbackPresentationSelection.decoder(selection: .v2)
         .decode(ConversationFeedbackPresentationSnapshot.self, from: neutralData(wrapper))
-      let preview = FlowFeedbackPreview(presentation, english: false)
-      #expect(preview.title == "Refeição registrada parcialmente.")
-      #expect(preview.summary == "Aprox. 126,1 kcal · 6,3 g de proteína")
-      #expect(preview.pending == "Era queijo ralado? Quanto você comeu?")
     }
 
     @Test func compactWorkoutShowsOfficialDayAndEligibleBlockWithoutRepeatingItsSummary() throws {

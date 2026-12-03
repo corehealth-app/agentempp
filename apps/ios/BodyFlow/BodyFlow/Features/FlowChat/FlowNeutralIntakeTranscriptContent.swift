@@ -205,7 +205,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
           FlowNeutralIntakeSavedContent(
             row: row, english: english, compact: true, media: model.mediaPreview(for: row.id),
-            showsPhotoQuestion: conversation?.currentGroup(commandID: row.childID)?.photoReview == nil)
+            photoReview: conversation?.currentGroup(commandID: row.childID)?.photoReview)
           if case .meal = row.acknowledgement, let conversation {
             FlowConversationMealControlsContent(
               model: conversation, commandID: row.childID, needsPhotoReview: review)
@@ -530,7 +530,7 @@ struct FlowNeutralIntakeSavedContent: View {
   let english: Bool
   var compact = false
   var media: FlowChatMediaPreview? = nil
-  var showsPhotoQuestion = true
+  var photoReview: [ConversationMealGroupSnapshot.PhotoQuestion]? = nil
   var body: some View {
     if compact {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
@@ -547,7 +547,7 @@ struct FlowNeutralIntakeSavedContent: View {
         FlowChatBubble {
           if let feedback = row.feedback {
             ConversationFeedbackPresentationView(
-              feedback: feedback, compact: true, showsPhotoQuestion: showsPhotoQuestion)
+              feedback: feedback, compact: true, photoReview: photoReview)
           } else {
             savedFacts
           }

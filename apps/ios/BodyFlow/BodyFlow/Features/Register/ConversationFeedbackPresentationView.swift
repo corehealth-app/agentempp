@@ -6,7 +6,7 @@ import SwiftUI
 struct ConversationFeedbackPresentationView: View {
     let feedback: ConversationFeedbackPresentationSnapshot.Bound
     var compact = false
-    var showsPhotoQuestion = true
+    var photoReview: [ConversationMealGroupSnapshot.PhotoQuestion]? = nil
     @Environment(\.locale) private var locale
     @State private var detailsExpanded = false
 
@@ -51,7 +51,7 @@ struct ConversationFeedbackPresentationView: View {
     }
 
     private var compactContent: some View {
-        let preview = FlowFeedbackPreview(feedback.presentation, english: english)
+        let preview = FlowFeedbackPreview(feedback.presentation, english: english, photoReview: photoReview)
         return VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
             Label {
                 Text(verbatim: preview.title)
@@ -68,6 +68,11 @@ struct ConversationFeedbackPresentationView: View {
                     .font(BodyFlowTypography.caption)
                     .foregroundStyle(BodyFlowColor.secondaryText)
                     .accessibilityIdentifier("conversation.feedback.compact-summary")
+            }
+            if let pending = preview.pending {
+                Text(verbatim: pending)
+                    .foregroundStyle(BodyFlowColor.warning)
+                    .accessibilityIdentifier("conversation.feedback.photo-question")
             }
             if let day = preview.day {
                 VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
@@ -86,11 +91,6 @@ struct ConversationFeedbackPresentationView: View {
             if let comment = preview.education {
                 Text(verbatim: comment)
                     .accessibilityIdentifier("conversation.feedback.compact-education")
-            }
-            if showsPhotoQuestion, let pending = preview.pending {
-                Text(verbatim: pending)
-                    .foregroundStyle(BodyFlowColor.warning)
-                    .accessibilityIdentifier("conversation.feedback.photo-question")
             }
             if !preview.details.isEmpty || preview.legacy != nil {
                 DisclosureGroup(
@@ -133,7 +133,11 @@ struct FlowFeedbackPreview {
     let details: [String]
     let legacy: RegistrationFeedbackV1Snapshot?
 
-    init(_ feedback: ConversationFeedbackPresentationSnapshot, english: Bool) {
+    init(
+        _ feedback: ConversationFeedbackPresentationSnapshot,
+        english: Bool,
+        photoReview: [ConversationMealGroupSnapshot.PhotoQuestion]? = nil
+    ) {
         typealias Section = ConversationFeedbackPresentationSnapshot.Section
         let sections: [Section]
         var detailLines: [String] = []
@@ -277,13 +281,25 @@ struct FlowFeedbackPreview {
 
         let marker = english ? "To review separately: " : "Ficou para revisar: "
         let nextStep = english ? ". If confirmed, " : ". Se confirmar, "
-        if let line = text(.summary)?.components(separatedBy: "\n").first(where: { $0.hasPrefix(marker) }),
+        func reviewMessage(_ names: String) -> String {
+            english ? "I still need to review \(names) before updating the total."
+                : "Falta revisar \(names) para incluir no total."
+        }
+        if let photoReview {
+            let language: SupportedAppLanguage = english ? .englishUnitedStates : .portugueseBrazil
+            let items = photoReview.map { item in
+                let name = FoodDisplayLocalization.name(item.name, english: english)
+                let estimate = item.estimate
+                guard let portion = estimate.label(language: language) else { return name }
+                let approximatePortion = estimate.usesReference ? portion : "≈ \(portion)"
+                return "\(name) (\(approximatePortion))"
+            }
+            pending = items.isEmpty ? nil
+                : reviewMessage(items.formatted(.list(type: .and).locale(language.formattingLocale)))
+        } else if let line = text(.summary)?.components(separatedBy: "\n").first(where: { $0.hasPrefix(marker) }),
             let separator = line.range(of: nextStep) {
-            let names = line[line.index(line.startIndex, offsetBy: marker.count)..<separator.lowerBound]
-            let multiple = names.contains(",") || names.count > 50
-            pending = multiple
-                ? (english ? "What else did you eat and how much?" : "O que mais você comeu e em que quantidade?")
-                : (english ? "Was that \(names)? How much did you eat?" : "Era \(names)? Quanto você comeu?")
+            let names = String(line[line.index(line.startIndex, offsetBy: marker.count)..<separator.lowerBound])
+            pending = reviewMessage(localized(names))
         } else {
             pending = nil
         }

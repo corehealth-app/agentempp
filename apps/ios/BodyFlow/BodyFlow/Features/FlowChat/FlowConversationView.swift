@@ -510,7 +510,7 @@ struct FlowConversationView: View {
         FlowConversationJournalV3Content(
           entry: entry, feedback: feedback, english: english,
           media: model.neutralIntake?.mediaPreview(for: entry.intakeID),
-          showsPhotoQuestion: commandID.flatMap { model.currentGroup(commandID: $0)?.photoReview } == nil,
+          photoReview: commandID.flatMap { model.currentGroup(commandID: $0)?.photoReview },
           showsOutcome: completedMeals.showsOutcome(for: entry) && pending == nil,
           answerQuestion: answerAction(for: entry))
         if let pending, let neutralTranscript { neutralTranscript.pendingRow(pending) }

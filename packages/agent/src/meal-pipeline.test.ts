@@ -2661,6 +2661,15 @@ describe('verified catalogue references for visible meal sides and grilled steak
     expect(result.user_warnings).toEqual([])
   })
 
+  it.each([
+    ['bife de carne bovina grelhado', 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'],
+    ['batata frita chips', 'Batata, frita, tipo chips, industrializada'],
+    ['azeitona preta', 'Azeitona, preta, conserva'],
+    ['presunto', 'Presunto, sem capa de gordura'],
+  ])('finds a comparable for the photographed description %s', (name, comparable) => {
+    expect(consumedMealEstimateReference(name)).toBe(comparable)
+  })
+
   it('preserves explicit cuts, methods and recipe modifiers', () => {
     for (const name of [
       'bife de picanha grelhado',

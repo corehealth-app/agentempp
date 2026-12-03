@@ -755,6 +755,10 @@ export function consumedMealEstimateReference(name: string): string | null {
   const whole = normalizeFoodText(name)
   if (/^bananas?(?: cruas?)?$/u.test(whole)) return 'Bananas, raw'
   if (/^tomates?$/u.test(whole)) return 'Tomate, com semente, cru'
+  if (/^azeitonas? pretas?$/u.test(whole)) return 'Azeitona, preta, conserva'
+  if (/^presuntos?$/u.test(whole)) return 'Presunto, sem capa de gordura'
+  if (/^batatas? (?:fritas? (?:tipo )?chips|chips fritas?)$/u.test(whole))
+    return 'Batata, frita, tipo chips, industrializada'
   const catalogueEstimate = consumedCatalogueEstimates.get(whole)
   if (catalogueEstimate) return catalogueEstimate
   // TACO's fried preparation is a comparable for an unspecified filling.
@@ -763,7 +767,7 @@ export function consumedMealEstimateReference(name: string): string | null {
     return 'Pastel, de carne, frito'
   // TACO4:370 represents a comparable grilled steak. Do not infer the cut
   // from the photo or replace the user's description with the reference name.
-  if (/^(?:bife (?:bovino )?grelhado|bifes (?:bovinos )?grelhados)$/u.test(whole))
+  if (/^bifes?(?: bovinos?| de carne bovina)? grelhados?$/u.test(whole))
     return 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'
   if (/^cuscuz (?:nordestino|de milho)$/u.test(whole)) return 'Cuscuz, de milho, cozido com sal'
   return /^(?:bebidas? achocolatadas?|(?:bebidas?(?: (?:quentes?|frias?))?|cafe com leite) com (?:chocolate|achocolatado) em po)$/u.test(

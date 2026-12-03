@@ -3,19 +3,20 @@
 import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
 import { z } from 'zod'
 
-/** A visual mozzarella guess does not establish the type of melted cheese. */
+/** The type of an isolated, unlabeled cheese needs the person's confirmation. */
 export function unconfirmedPhotoCheeseName(name: string): string | null {
-  const whole = name
+  const cheese = name
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .trim()
     .replace(/\s+/gu, ' ')
-  const melted = / derretid[oa]$/u
-  const cheese = whole.replace(melted, '')
-  if (!/^(?:queijo|(?:queijo )?(?:mussarela|mucarela|mozarela|mozzarella))$/u.test(cheese))
-    return null
-  return melted.test(whole) ? 'queijo derretido' : 'queijo'
+    .replace(/^(?:\d+ )?fatias? (?:finas? )?de /u, '')
+  const standalone = /^(?:queijos?|mussarelas?|mucarelas?|mozarelas?|mozzarellas?)\b/u
+  const englishCheese = /^(?:melted |sliced )?cheese$/u
+  if (!standalone.test(cheese) && !englishCheese.test(cheese)) return null
+  if (/^queijo quente\b|\b(?:com|e|rechead[oa]s?)\b/u.test(cheese)) return null
+  return /\b(?:derretid[oa]s?|melted)\b/u.test(cheese) ? 'queijo derretido' : 'queijo'
 }
 
 export function conversationPhotoDomainAllowed(

@@ -106,6 +106,11 @@ describe('public factual command edit service without implicit effects', () => {
   it.each([
     ['queijo mussarela derretido', 'queijo derretido'],
     ['mussarela', 'queijo'],
+    ['queijo mussarela fatiado', 'queijo'],
+    ['2 fatias finas de queijo muçarela', 'queijo'],
+    ['queijo parmesão ralado', 'queijo'],
+    ['queijo quente', 'queijo quente'],
+    ['queijo e presunto', 'queijo e presunto'],
   ])('asks for the type of photo cheese %s and preserves grams and index', async (name, questionName) => {
     const f = setup()
     const rpc = vi.fn().mockResolvedValue({

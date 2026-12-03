@@ -728,6 +728,8 @@ export function consumedIngredientReference(name: string): string | null {
   return null
 }
 
+const POTATO_CHIPS_ESTIMATE_REFERENCE = 'Batata, frita, tipo chips, industrializada'
+
 const consumedCatalogueEstimates = new Map(
   ([
     ['abacaxi', 'Abacaxi, cru'],
@@ -758,7 +760,9 @@ export function consumedMealEstimateReference(name: string): string | null {
   if (/^azeitonas? pretas?$/u.test(whole)) return 'Azeitona, preta, conserva'
   if (/^presuntos?$/u.test(whole)) return 'Presunto, sem capa de gordura'
   if (/^batatas? (?:fritas? (?:tipo )?chips|chips fritas?)$/u.test(whole))
-    return 'Batata, frita, tipo chips, industrializada'
+    return POTATO_CHIPS_ESTIMATE_REFERENCE
+  if (/^queijo (?:mussarela|mucarela|mozarela|mozzarella) derretid[oa]$/u.test(whole))
+    return 'Queijo, mozarela'
   const catalogueEstimate = consumedCatalogueEstimates.get(whole)
   if (catalogueEstimate) return catalogueEstimate
   // TACO's fried preparation is a comparable for an unspecified filling.
@@ -769,6 +773,9 @@ export function consumedMealEstimateReference(name: string): string | null {
   // from the photo or replace the user's description with the reference name.
   if (/^bifes?(?: bovinos?| de carne bovina)? grelhados?$/u.test(whole))
     return 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'
+  // FDC:169550 is a comparable pan-fried steak when no cut is reported.
+  if (/^bifes?(?: bovinos?| de carne bovina)? fritos?$/u.test(whole))
+    return 'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, choice, cooked, pan-fried'
   if (/^cuscuz (?:nordestino|de milho)$/u.test(whole)) return 'Cuscuz, de milho, cozido com sal'
   return /^(?:bebidas? achocolatadas?|(?:bebidas?(?: (?:quentes?|frias?))?|cafe com leite) com (?:chocolate|achocolatado) em po)$/u.test(
     whole,
@@ -2932,8 +2939,14 @@ export async function calcMealMacros(
         'dairy and egg products',
         'sausages and luncheon meats',
       ].includes(matchCat)
+      // The verified TACO chips row is above 5 kcal/g even though TACO
+      // classifies it with vegetables. Keep this exception on the exact
+      // reviewed reference, leaving ordinary potato matches guarded.
+      const isReviewedPotatoChips =
+        usedEstimateReference && referenceName === POTATO_CHIPS_ESTIMATE_REFERENCE
       const isFatLike =
         categoryAllowsHighKcal ||
+        isReviewedPotatoChips ||
         /azeite|[óo]leo|manteiga|margarina|maionese|gordura|nozes|castanha|am[êe]ndoa|amendoim|pasta de amendoim|nutella|tahini|abacate|coco|chia|linha[çc]a|gergelim|girassol|abóbora|bacon|toucinho|torresmo|salame|chouri[çc]o|sal[áa]mi|pepperoni|mortadela|paio|presunto parma|copa|linguiça|chocolate|brigadeiro|beijinho|trufa|queijo parmes[ãa]o|parmes[ãa]o|gorgonzola|brie|camembert|provolone|gruy[èe]re|requeij[ãa]o cremoso|cream cheese|catupiry|nata|creme de leite|leite de coco|granola/.test(
           lowerName,
         )

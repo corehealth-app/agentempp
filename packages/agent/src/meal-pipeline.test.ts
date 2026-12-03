@@ -2670,6 +2670,51 @@ describe('verified catalogue references for visible meal sides and grilled steak
     expect(consumedMealEstimateReference(name)).toBe(comparable)
   })
 
+  it.each([
+    [
+      'batata frita tipo chips',
+      'Batata, frita, tipo chips, industrializada',
+      'Verduras, hortaliças e derivados',
+      542.73,
+      5.58,
+    ],
+    ['queijo mussarela derretido', 'Queijo, mozarela', 'Leite e derivados', 329.87, 22.65],
+    [
+      'bife bovino frito',
+      'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, choice, cooked, pan-fried',
+      'Beef Products',
+      313,
+      28.77,
+    ],
+  ])('uses verified nutrition for the iPhone photo description %s', async (
+    name,
+    reference,
+    category,
+    kcal,
+    protein_g,
+  ) => {
+    const db = makeMock({
+      [reference.toLowerCase()]: {
+        id: 1,
+        name_pt: reference,
+        category,
+        similarity: 1,
+        kcal_per_100g: kcal,
+        protein_g,
+        carbs_g: 0,
+        fat_g: 0,
+        fiber_g: 0,
+      },
+    })
+    const result = await calcMealMacros(db, [{ food_name: name, quantity_g: 100 }], 'BR', undefined, {
+      consumptionPolicy: 'consumed-meal-v1',
+    })
+    expect(result.items).toMatchObject([
+      { food_name: name, matched_taco_id: 1, source: 'llm_estimate', kcal: +kcal.toFixed(1) },
+    ])
+    expect(result.user_warnings).toEqual([])
+  })
+
   it('preserves explicit cuts, methods and recipe modifiers', () => {
     for (const name of [
       'bife de picanha grelhado',

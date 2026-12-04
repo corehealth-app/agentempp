@@ -8,17 +8,23 @@ struct FlowConversationComposerContent: View {
   let model: FlowConversationModel
   let capture: FlowConversationCaptureCapability?
   let captureAction: @MainActor (FlowConversationCapturePresentation.Choice) -> Void
+  var focusChanged: @MainActor (Bool) -> Void = { _ in }
   let discardAction: @MainActor (UUID, Bool) -> Void
   @FocusState private var composerFocused: Bool
   @Environment(\.locale) private var locale
   private var english: Bool { BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates }
   var body: some View {
-    if let neutral = model.neutralIntake {
-      FlowNeutralIntakeComposerContent(
-        model: neutral, capture: capture, captureAction: captureAction)
-    } else {
-      legacyContent
+    Group {
+      if let neutral = model.neutralIntake {
+        FlowNeutralIntakeComposerContent(
+          model: neutral, capture: capture, captureAction: captureAction, focusChanged: focusChanged)
+      } else {
+        legacyContent.onChange(of: composerFocused, initial: true) { _, focused in
+          focusChanged(focused)
+        }
+      }
     }
+    .onDisappear { focusChanged(false) }
   }
   @ViewBuilder private var legacyContent: some View {
     @Bindable var model = model

@@ -49,6 +49,7 @@ struct FlowTranscriptPositioning {
   private var followedSend = false
   private var readingEarlier = false
   private var userIsMoving = false
+  private var draftReadingOffset: CGFloat?
   private var userMovementRevision: UInt64 = 0
   private var positionOnReturn: AuthorityRefreshPosition?
   private var pendingRefreshPosition: (
@@ -65,19 +66,36 @@ struct FlowTranscriptPositioning {
       || positionOnReturn?.anchor == Self.latestAnchor)
   }
 
-  func positionAfterViewportResize(from before: Viewport, to after: Viewport) -> ViewportPosition? {
-    // Composer and keyboard changes resize the viewport without adding messages.
-    // A different transcript still needs the existing message-identity anchors.
+  mutating func positionAfterViewportChange(
+    from before: Viewport, to after: Viewport,
+    composerFocused: Bool = false, historyLoading: Bool = false
+  ) -> ViewportPosition? {
+    // Leave history replacement and pagination to the message anchors.
     guard initiallyPositioned, !userIsMoving, before.height > 0, after.height > 0,
-      abs(before.height - after.height) > 0.5,
       abs(before.contentHeight - after.contentHeight) <= 0.5
-    else { return nil }
+    else {
+      finishPreservingDraftPosition()
+      return nil
+    }
 
+    // Text selection can move the transcript even if the composer stays the
+    // same height. Hold the last reading offset across the entire adjustment.
+    if readingEarlier && composerFocused && !historyLoading {
+      let offset = min(max(draftReadingOffset ?? before.offset, 0), after.maximumOffset)
+      draftReadingOffset = offset
+      return abs(after.offset - offset) > 0.5 ? .offset(offset) : nil
+    }
+    finishPreservingDraftPosition()
+    guard abs(before.height - after.height) > 0.5 else { return nil }
     if followsSendingMessage || (!readingEarlier && before.maximumOffset - before.offset <= 12) {
       return after.maximumOffset - after.offset > 0.5 ? .latest : nil
     }
     let previousOffset = min(max(before.offset, 0), after.maximumOffset)
     return abs(after.offset - previousOffset) > 0.5 ? .offset(previousOffset) : nil
+  }
+
+  mutating func finishPreservingDraftPosition() {
+    draftReadingOffset = nil
   }
 
   func positionBeforeAuthorityRefresh(visibleAnchor: String?) -> AuthorityRefreshPosition? {
@@ -198,6 +216,7 @@ struct FlowTranscriptPositioning {
       followedSend = false
       readingEarlier = false
       userIsMoving = false
+      finishPreservingDraftPosition()
       pendingRefreshPosition = nil
       positionOnReturn = nil
       latestHistoryID = nil
@@ -279,6 +298,7 @@ struct FlowTranscriptPositioning {
 
   mutating func transcriptDidDisappear(visibleAnchor: String?) {
     userIsMoving = false
+    finishPreservingDraftPosition()
     if positionOnReturn == nil {
       positionOnReturn = positionBeforeAuthorityRefresh(visibleAnchor: visibleAnchor)
     }
@@ -289,6 +309,7 @@ struct FlowTranscriptPositioning {
     userIsMoving = true
     userMovementRevision &+= 1
     readingEarlier = true
+    finishPreservingDraftPosition()
     pendingRefreshPosition = nil
     positionOnReturn = nil
     awaitingHistoryResult = nil
@@ -306,6 +327,7 @@ struct FlowTranscriptPositioning {
 
   mutating func followLatest() {
     readingEarlier = false
+    finishPreservingDraftPosition()
     userMovementRevision &+= 1
     pendingRefreshPosition = nil
     positionOnReturn = nil

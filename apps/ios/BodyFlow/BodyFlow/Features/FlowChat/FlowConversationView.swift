@@ -13,6 +13,7 @@ struct FlowConversationView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.bodyFlowReduceMotion) private var reduceMotion
   @State private var keyboardClearance: CGFloat = 0
+  @State private var composerFocused = false
   @State private var discardID: UUID?
   @State private var discardIsPrepared = false
   @State private var transcriptPositioning = FlowTranscriptPositioning()
@@ -78,7 +79,11 @@ struct FlowConversationView: View {
               .id(presentation.id)
             } else {
               FlowConversationComposerContent(
-                model: model, capture: capture, captureAction: openCapture
+                model: model, capture: capture, captureAction: openCapture,
+                focusChanged: { focused in
+                  composerFocused = focused
+                  if !focused { transcriptPositioning.finishPreservingDraftPosition() }
+                }
               ) { id, prepared in
                 discardIsPrepared = prepared
                 discardID = id
@@ -260,7 +265,9 @@ struct FlowConversationView: View {
           maximumOffset: max(0, contentHeight + insets.top + insets.bottom - height))
       } action: { before, after in
         guard isTranscriptVisible,
-          let position = transcriptPositioning.positionAfterViewportResize(from: before, to: after)
+          let position = transcriptPositioning.positionAfterViewportChange(
+            from: before, to: after, composerFocused: composerFocused,
+            historyLoading: isHistoryLoading)
         else { return }
         switch position {
         case .latest: transcriptScrollPosition.scrollTo(edge: .bottom)
@@ -307,6 +314,7 @@ struct FlowConversationView: View {
   }
 
   private func scrollTranscript(to anchor: String) {
+    transcriptPositioning.finishPreservingDraftPosition()
     if anchor == FlowTranscriptPositioning.latestAnchor {
       transcriptScrollPosition.scrollTo(edge: .bottom)
     } else {

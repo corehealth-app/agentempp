@@ -5,6 +5,7 @@ struct FlowNeutralIntakeComposerContent: View {
   let model: FlowNeutralIntakeModel
   var capture: FlowConversationCaptureCapability? = nil
   var captureAction: @MainActor (FlowConversationCapturePresentation.Choice) -> Void = { _ in }
+  var focusChanged: @MainActor (Bool) -> Void = { _ in }
   @Environment(\.locale) private var locale
   @FocusState private var focused: Bool
   @State private var attachmentPreview: (UUID, FlowChatMediaPreview)?
@@ -143,6 +144,7 @@ struct FlowNeutralIntakeComposerContent: View {
     }.padding(BodyFlowSpacing.md)
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("conversation.neutral.composer-content")
+      .onChange(of: focused, initial: true) { _, value in focusChanged(value) }
   }
   private var attachmentMenuLabel: String {
     if model.captureContext != nil { return english ? "Attach photo or audio" : "Anexar foto ou áudio" }

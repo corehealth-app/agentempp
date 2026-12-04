@@ -79,10 +79,10 @@ struct FlowTranscriptPositioningTests {
       height: 450, contentHeight: 1_500, offset: 840, maximumOffset: 1_050)
     let expandedComposer = FlowTranscriptPositioning.Viewport(
       height: 360, contentHeight: 1_500, offset: 540, maximumOffset: 1_140)
-    #expect(policy.positionAfterViewportResize(from: before, to: expandedComposer) == .offset(840))
+    #expect(policy.positionAfterViewportChange(from: before, to: expandedComposer) == .offset(840))
     let settled = FlowTranscriptPositioning.Viewport(
       height: 360, contentHeight: 1_500, offset: 840, maximumOffset: 1_140)
-    #expect(policy.positionAfterViewportResize(from: expandedComposer, to: settled) == nil)
+    #expect(policy.positionAfterViewportChange(from: expandedComposer, to: settled) == nil)
   }
 
   @Test func composerUpdatesKeepAnEarlierOffsetWithoutDisablingHistoryAnchors() {
@@ -100,6 +100,37 @@ struct FlowTranscriptPositioningTests {
     #expect(!policy.preservesReadingOffset(historyLoading: false))
   }
 
+  @Test func selectingDraftTextKeepsTheReadOffsetEvenWithoutAResize() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest", "old"]))
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    let openDraft = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 840, maximumOffset: 1_140)
+    let selectionJump = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 540, maximumOffset: 1_140)
+
+    #expect(
+      policy.positionAfterViewportChange(from: openDraft, to: selectionJump, composerFocused: true)
+        == .offset(840))
+    #expect(
+      policy.positionAfterViewportChange(from: selectionJump, to: openDraft, composerFocused: true) == nil)
+
+    policy.userScrolled()
+    #expect(
+      policy.positionAfterViewportChange(from: openDraft, to: selectionJump, composerFocused: true) == nil)
+    _ = policy.userScrollSettled(atLatest: false)
+    let secondJump = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 320, maximumOffset: 1_140)
+    #expect(
+      policy.positionAfterViewportChange(from: selectionJump, to: secondJump, composerFocused: true)
+        == .offset(540))
+    #expect(
+      policy.positionAfterViewportChange(from: selectionJump, to: secondJump,
+        composerFocused: true, historyLoading: true) == nil)
+  }
+
   @Test func resizingAtTheLatestMessageKeepsTheEndInView() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()
@@ -108,9 +139,9 @@ struct FlowTranscriptPositioningTests {
       height: 450, contentHeight: 1_500, offset: 1_050, maximumOffset: 1_050)
     let expandedComposer = FlowTranscriptPositioning.Viewport(
       height: 360, contentHeight: 1_500, offset: 1_050, maximumOffset: 1_140)
-    #expect(policy.positionAfterViewportResize(from: before, to: expandedComposer) == .latest)
+    #expect(policy.positionAfterViewportChange(from: before, to: expandedComposer) == .latest)
     policy.userScrolled()
-    #expect(policy.positionAfterViewportResize(from: before, to: expandedComposer) == nil)
+    #expect(policy.positionAfterViewportChange(from: before, to: expandedComposer) == nil)
   }
 
   @Test func viewportGrowthClampsTheOffsetWithoutOverridingAHistoryReplacement() {
@@ -123,10 +154,10 @@ struct FlowTranscriptPositioningTests {
       height: 360, contentHeight: 1_500, offset: 1_080, maximumOffset: 1_140)
     let larger = FlowTranscriptPositioning.Viewport(
       height: 450, contentHeight: 1_500, offset: 840, maximumOffset: 1_050)
-    #expect(policy.positionAfterViewportResize(from: before, to: larger) == .offset(1_050))
+    #expect(policy.positionAfterViewportChange(from: before, to: larger) == .offset(1_050))
     let longerHistory = FlowTranscriptPositioning.Viewport(
       height: 450, contentHeight: 2_100, offset: 840, maximumOffset: 1_650)
-    #expect(policy.positionAfterViewportResize(from: before, to: longerHistory) == nil)
+    #expect(policy.positionAfterViewportChange(from: before, to: longerHistory) == nil)
   }
 
   @Test func newReplyOffersReturnWithoutMovingAnEarlierReader() {

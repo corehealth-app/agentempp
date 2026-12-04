@@ -43,6 +43,38 @@ type Span = MealInterpretationModelResult['sources'][number]['spans'][number]
 type Ref = NonNullable<MealInterpretationModelResult['foods'][number]['name']>
 type Role = 'food' | 'quantity' | 'unit'
 
+/** Restore only literal connectors between spans assigned to the same food.
+ * Retaining the connector preserves preparation; the semantic validator and
+ * verified nutrition resolver still qualify the complete name. */
+function joinNamedPreparationSpans(spans: Span[], text: string): Span[] {
+  const joined: Span[] = []
+  for (const right of spans) {
+    const left = joined.at(-2)
+    const separator = joined.at(-1)
+    if (
+      left?.kind === 'food' &&
+      separator?.kind === 'separator' &&
+      separator.food_index === null &&
+      right.kind === 'food' &&
+      right.food_index === left.food_index &&
+      right.food_index !== null
+    ) {
+      const bridge = text.slice(separator.start, separator.end)
+      const next = text.slice(right.start, right.end).normalize('NFC').toLowerCase()
+      if (
+        /^[ \t]*(?:de|do|da|dos|das)[ \t]*$/iu.test(bridge) ||
+        (/^[ \t]*com[ \t]*$/iu.test(bridge) && next === 'sal') ||
+        (/^[ \t]*em[ \t]*$/iu.test(bridge) && (next === 'água' || next === 'agua'))
+      ) {
+        joined.splice(joined.length - 2, 2, { ...left, end: right.end })
+        continue
+      }
+    }
+    joined.push(right)
+  }
+  return joined
+}
+
 /** The strict schema requires exactly the keys this frozen source owns. Its
  * output contains labels, not regenerated words, offsets or food references.
  * The caller must still apply the canonical semantic validator before saving. */
@@ -149,7 +181,18 @@ export function prepareConversationMealSourceLabels(
         }
         if (cursor < text.length)
           append({ start: cursor, end: text.length, kind: 'separator', food_index: null })
-        for (const span of spans) {
+        const sourceSpans =
+          wire.decision === 'reported_meal' &&
+          source.sources.length === 1 &&
+          s.text !== null &&
+          wire.foods.length === 1 &&
+          wire.foods[0]?.visual_index === null &&
+          (labeled.classification === 'reported' || labeled.classification === 'nominal_list') &&
+          spans.filter((span) => span.kind === 'quantity' && span.food_index === 0).length === 1 &&
+          spans.filter((span) => span.kind === 'unit' && span.food_index === 0).length === 1
+            ? joinNamedPreparationSpans(spans, text)
+            : spans
+        for (const span of sourceSpans) {
           if (span.food_index === null) continue
           if (
             !['food', 'quantity', 'unit'].includes(span.kind) ||
@@ -167,7 +210,7 @@ export function prepareConversationMealSourceLabels(
         return {
           unit: s.unit as MealInterpretationUnit,
           classification: labeled.classification,
-          spans,
+          spans: sourceSpans,
           visual_indexes: s.visual_items.map((_, i) => i),
         }
       })

@@ -2272,3 +2272,148 @@ describe('closed conservative screening reasons', () => {
     }
   })
 })
+
+describe('recovery of a split food name in the exact cuscuz report', () => {
+  const text = 'No almoço, comi 100 g de cuscuz de milho fervido com sal.'
+  const name = 'cuscuz de milho fervido com sal'
+
+  function fixture(channel: 'text' | 'audio', input = text) {
+    const unit = channel === 'text' ? 'command_text' : 'media_transcript'
+    const command = textSource(input)
+    const audio = mediaSource('audio_note')
+    audio.capture.context.source_evidence.transcript = input
+    audio.capture.context.media.processing_result.text = input
+    const bound = channel === 'text' ? command : audio
+    const source = buildConversationMealInterpretationSource(bound.command, bound.capture)
+    const packet = prepareConversationMealSourceLabels(source)
+    const tokens = packet.input.sources[0]?.tokens ?? []
+    expect(tokens).toHaveLength(14)
+    const wire = {
+      schema: 'conversation.meal-source-labels.v1',
+      decision: 'reported_meal',
+      reason: 'explicit_report',
+      sources: {
+        [unit]: {
+          classification: 'reported',
+          labels: tokens.map((_, index) => {
+            if (index < 4) return { kind: 'report', food_index: null }
+            if (index === 4) return { kind: 'quantity', food_index: 0 }
+            if (index === 5) return { kind: 'unit', food_index: 0 }
+            if (index === 6 || index === 11 || index === 13)
+              return { kind: 'separator', food_index: null }
+            return { kind: 'food', food_index: 0 }
+          }),
+        },
+      },
+      foods: [{ index: 0, visual_index: null }],
+    }
+    return { source, wire }
+  }
+
+  it.each([
+    'text',
+    'audio',
+  ] as const)('retains the full prepared name for %s with one model call', async (channel) => {
+    const { source, wire } = fixture(channel)
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const diagnostic = vi.fn()
+    const interpreter = createOpenRouterConversationMealInterpreter(
+      'synthetic',
+      { complete },
+      diagnostic,
+    )
+    const result = await interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 })
+    expect(result).toMatchObject({
+      decision: 'reported_meal',
+      attempt_id: epoch,
+      source_hash: source.source_hash,
+      provider_metadata: { prompt_tokens: 100, completion_tokens: 100, latency_ms: 100 },
+    })
+    const food = result.foods[0]?.name
+    expect(food).toBeDefined()
+    expect(text.slice(food?.start, food?.end)).toBe(name)
+    expect(complete).toHaveBeenCalledTimes(1)
+    expect(diagnostic).not.toHaveBeenCalled()
+  })
+
+  it('preserves the food when de and com are both labeled as separators', async () => {
+    const { source, wire } = fixture('text')
+    at(Object.values(wire.sources)).labels[8] = { kind: 'separator', food_index: null }
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const result = await createOpenRouterConversationMealInterpreter('synthetic', {
+      complete,
+    }).interpret(source, { attemptId: epoch, remainingMs: 30_000 })
+    const food = result.foods[0]?.name
+    expect(text.slice(food?.start, food?.end)).toBe(name)
+    expect(complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves the literal cooking medium em água', async () => {
+    const input = text.replace('com sal', 'em água')
+    const { source, wire } = fixture('text', input)
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const result = await createOpenRouterConversationMealInterpreter('synthetic', {
+      complete,
+    }).interpret(source, { attemptId: epoch, remainingMs: 30_000 })
+    const food = result.foods[0]?.name
+    expect(input.slice(food?.start, food?.end)).toBe(name.replace('com sal', 'em água'))
+    expect(complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not relabel spans in a report with two separately measured occurrences', async () => {
+    const input = text.replace(/\.$/u, ' e 45 g de banana.')
+    const bound = textSource(input)
+    const source = buildConversationMealInterpretationSource(bound.command, bound.capture)
+    const { wire } = fixture('text')
+    const labels = at(Object.values(wire.sources)).labels
+    labels.pop()
+    labels.push(
+      { kind: 'separator', food_index: null },
+      { kind: 'quantity', food_index: 1 },
+      { kind: 'unit', food_index: 1 },
+      { kind: 'separator', food_index: null },
+      { kind: 'food', food_index: 1 },
+      { kind: 'separator', food_index: null },
+    )
+    wire.foods.push({ index: 1, visual_index: null })
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const diagnostic = vi.fn()
+    const interpreter = createOpenRouterConversationMealInterpreter(
+      'synthetic',
+      { complete },
+      diagnostic,
+    )
+    await expect(
+      interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
+    ).rejects.toMatchObject({
+      status: 503,
+      code: 'conversation_meal_interpretation_unavailable',
+    })
+    expect(complete).toHaveBeenCalledTimes(1)
+    expect(diagnostic).toHaveBeenCalledWith(
+      expect.objectContaining({ validation_reason: 'reference_binding' }),
+    )
+  })
+
+  it.each([
+    'com manteiga',
+    'sem sal',
+    'mas sal',
+    'e sal',
+  ])('does not infer a compound name across %s', async (modifier) => {
+    const { source, wire } = fixture('text', text.replace('com sal', modifier))
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const interpreter = createOpenRouterConversationMealInterpreter(
+      'synthetic',
+      { complete },
+      vi.fn(),
+    )
+    await expect(
+      interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
+    ).rejects.toMatchObject({
+      status: 503,
+      code: 'conversation_meal_interpretation_unavailable',
+    })
+    expect(complete).toHaveBeenCalledTimes(1)
+  })
+})

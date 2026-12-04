@@ -12,6 +12,8 @@ Se a resposta do start se perder, o serviço apenas lê o estado. Se a resposta 
 
 O orçamento recebido do backend é limitado a 45 segundos e inclui o tempo já gasto na admissão e captura. O leaf do provedor aplica o tempo restante, `maxRetries: 0`, limite explícito de saída e ausência de ferramentas. O orquestrador não transforma uma exceção ou um timer em nova tentativa paga.
 
+Quando o provedor separa um conector interno do mesmo alimento, o servidor pode recompor o trecho literal da fonte. A recomposição exige uma única fonte textual declarada, um único alimento com quantidade e unidade e o mesmo índice nos dois trechos. Ela conserva conectores de nome e os descritores “com sal” e “em água”. A validação semântica confere o trecho inteiro. O cálculo ainda exige uma referência compatível com todos os qualificadores. A tentativa continua usando uma chamada física.
+
 ## Transporte e autoridade
 
 `createSupabaseConversationMealSemanticStore` só usa os quatro RPCs de tentativa/resultado. Os callbacks e comandos são destacados antes do primeiro await. As respostas são fechadas, vinculadas ao dono/comando/hash/tentativa; o resultado completo é imutável. O hash numérico retornado pelo PostgreSQL é um token opaco: a serialização decimal de JSONB pode diferir da notação exponencial do JavaScript.

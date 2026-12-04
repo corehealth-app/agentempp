@@ -308,7 +308,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ['76128', '1d23ea37852257f6362df5c0d78f41e2a3f155d6d8518d6ddccf65bd256a713e'],
     ['87076', '7e11fc429a208e414fac536da33d9d1edba01674676ef8a5ce93e7b1035aef30'],
     // The bound interpretation includes the verified date and shared portion question.
-    ['7311', 'ea0361bf66c68ffe9500edb2a4a8b34be7d33796dc576e523ee6a17cbec39604'],
+    ['7311', '782a42c00974f97c9cb80840dd94a301312bbc643a6525eeb6d996bafd4e97fc'],
     ['84883', '2d92f920dc7d68eef20d87309ecd098814392c103ab64ad71642b5a1b4f454b1'],
   ]) {
     const copies = walkFiles(resolve(buildRoot, 'server/chunks')).filter(
@@ -925,11 +925,11 @@ function certifyStructuredMealHelperT51() {
   ])
   expect(providerChunks).toHaveLength(1)
   const providerWireChunk = providerChunks[0] ?? ''
-  // Only materialization changes in this eight-module chunk. Its catalogue
-  // lookup shares the calculator's search bounds. The other seven bodies
-  // and the provider wire contract retain their exact prior bytes.
+  // Only source labeling changes in this eight-module chunk. The parser
+  // restores literal preparation connectors within one labeled food.
+  // The provider wire and the seven other module bodies are byte-identical.
   expect(createHash('sha256').update(readFileSync(providerWireChunk)).digest('hex')).toBe(
-    '5f1b130e98fb81fafc4f603134f21d7cee9369bce1cf3c49b744a266abaf04d8',
+    '1732a4cec7f6ff5b63764b74a196e520c6458523d0dbc7cb623676e22de30a9c',
   )
   const interpreter = readFileSync(
     resolve(appRoot, '../admin/src/lib/mobile-api/conversation-meal-interpreter.ts'),
@@ -946,7 +946,7 @@ function certifyStructuredMealHelperT51() {
         ),
       )
       .digest('hex'),
-  ).toBe('b997c78ea98e695e1d1afa58abc65fce27aec3df5f5ef24408e719725aae8d46')
+  ).toBe('f4fa8dfd8f3b4e8a9fb5b295121f1c05522a484df1d9d42eac3513a82a7cdaf6')
   expect(interpreter.split("import { zodResponseFormat } from 'openai/helpers/zod'")).toHaveLength(
     2,
   )

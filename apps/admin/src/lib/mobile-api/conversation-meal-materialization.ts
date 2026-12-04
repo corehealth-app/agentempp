@@ -36,7 +36,10 @@ import {
   type MealInterpretationUnit,
   parseConversationMealInterpretation,
 } from './conversation-meal-interpretation-contracts'
-import { validateConversationMealInterpretationModel } from './conversation-meal-interpretation-validation'
+import {
+  isReviewableVisionAlternative,
+  validateConversationMealInterpretationModel,
+} from './conversation-meal-interpretation-validation'
 import { createBoundConversationMealCorrectionReader } from './conversation-meal-personal-correction'
 import type { CapturedConversationMealSource } from './conversation-meal-source'
 import {
@@ -799,7 +802,11 @@ async function materializeConversationMealCore(
             const item = draftFromVisionItems([raw], threshold)[0]
             if (!item) return
             const name = stripEditorialFoodCommas(item.name)
-            if (unconfirmedPhotoFoodName(name) === null) await qualify(name)
+            if (
+              !isReviewableVisionAlternative(name, item.confidence) &&
+              unconfirmedPhotoFoodName(name) === null
+            )
+              await qualify(name)
           }),
         )
       }
@@ -865,6 +872,11 @@ async function materializeConversationMealCore(
         // never silently choose a caption quantity or multiply a 2x estimate.
         if (quantityText !== null || unitText !== null)
           return clarify('ambiguous_source_group', [food.index])
+        const alternatives = isReviewableVisionAlternative(literal, v.confidence)
+        if (alternatives && replacementName === undefined) {
+          if (deferPhotoItem(food.visual_index, food.index, 'unqualified_whole_name')) continue
+          return clarify('unqualified_whole_name', [food.index])
+        }
         const correctedName = replacementName ?? stripEditorialFoodCommas(visual.name)
         if (
           unconfirmedPhotoFoodName(correctedName) !== null &&
@@ -894,6 +906,9 @@ async function materializeConversationMealCore(
         if (!indexed) return clarify('ambiguous_source_group', [food.index])
         candidates.push({
           ...visual,
+          ...(alternatives && visual.quantity_g !== null
+            ? { review_reason: 'estimated_quantity' as const }
+            : {}),
           name: correctedName,
           candidate_id: indexed.candidate_id,
           ...(indexed.quantity_display ? { quantity_display: indexed.quantity_display } : {}),

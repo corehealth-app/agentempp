@@ -376,6 +376,7 @@ const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos d
 - Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
 - Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.
 - Em recheios e ensopados, verifique a textura, as bordas e a estrutura do ingrediente principal antes de nomeá-lo. Cor e formato semelhantes não distinguem peixe de banana-da-terra nem requeijão de outro recheio branco. Quando só houver alternativas visuais plausíveis, mantenha-as como alternativas, com confiança baixa. Não substitua o ingrediente principal por uma receita presumida.
+- Quando servir um bolinho de acarajé e acompanhamentos em porções distintas, descreva só a massa frita como "bolinho de acarajé" e estime seu peso sem os acompanhamentos. Liste vatapá, caruru, camarão seco e vinagrete separadamente apenas quando aparecerem em porções distintas. Para uma unidade montada cujo peso inclui o recheio, não conte os mesmos ingredientes à parte.
 - Para fatias arredondadas de batata frita servidas no prato, use "batata frita em rodelas". Formato fino ou crocante não identifica um produto industrializado. Use "chips industrializados" apenas quando a embalagem do produto ou a legenda sustentarem essa identificação.`
 
 function appendRuntimeContract(prompt: string, contract: string): string {
@@ -840,17 +841,37 @@ export class GeminiVision {
     const items: VisionMealAnalysis['items'] = []
     const photoWithoutProductContext =
       purpose === 'conversation' && !userMessage?.trim() && parsed.nutrition_label_visible !== true
+    const foodNames = photoWithoutProductContext ? itemsRaw.map((item) => normName(item.name)) : []
+    const moquecaSauce = foodNames.some((name) =>
+      /^(?:molho|caldo) (?:de|da) moqueca\b/u.test(name),
+    )
+    const separateAcarajeFillings = foodNames.some((name) =>
+      /^(?:vatapa|caruru|camarao seco|vinagrete)\b/u.test(name),
+    )
+    const unclearPreparation = (name: string): string | null => {
+      if (!photoWithoutProductContext) return null
+      // Keep the original mass and distinguish a component from a whole dish
+      // so the answer does not count a sauce or filling twice.
+      if (/^moqueca de banana(?:[- ]da[- ]terra)?$/u.test(name))
+        return 'moqueca de peixe ou moqueca de banana-da-terra'
+      if (moquecaSauce && /^bananas?[- ]da[- ]terra(?: cozidas?)?(?: na moqueca)?$/u.test(name))
+        return 'peixe cozido ou banana-da-terra cozida'
+      const acaraje = /^(\d+\s*[x×]\s*)?(?:mini )?acarajes?$/u.exec(name)
+      if (separateAcarajeFillings && acaraje)
+        return `${acaraje[1] ?? ''}acarajé inteiro ou bolinho de acarajé`
+      return null
+    }
     for (const observation of itemsRaw) {
+      const identity = normName(observation.name)
       // "Tipo chips" can describe only the cut of fried potato in an uncaptioned photo.
       // Avoid turning this shape into the catalogue's industrial snack preparation.
       const shape = photoWithoutProductContext
-        ? /^(\d+\s*[x×]\s*)?batatas? fritas? (?:(?:tipo|estilo) )?chips$/u.exec(
-            normName(observation.name),
-          )
+        ? /^(\d+\s*[x×]\s*)?batatas? fritas? (?:(?:tipo|estilo) )?chips$/u.exec(identity)
         : null
-      const named = shape
-        ? { ...observation, name: `${shape[1] ?? ''}batata frita em rodelas` }
-        : observation
+      const name =
+        unclearPreparation(identity) ??
+        (shape ? `${shape[1] ?? ''}batata frita em rodelas` : observation.name)
+      const named = { ...observation, name }
       const it =
         purpose === 'conversation' && /\bou\b/iu.test(named.name)
           ? { ...named, confidence: 0 }

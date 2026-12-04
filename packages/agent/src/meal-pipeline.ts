@@ -796,6 +796,21 @@ export function consumedMealEstimateReference(name: string): string | null {
     return POTATO_CHIPS_ESTIMATE_REFERENCE
   if (/^queijo (?:mussarela|mucarela|mozarela|mozzarella) derretid[oa]$/u.test(whole))
     return 'Queijo, mozarela'
+  // Manufacturer label for a comparable fried kibbeh with the filling included.
+  if (/^(?:quibes?|kibes?) fritos? (?:rechead[oa]s? )?com (?:requeijao|catupiry)$/u.test(whole))
+    return 'Quibe de carne frito recheado com Catupiry Mania Foods'
+  // This reference contains only the cake. The TACO entry for a whole acarajé
+  // also contains shrimp sauce and cannot serve as a shell in a component list.
+  if (
+    /^(?:(?:mini )?bolinhos? de acaraje|(?:mini )?acarajes? sem (?:recheio|acompanhamento))$/u.test(
+      whole,
+    )
+  )
+    return 'Acarajé sem acompanhamento'
+  if (/^(?:camarao seco|camaroes secos)(?: salgados?)?$/u.test(whole))
+    return 'Camarão seco USDA FNDDS'
+  if (/^(?:(?:molho )?vinagrete(?: de tomate| campanha)?|molho campanha)$/u.test(whole))
+    return 'Molho para salada, vinagrete (campanha), sem sal'
   const catalogueEstimate = consumedCatalogueEstimates.get(whole)
   if (catalogueEstimate) return catalogueEstimate
   // TACO's fried preparation is a comparable for an unspecified filling.
@@ -831,8 +846,10 @@ export function consumedFoodLookupReferences(
           whole,
         )?.[1]
       : undefined
-  const ingredient = consumedIngredientReference(name) ?? (base && consumedIngredientReference(base))
-  const estimate = consumedMealEstimateReference(name) ?? (base && consumedMealEstimateReference(base))
+  const ingredient =
+    consumedIngredientReference(name) ?? (base && consumedIngredientReference(base))
+  const estimate =
+    consumedMealEstimateReference(name) ?? (base && consumedMealEstimateReference(base))
   const result: { name: string; estimated: boolean }[] = []
   if (ingredient) result.push({ name: ingredient, estimated: false })
   else if (estimate) result.push({ name: estimate, estimated: true })

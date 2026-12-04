@@ -195,6 +195,81 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     })
     expect(h.create.mock.calls[1]?.[0].messages[0].content).toContain('recheios e ensopados')
   })
+  it.each([
+    [
+      'banana-da-terra cozida',
+      'molho de moqueca com azeite de dendê e leite de coco',
+      'peixe cozido ou banana-da-terra cozida',
+    ],
+    [
+      'moqueca de banana-da-terra',
+      'arroz branco cozido',
+      'moqueca de peixe ou moqueca de banana-da-terra',
+    ],
+    ['4x mini acarajé', 'camarão seco', '4x acarajé inteiro ou bolinho de acarajé'],
+  ])('keeps an uncertain preparation in review without losing its portion (%s)', async (name, companion, expected) => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [
+          { name, quantity_g_estimate: 250, confidence: 0.92 },
+          { name: companion, quantity_g_estimate: 120, confidence: 0.85 },
+        ],
+        nutrition_label_visible: false,
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      analysis: {
+        items: [
+          { name: expected, quantity_g_estimate: 250, confidence: 0 },
+          { name: companion, quantity_g_estimate: 120, confidence: 0.85 },
+        ],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    { name: 'banana-da-terra cozida', companion: 'arroz branco cozido' },
+    {
+      name: 'banana-da-terra cozida',
+      companion: 'molho de moqueca',
+      caption: 'Comi banana-da-terra com molho de moqueca.',
+    },
+    { name: 'moqueca de peixe', companion: 'arroz branco cozido' },
+    { name: '4x bolinho de acarajé', companion: 'camarão seco' },
+    { name: 'acarajé', companion: 'arroz branco cozido' },
+  ])('keeps a separate dish or a user-identified food ($name)', async ({
+    name,
+    companion,
+    caption,
+  }) => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [
+          { name, quantity_g_estimate: 250, confidence: 0.92 },
+          { name: companion, quantity_g_estimate: 120, confidence: 0.85 },
+        ],
+        nutrition_label_visible: false,
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, {
+        purposeEnabled: () => true,
+        userMessage: caption,
+      }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      analysis: {
+        items: [{ name, quantity_g_estimate: 250, confidence: 0.92 }, { name: companion }],
+      },
+    })
+  })
+
   it('reserves space for a visible label on Gemini 3.8 without changing the meal analysis', async () => {
     const h = fixture(
       [

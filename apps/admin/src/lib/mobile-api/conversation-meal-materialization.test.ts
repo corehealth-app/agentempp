@@ -292,6 +292,80 @@ function visualFixture(items: Json[], caption?: string) {
   }
   return { command, capture, source, interpretation }
 }
+async function classifiedPhotoFixture(observations: Json[]) {
+  const completion = (content: string) =>
+    Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(completion('meal'))
+    .mockResolvedValueOnce(
+      completion(JSON.stringify({ items: observations, nutrition_label_visible: false })),
+    )
+  const vision = new GeminiVision({ apiKey: 'synthetic-key', fetch })
+  const response = await vision.analyzeConversationImage('data:image/jpeg;base64,synthetic', {
+    purposeEnabled: () => true,
+  })
+  const result = parseConversationImageResult(JSON.parse(JSON.stringify(response)))
+  if (result.status !== 'ready' || result.analysis.type !== 'meal')
+    throw new Error('Expected projected meal observations')
+
+  const base = visualFixture(result.analysis.items)
+  const origin = {
+    schema: 'conversation.intake-media-origin.v1' as const,
+    intake_id: '10000000-0000-4000-8000-000000000006',
+    claim_id: '10000000-0000-4000-8000-000000000007',
+    input_hash: 'd'.repeat(64),
+    source_hash: 'e'.repeat(64),
+    decision_hash: 'f'.repeat(64),
+    epoch: EPOCH,
+  }
+  const command = bindConversationCommand(OWNER, `cmsg1:${COMMAND}`, {
+    ...base.command.command,
+    source: { channel: 'media', media_asset_id: ASSET, user_action: 'report_actual_record' },
+    intake_origin: origin,
+  })
+  const media = {
+    asset_id: ASSET,
+    owner_id: OWNER,
+    catalog_version: 2 as const,
+    kind: 'conversation_photo' as const,
+    status: 'processed' as const,
+    processed_at: '2026-11-05T01:00:00Z',
+    updated_at: '2026-11-05T01:00:00Z',
+    context_text: null,
+    processing_result: result,
+  }
+  const capture: CapturedConversationMealSource = {
+    ...base.capture,
+    context: {
+      ...base.capture.context,
+      schema: 'conversation.meal-source.v2',
+      input_hash: command.inputHash,
+      source_input: command.command,
+      source_evidence: { caption: null, context_text: null, transcript: null },
+      media,
+      intake_projection: {
+        schema: 'conversation.intake-media-projection.v1',
+        origin,
+        media: {
+          asset_id: ASSET,
+          owner_id: OWNER,
+          kind: media.kind,
+          catalog_version: 2,
+          processed_at: media.processed_at,
+          updated_at: media.updated_at,
+          processing_hash: workoutDigest({ context_text: null, processing_result: result }),
+        },
+        child_input_hash: command.inputHash,
+      },
+    },
+  }
+  return {
+    command,
+    capture,
+    interpretation: { ...base.interpretation, input_hash: command.inputHash },
+  }
+}
 async function materialize(
   f: ReturnType<typeof fixture> | ReturnType<typeof visualFixture>,
   state: { client: ServiceClient } = db(),
@@ -569,6 +643,45 @@ describe('actual command interpretation materialization', () => {
       macros: { protein_g: 5.12, carbs_g: 34.24, fat_g: 24.57, fiber_g: 0.56 },
     },
     {
+      name: 'quibe frito com requeijão',
+      observedName: '3x quibe frito com requeijão',
+      grams: 210,
+      canonical: 'Quibe de carne frito recheado com Catupiry Mania Foods',
+      referenceId: 7341,
+      kcalPer100g: 190.2,
+      expectedKcal: 399.4,
+      macros: { protein_g: 6.8, carbs_g: 19, fat_g: 9.67, fiber_g: 4.67 },
+    },
+    {
+      name: 'bolinho de acarajé',
+      observedName: '4x bolinho de acarajé',
+      grams: 180,
+      canonical: 'Acarajé sem acompanhamento',
+      referenceId: 7342,
+      kcalPer100g: 271.8,
+      expectedKcal: 489.2,
+      macros: { protein_g: 9.02, carbs_g: 27.86, fat_g: 13.81, fiber_g: null },
+    },
+    {
+      name: 'camarão seco',
+      grams: 25,
+      canonical: 'Camarão seco USDA FNDDS',
+      referenceId: 7343,
+      country: 'US',
+      kcalPer100g: 250,
+      expectedKcal: 62.5,
+      macros: { protein_g: 51.05, carbs_g: 0, fat_g: 3.4, fiber_g: 0 },
+    },
+    {
+      name: 'vinagrete',
+      grams: 35,
+      canonical: 'Molho para salada, vinagrete (campanha), sem sal',
+      referenceId: 7344,
+      kcalPer100g: 97,
+      expectedKcal: 33.9,
+      macros: { protein_g: 0.9, carbs_g: 5.75, fat_g: 8.11, fiber_g: 1.03 },
+    },
+    {
       name: 'baião de dois',
       grams: 100,
       canonical: 'Baião de dois, arroz e feijão-de-corda',
@@ -651,13 +764,18 @@ describe('actual command interpretation materialization', () => {
       macros: { protein_g: 2.16, carbs_g: 25.28, fat_g: 0.68, fiber_g: 2.05 },
     },
   ])('calculates an editable estimate for $name from a verified comparable', async (scenario) => {
-    const item = { name: scenario.name, quantity_g_estimate: scenario.grams, confidence: 0.9 }
+    const item = {
+      name: ('observedName' in scenario && scenario.observedName) || scenario.name,
+      quantity_g_estimate: scenario.grams,
+      confidence: 0.9,
+    }
     const f = visualFixture([item])
     const media = f.capture.context.media
     if (!media) throw new Error('Missing photo fixture')
     media.processing_result = { items: [item] }
     const reference = {
       ...row(scenario.canonical, scenario.referenceId),
+      country_code: ('country' in scenario && scenario.country) || 'BR',
       kcal_per_100g: scenario.kcalPer100g,
       ...scenario.macros,
     }
@@ -693,6 +811,87 @@ describe('actual command interpretation materialization', () => {
     ])
     expect(mapConversationMealCalculationSources(result, calc)[0]?.quantity_basis).toBe(
       'visual_estimate',
+    )
+  })
+
+  it('preserves identified items from a photo while the main ingredient has two visibly plausible identities', async () => {
+    const f = await classifiedPhotoFixture([
+      {
+        name: 'peixe cozido ou banana-da-terra cozida',
+        quantity_g_estimate: 250,
+        confidence: 0.92,
+      },
+      { name: 'arroz branco cozido', quantity_g_estimate: 100, confidence: 0.98 },
+    ])
+    const result = prepared(
+      await materializeConversationMealInterpretation(
+        db().client,
+        f.command,
+        f.capture,
+        f.interpretation,
+        options,
+      ),
+    )
+    expect(result.photo_review).toEqual([0])
+    expect(result.inputs.map((input) => input.calculation_input)).toEqual([
+      { food_name: 'arroz branco cozido', quantity_g: 100 },
+    ])
+  })
+
+  it.each([
+    { name: '4x mini acarajé', pending: [0], expectedIDs: [526, 8505701, 7343, 7344] },
+    {
+      name: '4x bolinho de acarajé',
+      pending: undefined,
+      expectedIDs: [7342, 526, 8505701, 7343, 7344],
+    },
+  ])('counts only separable portions in the original acarajé observation ($name)', async ({
+    name,
+    pending,
+    expectedIDs,
+  }) => {
+    const f = await classifiedPhotoFixture([
+      { name, quantity_g_estimate: 180, confidence: 0.95 },
+      { name: 'vatapá', quantity_g_estimate: 50, confidence: 0.9 },
+      { name: 'caruru', quantity_g_estimate: 50, confidence: 0.88 },
+      { name: 'camarão seco', quantity_g_estimate: 25, confidence: 0.9 },
+      { name: 'vinagrete', quantity_g_estimate: 35, confidence: 0.92 },
+    ])
+    const catalog = [
+      { ...row('Acarajé', 525), kcal_per_100g: 289 },
+      { ...row('Acarajé sem acompanhamento', 7342), kcal_per_100g: 271.8 },
+      { ...row('Vatapá', 526), kcal_per_100g: 254.86 },
+      { ...row('Caruru baiano', 8505701), kcal_per_100g: 215.87 },
+      { ...row('Camarão seco USDA FNDDS', 7343), kcal_per_100g: 250, country_code: 'US' },
+      { ...row('Molho para salada, vinagrete (campanha), sem sal', 7344), kcal_per_100g: 97 },
+    ]
+    const state = calculationDb(catalog)
+    const key = (value: string) =>
+      value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(',', '')
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data: catalog.filter((entry) => key(entry.name_pt) === key(String(params.search_term))),
+      error: null,
+    }))
+    const materialized = prepared(
+      await materializeConversationMealInterpretation(
+        state.client,
+        f.command,
+        f.capture,
+        f.interpretation,
+        options,
+      ),
+    )
+    expect(materialized.photo_review).toEqual(pending)
+    const calculation = await calcMealMacros(
+      state.client,
+      materialized.inputs.map((input) => input.calculation_input),
+      'BR',
+      OWNER,
+      { consumptionPolicy: 'consumed-meal-v1', sourceReader: f.capture.sourceReader },
+    )
+    expect(calculation.items.map((item) => item.matched_taco_id)).toEqual(expectedIDs)
+    expect(calculation.items.map((item) => item.quantity_g)).toEqual(
+      pending ? [50, 50, 25, 35] : [180, 50, 50, 25, 35],
     )
   })
 
@@ -767,73 +966,7 @@ describe('actual command interpretation materialization', () => {
       { name: potato, quantity_g_estimate: 80, confidence: 0.9 },
       { name: steak, quantity_g_estimate: 130, confidence: 0.95 },
     ]
-    const completion = (content: string) =>
-      Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(completion('meal'))
-      .mockResolvedValueOnce(
-        completion(JSON.stringify({ items: observations, nutrition_label_visible: false })),
-      )
-    const vision = new GeminiVision({ apiKey: 'synthetic-key', fetch })
-    const response = await vision.analyzeConversationImage('data:image/jpeg;base64,synthetic', {
-      purposeEnabled: () => true,
-    })
-    const result = parseConversationImageResult(JSON.parse(JSON.stringify(response)))
-    if (result.status !== 'ready' || result.analysis.type !== 'meal')
-      throw new Error('Expected projected meal observations')
-
-    const base = visualFixture(result.analysis.items)
-    const origin = {
-      schema: 'conversation.intake-media-origin.v1' as const,
-      intake_id: '10000000-0000-4000-8000-000000000006',
-      claim_id: '10000000-0000-4000-8000-000000000007',
-      input_hash: 'd'.repeat(64),
-      source_hash: 'e'.repeat(64),
-      decision_hash: 'f'.repeat(64),
-      epoch: EPOCH,
-    }
-    const command = bindConversationCommand(OWNER, `cmsg1:${COMMAND}`, {
-      ...base.command.command,
-      source: { channel: 'media', media_asset_id: ASSET, user_action: 'report_actual_record' },
-      intake_origin: origin,
-    })
-    const media = {
-      asset_id: ASSET,
-      owner_id: OWNER,
-      catalog_version: 2 as const,
-      kind: 'conversation_photo' as const,
-      status: 'processed' as const,
-      processed_at: '2026-11-05T01:00:00Z',
-      updated_at: '2026-11-05T01:00:00Z',
-      context_text: null,
-      processing_result: result,
-    }
-    const capture: CapturedConversationMealSource = {
-      ...base.capture,
-      context: {
-        ...base.capture.context,
-        schema: 'conversation.meal-source.v2',
-        input_hash: command.inputHash,
-        source_input: command.command,
-        source_evidence: { caption: null, context_text: null, transcript: null },
-        media,
-        intake_projection: {
-          schema: 'conversation.intake-media-projection.v1',
-          origin,
-          media: {
-            asset_id: ASSET,
-            owner_id: OWNER,
-            kind: media.kind,
-            catalog_version: 2,
-            processed_at: media.processed_at,
-            updated_at: media.updated_at,
-            processing_hash: workoutDigest({ context_text: null, processing_result: result }),
-          },
-          child_input_hash: command.inputHash,
-        },
-      },
-    }
+    const { command, capture, interpretation } = await classifiedPhotoFixture(observations)
     const catalog = [
       { ...row('Presunto, sem capa de gordura', 588), kcal_per_100g: 93.74 },
       { ...row('Batata, inglesa, frita', 250), kcal_per_100g: 267.16 },
@@ -863,7 +996,7 @@ describe('actual command interpretation materialization', () => {
         state.client,
         command,
         capture,
-        { ...base.interpretation, input_hash: command.inputHash },
+        interpretation,
         options,
       ),
     )
@@ -916,18 +1049,18 @@ describe('actual command interpretation materialization', () => {
     expect(result.source_groups[0]?.source_positions[0]?.visual_index).toBe(0)
   })
 
-  it.each(['banana frita em rodelas', 'banana fatiada com ingrediente desconhecido'])(
-    'does not redirect %s to the raw banana reference',
-    async (name) => {
-      const f = visualFixture([{ name, quantity_g_estimate: 100, confidence: 0.92 }])
-      const state = db()
-      state.rpc.mockResolvedValue({ data: [row('Bananas, raw')], error: null })
-      expect(await materialize(f, state)).toMatchObject({
-        status: 'clarification_required',
-        reason: 'unqualified_whole_name',
-      })
-    },
-  )
+  it.each([
+    'banana frita em rodelas',
+    'banana fatiada com ingrediente desconhecido',
+  ])('does not redirect %s to the raw banana reference', async (name) => {
+    const f = visualFixture([{ name, quantity_g_estimate: 100, confidence: 0.92 }])
+    const state = db()
+    state.rpc.mockResolvedValue({ data: [row('Bananas, raw')], error: null })
+    expect(await materialize(f, state)).toMatchObject({
+      status: 'clarification_required',
+      reason: 'unqualified_whole_name',
+    })
+  })
 
   it('preserves the reported banana variety and uses its verified catalogue nutrients', async () => {
     const name = 'banana prata'
@@ -2749,6 +2882,45 @@ describe('actual stored linked-answer materialization without historical questio
     expect(f.interpretation).toEqual(original)
     expect(f.capture.context).toEqual(originalContext)
   })
+  it('uses an explicit answer to resolve a zero-confidence visual alternative at its original mass', async () => {
+    const f = continuationFixture(
+      visualFixture([
+        { name: 'peixe cozido ou banana-da-terra cozida', quantity_g_estimate: 250, confidence: 0 },
+        { name: 'arroz branco cozido', quantity_g_estimate: 100, confidence: 0.99 },
+      ]),
+    )
+    const state = db()
+    state.rpc.mockImplementation(async (_name, args) => ({
+      data: args.search_term === 'tilapia cozida' ? [row('Tilápia cozida', 317)] : [],
+      error: null,
+    }))
+    const pending = await materialize(f, state)
+    expect(pending).toMatchObject({ status: 'clarification_required', food_indexes: [0] })
+    const result = await storedRun(
+      f,
+      [
+        {
+          ...storedLink(),
+          answer: { kind: 'food_name', food_index: 0, name: 'tilápia cozida' },
+        },
+      ],
+      state,
+    )
+    const resolved = prepared(result.materialization)
+    expect(resolved.inputs.map((item) => item.calculation_input)).toEqual([
+      { food_name: 'tilápia cozida', quantity_g: 250 },
+      { food_name: 'arroz branco cozido', quantity_g: 100 },
+    ])
+    expect(resolved.inputs[0]?.candidate).toMatchObject({
+      quantity_basis: 'visual_estimate',
+      needs_review: true,
+      review_reason: 'estimated_quantity',
+    })
+    expect(resolved.source_groups.map((group) => group.source_positions[0]?.visual_index)).toEqual([
+      0, 1,
+    ])
+  })
+
   it('uses the original missing rice occurrence and preserves explicit beans and original evidence', async () => {
     const f = continuationFixture(
       fixture('Comi arroz e feijão 100 g', [

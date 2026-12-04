@@ -138,6 +138,17 @@ function nominalVisualFood(text: string): boolean {
     .replace(/\bsemente\b/gu, 'sementes')
   return nominal(screened)
 }
+
+/** An explicit visual ambiguity can be reviewed without becoming a food name.
+ * The provider marks alternatives with zero confidence. Each side must still
+ * pass the same lexical screen as an ordinary observation.
+ */
+export function isReviewableVisionAlternative(name: string, confidence: unknown): boolean {
+  if (confidence !== 0 || name.length > 160) return false
+  const alternatives = name.trim().split(/\s+ou\s+/iu)
+  return alternatives.length === 2 && alternatives.every(nominalVisualFood)
+}
+
 const numberWords = new Set(
   'um uma dois duas tres quatro cinco seis sete oito nove dez meio meia one two three four five half a an'.split(
     ' ',
@@ -474,7 +485,8 @@ export function validateConversationMealInterpretationModel(
           typeof item !== 'object' ||
           Array.isArray(item) ||
           typeof item.name !== 'string' ||
-          !nominalVisualFood(visionFoodIdentity(item.name).name.trim())
+          (!nominalVisualFood(visionFoodIdentity(item.name).name.trim()) &&
+            !isReviewableVisionAlternative(visionFoodIdentity(item.name).name, item.confidence))
         )
           mark('visual_food_name')
         else if (food.name) {

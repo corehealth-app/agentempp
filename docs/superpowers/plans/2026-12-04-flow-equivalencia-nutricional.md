@@ -30,7 +30,7 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 | Moqueca | A API de homologação confirmou o vínculo com a foto, uma porção informada de 220 g, um almoço de 221,1 kcal e o mesmo recibo na repetição técnica. |
 | Acarajé | A foto original passou na revisão `130e3062`, reconheceu os grupos visíveis e abriu a pergunta sobre qual prato foi consumido. O cadastro após a resposta ainda precisa ser comprovado. |
 | Foto ilegível | O controle em homologação pediu outra foto ou uma descrição e manteve o diário sem lançamento. |
-| Cuscuz | A revisão `fd0d7b7e` reconheceu a foto em homologação, perguntou a porção e gravou 120 g e 136,2 kcal vinculados ao original. A repetição retornou o mesmo recibo. |
+| Cuscuz | A revisão `fd0d7b7e` registrou 120 g e 136,2 kcal após a resposta vinculada à foto. A revisão `101181fd` registrou 100 g e 113,5 kcal no relato por texto que falhou na rodada anterior. Em ambos os casos, a repetição retornou o mesmo recibo. |
 | Açaí | A revisão `fd0d7b7e` perguntou quais dos alimentos da foto foram consumidos e manteve o diário vazio. Falta provar a resposta vinculada e a inclusão dos acompanhamentos consumidos. |
 | Código e aparelho | A revisão `fd0d7b7e` passou 3.125 testes de conversa, 92 do provedor, 137 da API móvel recompilada e a verificação SQL da porção vinculada. A homologação física mais recente observou o build 93. |
 
@@ -57,6 +57,8 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 **Verificação local da busca e do cálculo** — A consulta ao catálogo de homologação confirmou as linhas de mandioca, batata inglesa e cará cozidos e de cuscuz de milho cozido com sal. A materialização e o cálculo local passaram a usar a mesma janela de candidatos. Os testes em foto e texto conservam o nome de entrada e o identificador da referência oficial. Similaridade baixa, um ingrediente com nome curto e um preparo com sal cobrem os desvios que faziam o cálculo rejeitar uma referência já aceita. Os negativos preservam espécie, fritura, adições e meio de cozimento. Ainda falta rodar a bateria completa no candidato em homologação.
 
 **Homologação por texto na revisão `f39db2aa`** — Três de quatro envios passaram de ponta a ponta. Mandioca fervida, batata inglesa cozida em água e cará fervido preservaram o nome, a porção de 100 g e as referências 286, 248 e 259, respectivamente. Cada caso persistiu uma única vez e a repetição devolveu o mesmo recibo. O relato de cuscuz fervido com sal falhou na interpretação, com diagnóstico `reference_binding` no log da API. A repetição conservou uma única tentativa e zero lançamentos. O teste local da referência nutricional desse relato passou. É necessário corrigir e repetir a interpretação em homologação antes da liberação.
+
+**Reteste do cuscuz por texto na revisão `101181fd`** — A frase “No almoço, comi 100 g de cuscuz de milho fervido com sal.” gerou um item de 113,5 kcal com a referência 676, TACO4:533. A API e o diário mostraram um único lançamento e a repetição retornou o mesmo recibo. O banco confirmou uma tentativa semântica no novo envio. A reapresentação do identificador anterior, já em reconciliação, manteve zero lançamentos. Os testes do intérprete verificaram a recomposição literal em texto e transcrição, com uma chamada ao modelo e sem unir alimentos com medidas próprias. O áudio físico e a bateria completa continuam pendentes.
 
 ### 3. Completar refeições ambíguas na mesma conversa
 

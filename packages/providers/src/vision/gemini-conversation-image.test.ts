@@ -159,6 +159,45 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     ).rejects.toBeInstanceOf(OpenAI.APIConnectionTimeoutError)
     expect(h.create).toHaveBeenCalledTimes(3)
   })
+  it('retries a service-unavailable vision response on the original photo', async () => {
+    const h = fixture([])
+    const resolveVision = (content: string) => ({ choices: [{ message: { content } }] })
+    h.create
+      .mockRejectedValueOnce(new OpenAI.InternalServerError(503, {}, undefined, {}))
+      .mockResolvedValueOnce(resolveVision('meal'))
+      .mockResolvedValueOnce(
+        resolveVision(
+          JSON.stringify({
+            items: [{ name: 'moqueca de peixe', quantity_g_estimate: 180, confidence: 0.9 }],
+          }),
+        ),
+      )
+    expect(
+      await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).toMatchObject({ analysis: { items: [{ name: 'moqueca de peixe' }] } })
+    expect(h.create.mock.calls[0]?.[0]).toEqual(h.create.mock.calls[1]?.[0])
+    expect(h.create.mock.calls[0]?.[1]).toBe(h.create.mock.calls[1]?.[1])
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not repeat a rejected credential request', async () => {
+    const h = fixture([])
+    h.create.mockRejectedValueOnce(new OpenAI.AuthenticationError(401, {}, undefined, {}))
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).rejects.toBeInstanceOf(OpenAI.AuthenticationError)
+    expect(h.create).toHaveBeenCalledOnce()
+  })
+
+  it('tells the conversational classifier to exclude illustrations before extraction', async () => {
+    const h = fixture(['other'])
+    expect(
+      await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).toMatchObject({ status: 'unsupported' })
+    expect(h.create.mock.calls[0]?.[0].messages[0].content).toContain('foto de alimentos reais')
+    expect(h.create).toHaveBeenCalledOnce()
+  })
+
   it('does not retry a provider timeout after the photo authorization is revoked', async () => {
     let active = true
     const h = fixture([])
@@ -217,6 +256,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
         ],
         nutrition_label_visible: false,
       }),
+      ...(name.includes('acarajé') ? ['{"relation":"unclear"}'] : []),
     ])
     await expect(
       h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
@@ -229,7 +269,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
         ],
       },
     })
-    expect(h.create).toHaveBeenCalledTimes(2)
+    expect(h.create).toHaveBeenCalledTimes(name.includes('acarajé') ? 3 : 2)
   })
 
   it.each([
@@ -268,6 +308,110 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
         items: [{ name, quantity_g_estimate: 250, confidence: 0.92 }, { name: companion }],
       },
     })
+  })
+
+  const splitKibbeh = [
+    { name: '3x quibe frito', quantity_g_estimate: 160, confidence: 0.95 },
+    { name: 'requeijão cremoso', quantity_g_estimate: 45, confidence: 0.88 },
+    { name: 'limão', quantity_g_estimate: 30, confidence: 0.95 },
+  ]
+  const splitAcaraje = [
+    { name: '4x mini acarajé frito', quantity_g_estimate: 180, confidence: 0.95 },
+    { name: 'vatapá', quantity_g_estimate: 50, confidence: 0.9 },
+    { name: 'caruru', quantity_g_estimate: 50, confidence: 0.88 },
+    { name: 'camarão seco frito', quantity_g_estimate: 30, confidence: 0.92 },
+    { name: 'vinagrete', quantity_g_estimate: 40, confidence: 0.9 },
+  ]
+  const mealFrom = (items: unknown[]) => JSON.stringify({ items, nutrition_label_visible: false })
+
+  it('rechecks the split kibbeh from staging and uses one independently estimated stuffed portion', async () => {
+    const h = fixture([
+      'meal',
+      mealFrom(splitKibbeh),
+      JSON.stringify({ relation: 'inside', filling: 'requeijao', total_g: 210 }),
+    ])
+    const result = await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true })
+    expect(result).toMatchObject({
+      status: 'ready',
+      analysis: {
+        items: [
+          { name: '3x quibe frito com requeijão', quantity_g_estimate: 210, confidence: 0.88 },
+          splitKibbeh[2],
+        ],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(3)
+    expect(h.create.mock.calls[2]?.[0].messages[1].content[0]).toEqual({
+      type: 'image_url',
+      image_url: { url: image },
+    })
+    expect(h.create.mock.calls[2]?.[1]).toMatchObject({ timeout: 7500, maxRetries: 0 })
+  })
+
+  it.each([
+    undefined,
+    '{"relation":"inside","filling":"requeijao","total_g":0}',
+    '{"relation":"inside","filling":"unknown","total_g":210}',
+    '{"relation":"unclear"}',
+  ])('does not auto-count either possibly overlapping item without evidence (%s)', async (review) => {
+    const h = fixture(['meal', mealFrom(splitKibbeh), ...(review ? [review] : [])])
+    if (!review) {
+      h.create.mockResolvedValueOnce({ choices: [{ message: { content: 'meal' } }] })
+      h.create.mockResolvedValueOnce({ choices: [{ message: { content: mealFrom(splitKibbeh) } }] })
+      h.create.mockRejectedValueOnce(new OpenAI.APIConnectionTimeoutError())
+    }
+    expect(
+      await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).toMatchObject({
+      status: 'ready',
+      analysis: {
+        items: [
+          {
+            name: '3x quibe frito com recheio a confirmar',
+            quantity_g_estimate: 160,
+            confidence: 0,
+          },
+          { ...splitKibbeh[1], confidence: 0 },
+          splitKibbeh[2],
+        ],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('preserves two measured items when the reread confirms the requeijão was served separately', async () => {
+    const h = fixture(['meal', mealFrom(splitKibbeh), '{"relation":"separate"}'])
+    expect(
+      await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).toMatchObject({ analysis: { items: splitKibbeh } })
+  })
+
+  it('rechecks the actual acarajé variant without reclassifying or dropping its accompaniments', async () => {
+    const h = fixture(['meal', mealFrom(splitAcaraje), '{"relation":"separate"}'])
+    expect(
+      await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).toMatchObject({
+      status: 'ready',
+      analysis: {
+        items: [{ ...splitAcaraje[0], name: '4x bolinho de acarajé' }, ...splitAcaraje.slice(1)],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('discards a reread if photo authorization was revoked during the additional request', async () => {
+    let active = true
+    const h = fixture([])
+    h.create.mockResolvedValueOnce({ choices: [{ message: { content: 'meal' } }] })
+    h.create.mockResolvedValueOnce({ choices: [{ message: { content: mealFrom(splitKibbeh) } }] })
+    h.create.mockImplementationOnce(async () => {
+      active = false
+      return { choices: [{ message: { content: '{"relation":"separate"}' } }] }
+    })
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => active }),
+    ).rejects.toThrow('Conversation image purpose unavailable')
+    expect(h.create).toHaveBeenCalledTimes(3)
   })
 
   it('reserves space for a visible label on Gemini 3.8 without changing the meal analysis', async () => {

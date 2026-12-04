@@ -5,7 +5,7 @@ import {
   privateMediaIdentityOfV2,
   privateMediaProcessingClaimV2Schema,
 } from '@mpp/core/conversation-media'
-import { parseConversationImageResult } from '@mpp/providers'
+import { conversationImageFailureCategory, parseConversationImageResult } from '@mpp/providers'
 import { z } from 'zod'
 import {
   MAX_AUDIO_DURATION_SECONDS,
@@ -142,16 +142,7 @@ export async function processPrivateConversationMedia(
             )
     } catch (error) {
       if (identity.kind === 'conversation_photo') {
-        const status =
-          typeof error === 'object' && error !== null && 'status' in error
-            ? error.status
-            : undefined
-        const diagnostic =
-          typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
-            ? { category: 'provider_http', status }
-            : { category: 'analysis_failed' }
-        // Avoid the provider error body, which may contain media, prompts, or credentials.
-        console.warn('[flow-photo] analysis failed', diagnostic)
+        console.warn('[flow-photo] analysis failed', conversationImageFailureCategory(error))
       }
       return await fail('provider_error')
     }

@@ -292,7 +292,7 @@ function visualFixture(items: Json[], caption?: string) {
   }
   return { command, capture, source, interpretation }
 }
-async function classifiedPhotoFixture(observations: Json[]) {
+async function classifiedPhotoFixture(observations: Json[], composition: Json = null) {
   const completion = (content: string) =>
     Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
   const fetch = vi
@@ -301,6 +301,7 @@ async function classifiedPhotoFixture(observations: Json[]) {
     .mockResolvedValueOnce(
       completion(JSON.stringify({ items: observations, nutrition_label_visible: false })),
     )
+    .mockResolvedValueOnce(completion(JSON.stringify(composition)))
   const vision = new GeminiVision({ apiKey: 'synthetic-key', fetch })
   const response = await vision.analyzeConversationImage('data:image/jpeg;base64,synthetic', {
     purposeEnabled: () => true,
@@ -814,6 +815,61 @@ describe('actual command interpretation materialization', () => {
     )
   })
 
+  it('calculates the recaptured plain kibbeh and separated filling as one verified whole preparation', async () => {
+    const f = await classifiedPhotoFixture(
+      [
+        { name: '3x quibe frito', quantity_g_estimate: 160, confidence: 0.95 },
+        { name: 'requeijão cremoso', quantity_g_estimate: 45, confidence: 0.88 },
+        { name: 'limão', quantity_g_estimate: 30, confidence: 0.95 },
+      ],
+      { relation: 'inside', filling: 'requeijao', total_g: 210 },
+    )
+    const reference = {
+      ...row('Quibe de carne frito recheado com Catupiry Mania Foods', 7341),
+      kcal_per_100g: 190.2,
+      protein_g: 6.8,
+      carbs_g: 19,
+      fat_g: 9.67,
+      fiber_g: 4.67,
+    }
+    const state = calculationDb([reference])
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data:
+        String(params.search_term).toLowerCase() === reference.name_pt.toLowerCase()
+          ? [reference]
+          : [],
+      error: null,
+    }))
+    const meal = prepared(
+      await materializeConversationMealInterpretation(
+        state.client,
+        f.command,
+        f.capture,
+        f.interpretation,
+        options,
+      ),
+    )
+    const calc = await calcMealMacros(
+      state.client,
+      meal.inputs.map((item) => item.calculation_input),
+      'BR',
+      OWNER,
+      { consumptionPolicy: 'consumed-meal-v1', sourceReader: f.capture.sourceReader },
+    )
+    expect(meal.photo_review).toEqual([1])
+    expect(calc.items).toMatchObject([
+      {
+        food_name: 'quibe frito com requeijão',
+        matched_taco_id: 7341,
+        quantity_g: 210,
+        kcal: 399.4,
+      },
+    ])
+    expect(mapConversationMealCalculationSources(meal, calc)[0]?.quantity_basis).toBe(
+      'visual_estimate',
+    )
+  })
+
   it('preserves identified items from a photo while the main ingredient has two visibly plausible identities', async () => {
     const f = await classifiedPhotoFixture([
       {
@@ -839,24 +895,48 @@ describe('actual command interpretation materialization', () => {
   })
 
   it.each([
-    { name: '4x mini acarajé', pending: [0], expectedIDs: [526, 8505701, 7343, 7344] },
+    {
+      name: '4x mini acarajé',
+      shrimp: 'camarão seco',
+      reply: null,
+      pending: [0],
+      expectedIDs: [526, 8505701, 7343, 7344],
+      grams: [50, 50, 25, 35],
+    },
     {
       name: '4x bolinho de acarajé',
+      shrimp: 'camarão seco',
+      reply: null,
       pending: undefined,
       expectedIDs: [7342, 526, 8505701, 7343, 7344],
+      grams: [180, 50, 50, 25, 35],
+    },
+    {
+      name: '4x mini acarajé frito',
+      shrimp: 'camarão seco frito',
+      reply: { relation: 'separate' },
+      pending: [3],
+      expectedIDs: [7342, 526, 8505701, 7344],
+      grams: [180, 50, 50, 40],
     },
   ])('counts only separable portions in the original acarajé observation ($name)', async ({
     name,
+    shrimp,
+    reply,
     pending,
     expectedIDs,
+    grams,
   }) => {
-    const f = await classifiedPhotoFixture([
-      { name, quantity_g_estimate: 180, confidence: 0.95 },
-      { name: 'vatapá', quantity_g_estimate: 50, confidence: 0.9 },
-      { name: 'caruru', quantity_g_estimate: 50, confidence: 0.88 },
-      { name: 'camarão seco', quantity_g_estimate: 25, confidence: 0.9 },
-      { name: 'vinagrete', quantity_g_estimate: 35, confidence: 0.92 },
-    ])
+    const f = await classifiedPhotoFixture(
+      [
+        { name, quantity_g_estimate: 180, confidence: 0.95 },
+        { name: 'vatapá', quantity_g_estimate: 50, confidence: 0.9 },
+        { name: 'caruru', quantity_g_estimate: 50, confidence: 0.88 },
+        { name: shrimp, quantity_g_estimate: reply ? 30 : 25, confidence: reply ? 0.92 : 0.9 },
+        { name: 'vinagrete', quantity_g_estimate: reply ? 40 : 35, confidence: reply ? 0.9 : 0.92 },
+      ],
+      reply,
+    )
     const catalog = [
       { ...row('Acarajé', 525), kcal_per_100g: 289 },
       { ...row('Acarajé sem acompanhamento', 7342), kcal_per_100g: 271.8 },
@@ -890,9 +970,7 @@ describe('actual command interpretation materialization', () => {
       { consumptionPolicy: 'consumed-meal-v1', sourceReader: f.capture.sourceReader },
     )
     expect(calculation.items.map((item) => item.matched_taco_id)).toEqual(expectedIDs)
-    expect(calculation.items.map((item) => item.quantity_g)).toEqual(
-      pending ? [50, 50, 25, 35] : [180, 50, 50, 25, 35],
-    )
+    expect(calculation.items.map((item) => item.quantity_g)).toEqual(grams)
   })
 
   it('keeps all identified foods in a photo of steak, egg, rice, fries and salad', async () => {

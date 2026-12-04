@@ -19,6 +19,22 @@ import {
   parseConversationImageResult,
   projectConversationImageResult,
 } from './conversation-image-result.js'
+import {
+  applyConversationPhotoCompositionReview,
+  conversationPhotoCompositionPrompt,
+  findConversationPhotoCompositionReview,
+} from './conversation-photo-composition.js'
+
+/** Safe telemetry for a failed photo. Never return upstream messages or headers. */
+export function conversationImageFailureCategory(error: unknown) {
+  if (error instanceof OpenAI.APIConnectionTimeoutError) return { category: 'provider_timeout' }
+  if (error instanceof OpenAI.APIConnectionError) return { category: 'provider_connection' }
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined
+  if (typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599)
+    return { category: 'provider_http', status }
+  return { category: 'analysis_failed' }
+}
 
 export interface VisionConfig {
   /** Optional caller transport; defaults retain the installed SDK behavior. */
@@ -361,6 +377,9 @@ scale            — foto de balança digital, fita métrica, ou medidor mostran
 equipment        — foto de EQUIPAMENTOS DE MUSCULAÇÃO ou cardio: halteres, anilhas, barras, máquinas (leg press, supino, smith), elásticos, banco, esteira, bike, sala de academia, área de treino em casa
 other            — qualquer outra coisa (embalagem fechada sem tabela visível, paisagem, etc)`
 
+const CONVERSATION_CLASSIFIER_VISUAL_CHECK =
+  'Classifique como meal somente uma foto de alimentos reais. Para desenhos, pinturas, ilustrações, emojis e imagens de cardápio sem foto real da refeição, retorne other.'
+
 const CLASSIFIER_RUNTIME_CONTRACT = `# CONTRATO RUNTIME VISION CLASSIFIER V1 — prevalece sobre instruções anteriores
 Retorne APENAS uma destas 6 palavras: meal, body, scale, nutrition_label, equipment ou other.
 Se houver um quadro "Nutrition Facts" ou tabela nutricional legível, retorne nutrition_label, mesmo que a imagem também mostre alimento, bebida ou embalagem.`
@@ -375,6 +394,7 @@ const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos d
 - Antes de fechar a lista, percorra todas as regiões do prato e examine as bordas e camadas visíveis dos alimentos sobrepostos, inclusive sob ovo, queijo e molhos.
 - Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
 - Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.
+- Em quibes, salgados ou sanduíches recheados, se a porção pesada visualmente já inclui o recheio, liste o alimento recheado uma vez. Nomeie o recheio apenas quando houver evidência para distingui-lo. Não conte separadamente o recheio exposto na borda ou escorrendo do corte.
 - Em recheios e ensopados, verifique a textura, as bordas e a estrutura do ingrediente principal antes de nomeá-lo. Cor e formato semelhantes não distinguem peixe de banana-da-terra nem requeijão de outro recheio branco. Quando só houver alternativas visuais plausíveis, mantenha-as como alternativas, com confiança baixa. Não substitua o ingrediente principal por uma receita presumida.
 - Quando servir um bolinho de acarajé e acompanhamentos em porções distintas, descreva só a massa frita como "bolinho de acarajé" e estime seu peso sem os acompanhamentos. Liste vatapá, caruru, camarão seco e vinagrete separadamente apenas quando aparecerem em porções distintas. Para uma unidade montada cujo peso inclui o recheio, não conte os mesmos ingredientes à parte.
 - Para fatias arredondadas de batata frita servidas no prato, use "batata frita em rodelas". Formato fino ou crocante não identifica um produto industrializado. Use "chips industrializados" apenas quando a embalagem do produto ou a legenda sustentarem essa identificação.`
@@ -660,14 +680,17 @@ export class GeminiVision {
         signal: AbortSignal.timeout(40_000),
       })
     let retryAvailable = true
-    async function withTimeoutRecovery<T>(request: () => Promise<T>): Promise<T> {
+    async function withVisionRecovery<T>(request: () => Promise<T>): Promise<T> {
       try {
         return await request()
       } catch (error) {
         if (
           !retryAvailable ||
           requestOptions.signal.aborted ||
-          !(error instanceof OpenAI.APIConnectionTimeoutError)
+          !(
+            error instanceof OpenAI.APIConnectionError ||
+            error instanceof OpenAI.InternalServerError
+          )
         )
           throw error
         current()
@@ -675,7 +698,7 @@ export class GeminiVision {
         return await request()
       }
     }
-    const response = await withTimeoutRecovery(() =>
+    const response = await withVisionRecovery(() =>
         this.client.chat.completions.create(
           {
             model: this.model,
@@ -685,7 +708,10 @@ export class GeminiVision {
                 { max_tokens: 512, reasoning: { effort: 'minimal', exclude: true } }
               : { max_tokens: 12 }),
             messages: [
-              { role: 'system', content: this.prompts.classifier },
+              {
+                role: 'system',
+                content: `${this.prompts.classifier}\n\n${CONVERSATION_CLASSIFIER_VISUAL_CHECK}`,
+              },
               { role: 'user', content: [{ type: 'image_url', image_url: { url: imageUrl } }] },
             ],
           },
@@ -714,10 +740,46 @@ export class GeminiVision {
       current()
       return projectConversationImageResult(classified, result)
     }
-    let meal = await withTimeoutRecovery(() =>
+    let meal = await withVisionRecovery(() =>
       this.analyzeMeal(imageUrl, userMessage, requestOptions, 'conversation'),
     )
     current()
+    const composition =
+      !meal.nutrition_label_visible && !userMessage?.trim()
+        ? findConversationPhotoCompositionReview(meal.items)
+        : null
+    if (composition) {
+      let answer: unknown
+      if (retryAvailable && !requestOptions.signal.aborted) {
+        try {
+          const reread = await this.client.chat.completions.create(
+            {
+              model: this.model,
+              temperature: 0,
+              max_tokens: 512,
+              ...(this.model === 'google/gemini-3.8-flash'
+                ? { reasoning: { effort: 'minimal', exclude: true } }
+                : {}),
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: conversationPhotoCompositionPrompt(composition) },
+                { role: 'user', content: [{ type: 'image_url', image_url: { url: imageUrl } }] },
+              ],
+            },
+            { ...requestOptions, timeout: 7500 },
+          )
+          answer = parseJsonLoose(reread.choices[0]?.message?.content ?? '')
+        } catch {
+          // An optional reread never blocks the first findings. Overlapping
+          // items stay in review if we cannot resolve their relationship.
+        }
+        current()
+      }
+      meal = {
+        ...meal,
+        items: applyConversationPhotoCompositionReview(meal.items, composition, answer),
+      }
+    }
     if (meal.nutrition_label_visible) {
       try {
         meal = {
@@ -845,9 +907,6 @@ export class GeminiVision {
     const moquecaSauce = foodNames.some((name) =>
       /^(?:molho|caldo) (?:de|da) moqueca\b/u.test(name),
     )
-    const separateAcarajeFillings = foodNames.some((name) =>
-      /^(?:vatapa|caruru|camarao seco|vinagrete)\b/u.test(name),
-    )
     const unclearPreparation = (name: string): string | null => {
       if (!photoWithoutProductContext) return null
       // Keep the original mass and distinguish a component from a whole dish
@@ -856,9 +915,6 @@ export class GeminiVision {
         return 'moqueca de peixe ou moqueca de banana-da-terra'
       if (moquecaSauce && /^bananas?[- ]da[- ]terra(?: cozidas?)?(?: na moqueca)?$/u.test(name))
         return 'peixe cozido ou banana-da-terra cozida'
-      const acaraje = /^(\d+\s*[x×]\s*)?(?:mini )?acarajes?$/u.exec(name)
-      if (separateAcarajeFillings && acaraje)
-        return `${acaraje[1] ?? ''}acarajé inteiro ou bolinho de acarajé`
       return null
     }
     for (const observation of itemsRaw) {

@@ -373,7 +373,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-continuation-read-contracts.ts',
-      'b128a8ca1402a88963a9afcda3754928f80a842bd3f666e8a6325ca6406b6ed1',
+      'f4f27442bc15c7dbf72704105871ab113be0df1c61fc5dffc85346c07d47ff2d',
     ],
     [
       'conversation-feedback-public-composition.ts',
@@ -420,8 +420,8 @@ const conversationParserLinkPins = {
     alternate: '766cf55931fa6e57ac3e8f2840d0ad6bf97ea43f5561d501d2401abcd84ecbc1',
   },
   '49634': {
-    canonical: '28bbf0f54eb6a85f79ac370d896e66cad2eca8162bd93a4fc47ea131e76a78a6',
-    alternate: 'd1df420495f51cf32f2298e996029ccf1687aeb3cb4e25ea97201cb7dc8139e9',
+    canonical: 'e633d1f5943a4cd502051ea8de7488a3e1ce4a6cc4755cc12692577c18cb0dfc',
+    alternate: '12bae28dcf62d784b7dd634887a3e1d1cb7d1dc89c10bf508aa5d85e42d429f7',
   },
   '67584': {
     canonical: '88ad97d5514f54eab8f9ca1577f66f6d07bd35fb2e647fd42d671aab520f86fc',

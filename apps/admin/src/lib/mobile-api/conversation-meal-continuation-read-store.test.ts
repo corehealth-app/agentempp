@@ -750,6 +750,56 @@ function recoveryFixture(
 }
 
 describe('complete versioned linked recovery DTOs', () => {
+  it('returns the next question after preparing 220 g for the original shared photo', async () => {
+    const f = recoveryFixture('awaiting_reply'),
+      photo = sharedPhotoFixture(),
+      reply = f.value.reply,
+      prep = reply?.preparation?.preparation
+    if (!reply || !prep || prep.materialization.status !== 'materialized')
+      throw new Error('missing prepared visual reply')
+    const parentState = structuredClone(photo.value.parent) as unknown as WireAvailable['parent']
+    f.value.parent = parentState
+    f.identity.parentInputHash = photo.identity.parentInputHash
+    reply.source.context.parent.input_hash = photo.identity.parentInputHash
+    reply.source.context.authority.context = structuredClone(parentState.source.context)
+    prep.parent_ref.input_hash = photo.identity.parentInputHash
+    const chain = at(reply.source.context.answer_chain)
+    const answer = reply.body.answer
+    if (chain.answer.kind !== 'quantity' || answer.kind !== 'quantity')
+      throw new Error('missing original quantity answer')
+    answer.amount = 220
+    chain.answer.amount = 220
+    f.value.head.answers = structuredClone(reply.source.context.answer_chain)
+    Object.assign(at(prep.quantity_witnesses), { amount: 220, quantity_g: 220 })
+    const material = prep.materialization
+    material.input_hash = photo.identity.parentInputHash
+    const input = at(material.inputs)
+    input.calculation_input = { food_name: 'moqueca de peixe', quantity_g: 220 }
+    const candidate = resolveDraftItem({ name: 'moqueca de peixe', grams_stated: 220 }, 0)
+    if (!candidate) throw new Error('missing moqueca candidate')
+    input.candidate = { ...candidate, quantity_g: 220, quantity_basis: 'stated' }
+    const group = at(material.source_groups)
+    group.rule = 'visual'
+    group.source_positions = [
+      {
+        food_index: 0,
+        unit: 'vision_items',
+        name: null,
+        quantity: null,
+        unit_ref: null,
+        visual_index: 0,
+      },
+    ]
+
+    expect(await sdk(f.value).store.read(f.identity)).toMatchObject({
+      reply: { state: 'awaiting_reply', preparation: { next_question: { kind: 'meal_type' } } },
+      head: { question: { kind: 'meal_type' } },
+      fulfillment: null,
+    })
+    at(prep.quantity_witnesses).quantity_g = 1050
+    await expect(sdk(f.value).store.read(f.identity)).rejects.toMatchObject({ status: 503 })
+  })
+
   it.each([
     'admitted',
     'prepared',

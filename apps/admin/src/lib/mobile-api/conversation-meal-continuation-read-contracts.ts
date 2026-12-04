@@ -733,7 +733,7 @@ function parentParts(
     conversationJournalInstant(decision.sealed_at) > conversationJournalInstant(observed)
   )
     conversationContinuationReadUnavailable()
-  return { command, stored, semantic, decision, sourcePacket }
+  return { command, stored, semantic, decision }
 }
 function continuationFoodName(p: Parent, index: number, answers: Chain): string {
   const replacement = answers
@@ -995,11 +995,7 @@ function proveReply(
         w.quantity_basis !== (w.unit === 'g' || w.unit === 'kg' ? 'stated' : 'portion_reference')
       )
         conversationContinuationReadUnavailable()
-      const f = parts.semantic.foods[w.food_index],
-        name = f?.name
-      if (!name) conversationContinuationReadUnavailable()
-      const s = parts.sourcePacket.sources.find((s) => s.unit === name.unit)?.text
-      if (typeof s !== 'string') conversationContinuationReadUnavailable()
+      proveQuantitySource(p, w.food_index)
       const converted = convertConversationMealQuantity(
         continuationFoodName(p, w.food_index, c.answer_chain.slice(0, c.answer_chain.indexOf(l))),
         l.answer.amount,

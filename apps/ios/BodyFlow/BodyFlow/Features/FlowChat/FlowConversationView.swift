@@ -17,6 +17,7 @@ struct FlowConversationView: View {
   @State private var discardIsPrepared = false
   @State private var transcriptPositioning = FlowTranscriptPositioning()
   @State private var transcriptScrollPosition = ScrollPosition(idType: String.self, edge: .bottom)
+  @State private var visibleTranscriptAnchor: String?
   @State private var isOpeningConversation = true
   @State private var isTranscriptVisible = false
   @State private var isLoadingEarlierHistory = false
@@ -128,7 +129,7 @@ struct FlowConversationView: View {
     }
     .onDisappear {
       transcriptPositioning.transcriptDidDisappear(
-        visibleAnchor: transcriptScrollPosition.viewID(type: String.self))
+        visibleAnchor: currentTranscriptAnchor)
       isTranscriptVisible = false
       model.cancelTransientWork()
     }
@@ -239,6 +240,26 @@ struct FlowConversationView: View {
   private var transcript: some View {
     transcriptScrollView
       .scrollPosition($transcriptScrollPosition, anchor: .top)
+      .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
+        visibleTranscriptAnchor = ids.first
+      }
+      .onScrollGeometryChange(for: FlowTranscriptPositioning.Viewport.self) { geometry in
+        let insets = geometry.contentInsets
+        let height = geometry.containerSize.height
+        let contentHeight = geometry.contentSize.height
+        return .init(
+          height: height, contentHeight: contentHeight,
+          offset: geometry.contentOffset.y + insets.top,
+          maximumOffset: max(0, contentHeight + insets.top + insets.bottom - height))
+      } action: { before, after in
+        guard isTranscriptVisible,
+          let position = transcriptPositioning.positionAfterViewportResize(from: before, to: after)
+        else { return }
+        switch position {
+        case .latest: transcriptScrollPosition.scrollTo(edge: .bottom)
+        case .offset(let offset): transcriptScrollPosition.scrollTo(y: offset)
+        }
+      }
       .onScrollPhaseChange { _, phase, context in
         guard isTranscriptVisible else { return }
         if phase == .interacting { transcriptPositioning.userScrolled() }
@@ -264,11 +285,14 @@ struct FlowConversationView: View {
         }
       }
       .onChange(of: transcriptPositionObservation, initial: true) { _, observation in
-        let visibleAnchor = transcriptScrollPosition.viewID(type: String.self)
-        guard let anchor = transcriptPositioning.observe(observation, visibleAnchor: visibleAnchor)
+        guard let anchor = transcriptPositioning.observe(observation, visibleAnchor: currentTranscriptAnchor)
         else { return }
         scrollTranscript(to: anchor)
       }
+  }
+
+  private var currentTranscriptAnchor: String? {
+    transcriptScrollPosition.viewID(type: String.self) ?? visibleTranscriptAnchor
   }
 
   private func scrollTranscript(to anchor: String) {
@@ -283,7 +307,7 @@ struct FlowConversationView: View {
     guard !model.isRefreshing else { return }
     transcriptPositioning.prepareForAuthorityRefresh(
       transcriptPositionObservation,
-      visibleAnchor: transcriptScrollPosition.viewID(type: String.self))
+      visibleAnchor: currentTranscriptAnchor)
     await model.refreshConversation()
   }
 

@@ -68,6 +68,52 @@ struct FlowTranscriptPositioningTests {
     #expect(policy.shouldPinLayoutToLatest(positionedAtBottom: false))
   }
 
+  @Test func resizingTheComposerPreservesAnEarlierReadingOffset() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest", "old"]))
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+
+    let before = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_500, offset: 840, maximumOffset: 1_050)
+    let expandedComposer = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 540, maximumOffset: 1_140)
+    #expect(policy.positionAfterViewportResize(from: before, to: expandedComposer) == .offset(840))
+    let settled = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 840, maximumOffset: 1_140)
+    #expect(policy.positionAfterViewportResize(from: expandedComposer, to: settled) == nil)
+  }
+
+  @Test func resizingAtTheLatestMessageKeepsTheEndInView() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest"]))
+    let before = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_500, offset: 1_050, maximumOffset: 1_050)
+    let expandedComposer = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 1_050, maximumOffset: 1_140)
+    #expect(policy.positionAfterViewportResize(from: before, to: expandedComposer) == .latest)
+    policy.userScrolled()
+    #expect(policy.positionAfterViewportResize(from: before, to: expandedComposer) == nil)
+  }
+
+  @Test func viewportGrowthClampsTheOffsetWithoutOverridingAHistoryReplacement() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest", "old"]))
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    let before = FlowTranscriptPositioning.Viewport(
+      height: 360, contentHeight: 1_500, offset: 1_080, maximumOffset: 1_140)
+    let larger = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_500, offset: 840, maximumOffset: 1_050)
+    #expect(policy.positionAfterViewportResize(from: before, to: larger) == .offset(1_050))
+    let longerHistory = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 2_100, offset: 840, maximumOffset: 1_650)
+    #expect(policy.positionAfterViewportResize(from: before, to: longerHistory) == nil)
+  }
+
   @Test func newReplyOffersReturnWithoutMovingAnEarlierReader() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()

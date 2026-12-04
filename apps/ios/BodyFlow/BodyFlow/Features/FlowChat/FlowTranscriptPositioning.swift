@@ -2,6 +2,18 @@ import Foundation
 
 /// View-local positioning only; never changes conversation or dispatch state.
 struct FlowTranscriptPositioning {
+  struct Viewport: Equatable {
+    let height: CGFloat
+    let contentHeight: CGFloat
+    let offset: CGFloat
+    let maximumOffset: CGFloat
+  }
+
+  enum ViewportPosition: Equatable {
+    case latest
+    case offset(CGFloat)
+  }
+
   struct AuthorityRefreshPosition {
     let owner: ObjectIdentifier
     let movement: UInt64
@@ -47,6 +59,21 @@ struct FlowTranscriptPositioning {
   func shouldPinLayoutToLatest(positionedAtBottom: Bool) -> Bool {
     !readingEarlier && (positionedAtBottom || followsSendingMessage
       || positionOnReturn?.anchor == Self.latestAnchor)
+  }
+
+  func positionAfterViewportResize(from before: Viewport, to after: Viewport) -> ViewportPosition? {
+    // Composer and keyboard changes resize the viewport without adding messages.
+    // A different transcript still needs the existing message-identity anchors.
+    guard initiallyPositioned, !userIsMoving, before.height > 0, after.height > 0,
+      abs(before.height - after.height) > 0.5,
+      abs(before.contentHeight - after.contentHeight) <= 0.5
+    else { return nil }
+
+    if followsSendingMessage || (!readingEarlier && before.maximumOffset - before.offset <= 12) {
+      return after.maximumOffset - after.offset > 0.5 ? .latest : nil
+    }
+    let previousOffset = min(max(before.offset, 0), after.maximumOffset)
+    return abs(after.offset - previousOffset) > 0.5 ? .offset(previousOffset) : nil
   }
 
   func positionBeforeAuthorityRefresh(visibleAnchor: String?) -> AuthorityRefreshPosition? {

@@ -54,6 +54,8 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 - [ ] Aplicar a mesma resolução a foto, texto e áudio. Preservar o nome observado, a unidade e a quantidade. Quando a referência for comparável, guardar a origem e indicar a estimativa.
 - [ ] Verificar combinações que somam componentes identificados e preparos que precisam de uma pergunta. Cobrir batata de 80 g em rodelas, bife frito versus grelhado, presunto, queijo de tipo incerto, pastel, quibe recheado e frutas com variações de nome. Comparar os valores com as referências oficiais previamente anotadas.
 
+**Verificação local da busca e do cálculo** — A consulta ao catálogo de homologação confirmou as linhas de mandioca, batata inglesa e cará cozidos e de cuscuz de milho cozido com sal. A materialização e o cálculo local passaram a usar a mesma janela de candidatos. Os testes em foto e texto conservam o nome de entrada e o identificador da referência oficial. Similaridade baixa, um ingrediente com nome curto e um preparo com sal cobrem os desvios que faziam o cálculo rejeitar uma referência já aceita. Os negativos preservam espécie, fritura, adições e meio de cozimento. Ainda falta rodar a bateria completa no candidato em homologação.
+
 ### 3. Completar refeições ambíguas na mesma conversa
 
 **Pontos do código** — `apps/admin/src/lib/mobile-api/conversation-intake-driver.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-continuation-input.ts`, os serviços de continuação e os consumidores do Flow em `apps/ios/BodyFlow/BodyFlow/Features/FlowChat/`.

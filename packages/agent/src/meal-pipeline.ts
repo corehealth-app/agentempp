@@ -703,7 +703,11 @@ export function stripEditorialFoodCommas(name: string): string {
 /** Compare a full spoken food identity to catalogue wording. Keep all
  * qualifiers, moving only the preparation of a single named food. */
 export function consumedCatalogueWording(name: string): string {
+  // These expressions name the same preparation. Preserve the ingredient
+  // and every explicit addition, such as salt, milk, or an added fat.
   const words = normalizeFoodText(stripEditorialFoodCommas(name))
+    .replace(/\bfervid([oa]s?)\b/gu, 'cozid$1')
+    .replace(/\b(cozid[oa]s?) em agua$/u, '$1')
   const preparation =
     /^(\p{L}+) ((?:frit|assad|cozid|grelhad)[oa]s?) (de \p{L}+(?: \p{L}+)*)$/u.exec(words)
   if (!preparation || /\b(?:sem|ou|com|e|nao)\b/u.test(words)) return words
@@ -1621,6 +1625,11 @@ async function matchConsumedFoodReference(supabase: ServiceClient, name: string,
   return null
 }
 
+export const CONSUMED_FOOD_CATALOGUE_SEARCH = {
+  min_similarity: 0.2,
+  max_results: 20,
+} as const
+
 /**
  * Match fuzzy via pg_trgm.
  * Threshold de 0.3 (ajustável). Acima disso confiamos no match.
@@ -1656,8 +1665,7 @@ async function matchFood(
     }
   ).rpc('search_food_trgm', {
     search_term: name.toLowerCase(),
-    min_similarity: 0.2,
-    max_results: 20,
+    ...CONSUMED_FOOD_CATALOGUE_SEARCH,
     p_country: country,
   })
 
@@ -2561,6 +2569,8 @@ export async function calcMealMacros(
       prefetchedMatch.id != null &&
       prefetchedMatch.kcal_per_100g != null &&
       wording(prefetchedMatch.name_pt ?? '') === wording(referenceName)
+    const verifiedConsumedReference =
+      captured.consumptionPolicy === 'consumed-meal-v1' && hasExactCanonicalMatch
 
     // ── PREPARO AMBÍGUO (device gate 2026-09-27; decisão Eduardo 2026-09-28) ─
     // Sem preparo no pedido e com o mesmo alimento em preparos de energia muito
@@ -2652,9 +2662,10 @@ export async function calcMealMacros(
     if (isComposite) {
       const directMatch = prefetchedMatch
       if (
-        directMatch.id != null &&
-        directMatch.kcal_per_100g != null &&
-        directMatch.similarity >= 0.85
+        verifiedConsumedReference ||
+        (directMatch.id != null &&
+          directMatch.kcal_per_100g != null &&
+          directMatch.similarity >= 0.85)
       ) {
         // Match completo bom — segue pelo caminho não-composite (queda abaixo)
       } else {
@@ -2920,8 +2931,7 @@ export async function calcMealMacros(
     if (
       m.id != null &&
       m.kcal_per_100g != null &&
-      m.similarity >= matchThreshold &&
-      anchorMatches &&
+      (verifiedConsumedReference || (m.similarity >= matchThreshold && anchorMatches)) &&
       !fruitSweetMismatch &&
       !nutritionModifierMismatch
     ) {

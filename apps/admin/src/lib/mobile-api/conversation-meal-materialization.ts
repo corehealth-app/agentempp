@@ -3,6 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util'
 import {
+  CONSUMED_FOOD_CATALOGUE_SEARCH,
   consumedCatalogueWording,
   consumedCompositionParts,
   consumedFoodDefault,
@@ -716,26 +717,24 @@ async function materializeConversationMealCore(
         country === 'BR' && ['pao frances', 'paes franceses', 'paozinho'].includes(whole)
           ? 'pao trigo frances'
           : whole
-      const hasExactCatalogueTerm = async (term: string) => {
+      const hasCompatibleCatalogueTerm = async (term: string) => {
         const result = await rpc('search_food_trgm', {
           search_term: term,
-          min_similarity: 0.9,
-          max_results: 5,
+          ...CONSUMED_FOOD_CATALOGUE_SEARCH,
           p_country: country,
         })
         if (!result || result.error) unavailable()
-        const raw = structuredClone(result.data),
-          rows = z.array(catalogRow).max(5).parse(raw)
+        const raw = structuredClone(result.data)
+        const rows = z.array(catalogRow).max(CONSUMED_FOOD_CATALOGUE_SEARCH.max_results).parse(raw)
         if (!isDeepStrictEqual(raw, rows)) unavailable()
-        return rows.some(
-          (row) => consumedCatalogueWording(row.name_pt) === consumedCatalogueWording(term),
-        )
+        const identity = consumedCatalogueWording(term)
+        return rows.some((row) => consumedCatalogueWording(row.name_pt) === identity)
       }
-      let found = await hasExactCatalogueTerm(catalogueTerm)
+      let found = await hasCompatibleCatalogueTerm(catalogueTerm)
       if (!found) {
         for (const reference of consumedFoodLookupReferences(name)) {
           const term = catalogueWording(reference.name)
-          if (term !== catalogueTerm && (await hasExactCatalogueTerm(term))) {
+          if (term !== catalogueTerm && (await hasCompatibleCatalogueTerm(term))) {
             found = true
             break
           }

@@ -554,8 +554,8 @@ describe('actual command interpretation materialization', () => {
     expect(result.inputs[0]?.calculation_input.food_name).toBe('Arroz cru')
     expect(state.rpc).toHaveBeenCalledWith('search_food_trgm', {
       search_term: 'arroz cru',
-      min_similarity: 0.9,
-      max_results: 5,
+      min_similarity: 0.2,
+      max_results: 20,
       p_country: 'BR',
     })
   })
@@ -1267,8 +1267,8 @@ describe('actual command interpretation materialization', () => {
     })
     expect(state.rpc).toHaveBeenCalledWith('search_food_trgm', {
       search_term: 'pao frances',
-      min_similarity: 0.9,
-      max_results: 5,
+      min_similarity: 0.2,
+      max_results: 20,
       p_country: 'US',
     })
     expect(result.source_groups[0]?.source_positions[0]?.visual_index).toBe(0)
@@ -1521,8 +1521,8 @@ describe('actual command interpretation materialization', () => {
     )
     expect(state.rpc).toHaveBeenCalledWith('search_food_trgm', {
       search_term: 'iogurte natural',
-      min_similarity: 0.9,
-      max_results: 5,
+      min_similarity: 0.2,
+      max_results: 20,
       p_country: 'BR',
     })
   })
@@ -3529,5 +3529,117 @@ describe('second actual public-photo analysis wording', () => {
       { food_name: 'feijão preto cozido', quantity_g: 150 },
       { food_name: 'farinha de mandioca', quantity_g: 50 },
     ])
+  })
+})
+
+describe('verified equivalents for spoken preparation descriptions', () => {
+  const cassava = {
+    ...row('Mandioca, cozida', 286),
+    similarity: 0.5,
+    kcal_per_100g: 125.36,
+    protein_g: 0.57,
+    carbs_g: 30.09,
+    fat_g: 0.3,
+    fiber_g: 1.56,
+  }
+  const potato = {
+    ...row('Batata, inglesa, cozida', 248),
+    similarity: 0.724138,
+    kcal_per_100g: 51.59,
+    protein_g: 1.16,
+    carbs_g: 11.94,
+    fat_g: 0,
+    fiber_g: 1.34,
+  }
+
+  const yam = {
+    ...row('Cará, cozido', 259),
+    similarity: 0.411765,
+    kcal_per_100g: 77.58,
+    protein_g: 1.53,
+    carbs_g: 18.85,
+    fat_g: 0.11,
+    fiber_g: 2.63,
+  }
+
+  const saltedCuscuz = {
+    ...row('Cuscuz, de milho, cozido com sal', 676),
+    similarity: 0.735294,
+    kcal_per_100g: 113.46,
+    protein_g: 2.16,
+    carbs_g: 25.28,
+    fat_g: 0.68,
+    fiber_g: 2.05,
+  }
+
+  it.each([
+    { name: 'mandioca fervida', reference: cassava, kcal: 125.4 },
+    { name: 'cuscuz de milho fervido com sal', reference: saltedCuscuz, kcal: 113.5 },
+    { name: 'cará fervido', reference: yam, kcal: 77.6 },
+    { name: 'cará cozido em água', reference: { ...yam, similarity: 0.24 }, kcal: 77.6 },
+    { name: 'batata inglesa cozida em água', reference: potato, kcal: 51.6 },
+  ])('keeps $name and uses the verified reference in the official calculation', async ({
+    name,
+    reference,
+    kcal,
+  }) => {
+    const photo = visualFixture([{ name, quantity_g_estimate: 100, confidence: 0.96 }])
+    const text = fixture(`${name}100g`, [{ name, quantity: '100', unit: 'g' }])
+    const state = calculationDb([reference])
+    const competing = {
+      ...reference,
+      id: reference.id + 50000,
+      name_pt: `${reference.name_pt} com manteiga`,
+      similarity: 0.87,
+      kcal_per_100g: 220,
+    }
+    state.rpc.mockImplementation(async (_rpc, params) => ({
+      data: [competing, reference].filter(
+        (candidate) => candidate.similarity >= Number(params.min_similarity),
+      ),
+      error: null,
+    }))
+    for (const source of [photo, text]) {
+      const meal = prepared(await materialize(source, state))
+      expect(meal.inputs.map((item) => item.calculation_input)).toEqual([
+        { food_name: name, quantity_g: 100 },
+      ])
+      const calculated = await calcMealMacros(
+        state.client,
+        meal.inputs.map((item) => item.calculation_input),
+        'BR',
+        OWNER,
+        {
+          consumptionPolicy: 'consumed-meal-v1',
+          sourceReader: source.capture.sourceReader,
+          auditSink: source.capture.auditSink,
+        },
+      )
+      expect(calculated.items).toMatchObject([
+        {
+          food_name: name,
+          matched_taco_id: reference.id,
+          matched_taco_name: reference.name_pt,
+          quantity_g: 100,
+          kcal,
+          source: 'canonical_fuzzy',
+        },
+      ])
+    }
+  })
+
+  it.each([
+    'mandioca fervida com sal',
+    'mandioca frita',
+    'mandioca fervida em leite',
+    'batata doce cozida em água',
+  ])('preserves nutritional qualifiers in %s', async (name) => {
+    const text = fixture(`${name}100g`, [{ name, quantity: '100', unit: 'g' }])
+    const state = calculationDb([cassava, potato])
+    state.rpc.mockResolvedValue({ data: [cassava, potato], error: null })
+    expect(await materialize(text, state)).toMatchObject({
+      status: 'clarification_required',
+      reason: 'unqualified_whole_name',
+    })
   })
 })

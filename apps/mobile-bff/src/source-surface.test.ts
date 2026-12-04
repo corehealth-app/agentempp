@@ -281,7 +281,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
       'everyday-food-defaults.ts',
       '6ab28a7063eba8ccd3d5a50e1c23165a62da29517883b68edd1fe3d82abb44fb',
     ],
-    ['meal-pipeline.ts', '98cb6922605f0c2f58e14cdab83189b8195118bbb36093768ed5ae2ac6937a78'],
+    ['meal-pipeline.ts', '78be805e6323fe9a62e9b2e197e46be2486b4c349fb1909b9de8d53c1176b203'],
     ['meal-draft.ts', '965638a77e021257b32021fbda78f72f88a359d8d8dfb14112422b3f1a1afda2'],
     [
       'registration-feedback-v2.ts',
@@ -298,10 +298,10 @@ function certifyOrdinaryPhotoSourcesR102(): void {
         .digest('hex'),
     ).toBe(hash)
   for (const [id, hash] of [
-    ['26432', '23dbda04dd1754998dd98efbab6051c0c5cdbfb86e9162243266359b79050f97'],
+    ['26432', '17dcae9d1c0adf6d9f3c4264786a8296877c4d6d575dbd910525bde5263791d3'],
     ['418', 'f78ccc4b48adb957417d6b4f99ec472f00ce6cf3dbf9882cd7f874420beff154'],
     // The reviewed catalogue fallback covers presentation variants and consumed combinations.
-    ['69702', 'fac830dae7085e2730f3f9141717af8962f665e93600f37db8ccead67b1651cf'],
+    ['69702', 'b30d52fff9de2c52c2900f72b50ec3a21bc2ae81546b27f2979300a3d5db2337'],
     // The public composition, V3 bridge and shared V3 contract now compile
     // as three bodies. Together they cover all eight sources from module 53637.
     ['6717', 'a567a4b6742e3880e6bc4bf6d2b594fb7b12757caadbc32e55ee1278f3817a2a'],
@@ -337,7 +337,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-materialization.ts',
-      '41a5bdf8685fe3deef265e30ceba807dd1a62a778841a9c0cd7198be4223d7b8',
+      '0ca516027d1f22b14e1a01a203eb3cd1eb8959efd58cce31fd0650fb67954073',
     ],
     [
       'conversation-meal-registration-service.ts',
@@ -925,9 +925,11 @@ function certifyStructuredMealHelperT51() {
   ])
   expect(providerChunks).toHaveLength(1)
   const providerWireChunk = providerChunks[0] ?? ''
-  // The provider chunk includes the reviewed meal interpretation and nutrition lookup.
+  // Only materialization changes in this eight-module chunk. Its catalogue
+  // lookup shares the calculator's search bounds. The other seven bodies
+  // and the provider wire contract retain their exact prior bytes.
   expect(createHash('sha256').update(readFileSync(providerWireChunk)).digest('hex')).toBe(
-    '587323b1f7c8426db66dc750b72031575f5218361c4bba9c519415f5f719f411',
+    '5f1b130e98fb81fafc4f603134f21d7cee9369bce1cf3c49b744a266abaf04d8',
   )
   const interpreter = readFileSync(
     resolve(appRoot, '../admin/src/lib/mobile-api/conversation-meal-interpreter.ts'),

@@ -24,6 +24,12 @@ import {
   conversationPhotoCompositionPrompt,
   findConversationPhotoCompositionReview,
 } from './conversation-photo-composition.js'
+import {
+  MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT,
+  SHARED_DISH_SERVING_CONTEXT,
+  SHARED_PREPARATION_MISSING_QUANTITY,
+  UNVERIFIED_SERVING_CONTEXT,
+} from './conversation-photo-serving.js'
 
 /** Safe telemetry for a failed photo. Never return upstream messages or headers. */
 export function conversationImageFailureCategory(error: unknown) {
@@ -388,9 +394,13 @@ const MEAL_RUNTIME_CONTRACT = `# CONTRATO RUNTIME VISION MEAL V1 — prevalece s
 - A mensagem/legenda serve para identificar ou corrigir o que está VISÍVEL; não crie itens que existem apenas na legenda. O agente principal processa a legenda separadamente.
 - Se foto e legenda nomearem o mesmo alimento, emita esse alimento uma única vez.
 - Se houver "Nutrition Facts" ou tabela nutricional legível, use nutrition_label_visible=true. Caso contrário, use false.
-- O JSON deve conter exatamente items, meal_context e nutrition_label_visible; cada item deve conter name, quantity_g_estimate e confidence.`
+- Na análise comum de refeição, retorne exatamente items, meal_context e nutrition_label_visible. Para o Flow, siga também o contrato de porção abaixo. Em ambos os casos cada item contém name, quantity_g_estimate e confidence.`
 
 const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos do Flow
+- No JSON de refeição do Flow, retorne exatamente items, meal_context, nutrition_label_visible, shared_preparation e personal_portion_scope. O último é "single", "multiple", "shared" ou "unclear".
+- Use "multiple" quando houver dois ou mais pratos individuais de refeição completos e não estiver claro qual a pessoa consumiu. Uma tigela de molho, guarnição ou bebida ao lado de um prato pode compor a mesma porção individual.
+- Use "shared" quando a foto só mostrar uma panela, travessa ou recipiente compartilhado e a porção individual não estiver visível. Se a legenda identificar claramente a porção consumida, conte apenas essa porção.
+- Em uma foto "shared", informe shared_preparation como {"name":"nome do preparo inteiro","confidence":0.0} somente se o preparo inteiro for identificável como um único prato. Exemplo: moqueca de peixe quando o peixe estiver visível. Não deduza variantes regionais nem escolha entre preparos visualmente parecidos. Se a identidade estiver em dúvida, houver preparações separadas ou o escopo for diferente de "shared", use shared_preparation=null.
 - Antes de fechar a lista, percorra todas as regiões do prato e examine as bordas e camadas visíveis dos alimentos sobrepostos, inclusive sob ovo, queijo e molhos.
 - Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
 - Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.
@@ -745,7 +755,11 @@ export class GeminiVision {
     )
     current()
     const composition =
-      !meal.nutrition_label_visible && !userMessage?.trim()
+      !meal.nutrition_label_visible &&
+      !userMessage?.trim() &&
+      meal.meal_context !== MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT &&
+      meal.meal_context !== SHARED_DISH_SERVING_CONTEXT &&
+      meal.meal_context !== UNVERIFIED_SERVING_CONTEXT
         ? findConversationPhotoCompositionReview(meal.items)
         : null
     if (composition) {
@@ -762,7 +776,10 @@ export class GeminiVision {
                 : {}),
               response_format: { type: 'json_object' },
               messages: [
-                { role: 'system', content: conversationPhotoCompositionPrompt(composition) },
+                {
+                  role: 'system',
+                  content: conversationPhotoCompositionPrompt(composition, meal.items),
+                },
                 { role: 'user', content: [{ type: 'image_url', image_url: { url: imageUrl } }] },
               ],
             },
@@ -965,10 +982,51 @@ export class GeminiVision {
       /\b(nutrition\s+facts|serving\s+size|tabela\s+nutricional|rotulo\s+(?:esta\s+)?visivel|rotulo\s+nutricional|segundo\s+(?:o\s+)?rotulo|rotulo\s+(?:indica|informa|mostra))\b/i.test(
         normalizedLabelEvidence,
       )
+    let unassignedPortionContext: string | undefined
+    if (purpose === 'conversation' && !nutritionLabelVisible && items.length > 0) {
+      switch (parsed.personal_portion_scope) {
+        case 'single':
+          break
+        case 'multiple':
+          unassignedPortionContext = MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT
+          break
+        case 'shared':
+          unassignedPortionContext = SHARED_DISH_SERVING_CONTEXT
+          break
+        default:
+          unassignedPortionContext = UNVERIFIED_SERVING_CONTEXT
+      }
+    }
+    const preparation = parsed.shared_preparation
+    const sharedPreparation =
+      unassignedPortionContext === SHARED_DISH_SERVING_CONTEXT &&
+      typeof preparation === 'object' &&
+      preparation !== null &&
+      'name' in preparation &&
+      typeof preparation.name === 'string' &&
+      preparation.name.length <= 160 &&
+      /^\p{L}+(?:[ -]+\p{L}+)*$/u.test(preparation.name.trim()) &&
+      !/\bou\b/iu.test(preparation.name) &&
+      !items.some((item) => /\bou\b/iu.test(item.name)) &&
+      'confidence' in preparation &&
+      typeof preparation.confidence === 'number' &&
+      preparation.confidence >= 0.8 &&
+      preparation.confidence <= 1
+        ? {
+            name: preparation.name.trim(),
+            quantity_g_estimate: 0,
+            confidence: preparation.confidence,
+            notes: SHARED_PREPARATION_MISSING_QUANTITY,
+          }
+        : undefined
     return {
       type: 'meal',
-      items,
-      meal_context,
+      items: sharedPreparation
+        ? [sharedPreparation]
+        : unassignedPortionContext
+          ? items.map((item) => ({ ...item, confidence: 0 }))
+          : items,
+      meal_context: unassignedPortionContext ?? meal_context,
       nutrition_label_visible: nutritionLabelVisible,
       raw_response: raw,
       promptTokens: completion.usage?.prompt_tokens ?? 0,

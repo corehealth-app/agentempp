@@ -9,6 +9,7 @@ import {
   type MealInterpretationModelResult,
   validateConversationMealInterpretationSource,
 } from './conversation-meal-interpretation-contracts'
+import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
 
 // Closed diagnostic vocabulary only; never derived from source/model values.
 export const mealInterpretationValidationReasons = Object.freeze([
@@ -377,6 +378,21 @@ export function validateConversationMealInterpretationModel(
     const spans = new Map<string, { kind: string; food_index: number | null }>(),
       used = new Set<string>()
     const snippet = new Map(source.sources.map((s) => [s.unit, s]))
+    const caption = snippet.get('media_caption')?.text
+    const visualItems = snippet.get('vision_items')?.visual_items
+    const statedSharedPortion =
+      source.media_binding?.kind === 'conversation_photo' &&
+      source.media_binding.catalog_version === 2 &&
+      source.reported_day === undefined &&
+      isDeepStrictEqual(source.source_units, ['media_caption', 'vision_items']) &&
+      typeof caption === 'string' &&
+      visualItems?.length === 1
+        ? sharedDishCaptionPortion(caption, visualItems[0])
+        : null
+    const sharedCaptionQuantity =
+      statedSharedPortion !== null &&
+      result.reason === 'explicit_report' &&
+      isDeepStrictEqual(result.foods, [statedSharedPortion.food])
     const key = (unit: string, start: number, end: number) => `${unit}:${start}:${end}`
     for (const s of result.sources) {
       const input = snippet.get(s.unit)
@@ -466,7 +482,10 @@ export function validateConversationMealInterpretationModel(
           mark('cross_source_duplicate')
         namedUnits.set(plain(name), food.name.unit)
       }
-      if (food.quantity && !quantity(readRef(food.quantity, 'quantity', index))) mark('quantity')
+      if (food.quantity) {
+        const literalQuantity = readRef(food.quantity, 'quantity', index)
+        if (!quantity(literalQuantity) && !sharedCaptionQuantity) mark('quantity')
+      }
       if (food.unit && !units.test(plain(readRef(food.unit, 'unit', index)))) mark('unit')
       if (food.quantity && food.name && food.quantity.unit !== food.name.unit)
         return reject('occurrence_binding')

@@ -20,6 +20,7 @@ import {
   visionFoodIdentity,
 } from '@mpp/agent'
 import type { ServiceClient } from '@mpp/db'
+import { SHARED_DISH_SERVING_CONTEXT } from '@mpp/providers/vision/conversation-photo-serving'
 import { z } from 'zod'
 import type { BoundConversationMealCommand } from './conversation-command-contracts'
 import {
@@ -41,6 +42,7 @@ import {
   validateConversationMealInterpretationModel,
 } from './conversation-meal-interpretation-validation'
 import { createBoundConversationMealCorrectionReader } from './conversation-meal-personal-correction'
+import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
 import type { CapturedConversationMealSource } from './conversation-meal-source'
 import {
   conversationMealMediaAnalysis,
@@ -783,6 +785,23 @@ async function materializeConversationMealCore(
     }
     const media = record(context.media)
     const imageResult = record(media?.processing_result)
+    const imageAnalysis = record(imageResult?.analysis)
+    const caption = byUnit.get('media_caption')?.text
+    const captionPortion =
+      !continuation &&
+      'intake_origin' in command.command &&
+      command.command.source.channel === 'media' &&
+      source.media_binding?.kind === 'conversation_photo' &&
+      source.media_binding.catalog_version === 2 &&
+      source.reported_day === undefined &&
+      imageResult?.classification === 'meal' &&
+      imageAnalysis?.meal_context === SHARED_DISH_SERVING_CONTEXT &&
+      imageAnalysis.nutrition_label_visible !== true &&
+      isDeepStrictEqual(source.source_units, ['media_caption', 'vision_items']) &&
+      visualCount === 1 &&
+      typeof caption === 'string'
+        ? sharedDishCaptionPortion(caption, byUnit.get('vision_items')?.visual_items[0])
+        : null
     const allowPhotoReview =
       !continuation &&
       'intake_origin' in command.command &&
@@ -849,7 +868,22 @@ async function materializeConversationMealCore(
       if (replacementName !== undefined) continuation?.appliedNames.add(food.index)
       const candidates: Candidate[] = []
       let rule: Rule = 'literal'
-      if (food.visual_index !== null) {
+      if (captionPortion && isDeepStrictEqual(food, captionPortion.food)) {
+        const visualConfidence = record(byUnit.get('vision_items')?.visual_items[0])?.confidence
+        const confidence =
+          food.name === null && typeof visualConfidence === 'number' ? visualConfidence : null
+        if (food.name === null && (confidence === null || confidence < threshold))
+          return clarify('low_confidence', [food.index])
+        const qualification = await qualify(captionPortion.name)
+        if (qualification !== 'qualified') return clarify(qualification, [food.index])
+        const candidate = freshCandidate(
+          { name: captionPortion.name, grams_stated: captionPortion.grams },
+          inputs.length,
+        )
+        if (!candidate) return clarify('ambiguous_source_group', [food.index])
+        candidates.push({ ...candidate, confidence })
+        rule = 'visual'
+      } else if (food.visual_index !== null) {
         const raw = byUnit.get('vision_items')?.visual_items[food.visual_index],
           v = record(raw)
         if (!v || typeof v.name !== 'string' || v.name.length > 160)

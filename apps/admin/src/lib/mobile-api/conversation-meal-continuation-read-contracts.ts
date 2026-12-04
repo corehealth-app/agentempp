@@ -2,6 +2,11 @@
  * preparation, nutrition, write or retry authority. Opaque SQL tokens stay opaque. */
 import { isDeepStrictEqual } from 'node:util'
 import { getLocalDateString } from '@mpp/agent'
+import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
+import {
+  isSharedPreparationMissingQuantity,
+  SHARED_DISH_SERVING_CONTEXT,
+} from '@mpp/providers/vision/conversation-photo-serving'
 import { z } from 'zod'
 import { conversationJournalBindingSchema } from './conversation-command-candidate-contracts'
 import { bindConversationCommand } from './conversation-command-contracts'
@@ -562,6 +567,52 @@ export type ConversationMealContinuationReadOutcome =
   | Readonly<Available>
   | Readonly<z.infer<typeof refusal>>
 
+function proveQuantitySource(parent: Parent, foodIndex: number): void {
+  const model = parent.semantic.result as ReturnType<typeof parseConversationMealInterpretation>
+  const food = model.foods[foodIndex]
+  const context = parent.source.context as ReturnType<
+    typeof parseConversationMealStoredSource
+  >['context']
+  if (!food || food.index !== foodIndex || food.quantity !== null || food.unit !== null)
+    conversationContinuationReadUnavailable()
+  if (food.visual_index !== null) {
+    const media = context.media
+    if (
+      food.visual_index !== 0 ||
+      food.name !== null ||
+      context.schema !== 'conversation.meal-source.v2' ||
+      !isDeepStrictEqual(context.source_units, ['vision_items']) ||
+      media?.kind !== 'conversation_photo' ||
+      media.catalog_version !== 2 ||
+      media.status !== 'processed'
+    )
+      conversationContinuationReadUnavailable()
+    const image = parseConversationImageResult(media.processing_result)
+    if (
+      image.status !== 'ready' ||
+      image.analysis.type !== 'meal' ||
+      image.analysis.meal_context !== SHARED_DISH_SERVING_CONTEXT ||
+      image.analysis.nutrition_label_visible ||
+      image.analysis.items.length !== 1 ||
+      !isSharedPreparationMissingQuantity(image.analysis.items[0])
+    )
+      conversationContinuationReadUnavailable()
+    return
+  }
+  if (!food.name) conversationContinuationReadUnavailable()
+  const sourceText =
+    food.name.unit === 'command_text'
+      ? context.source_input.source.channel === 'text'
+        ? context.source_input.source.text
+        : null
+      : food.name.unit === 'media_caption'
+        ? context.source_evidence.caption
+        : food.name.unit === 'media_context' && 'context_text' in context.source_evidence
+          ? context.source_evidence.context_text
+          : context.source_evidence.transcript
+  if (typeof sourceText !== 'string') conversationContinuationReadUnavailable()
+}
+
 function proveLinks(chain: Chain, parent: Parent): void {
   if (
     new Set(chain.map((l) => l.reply_id)).size !== chain.length ||
@@ -577,30 +628,11 @@ function proveLinks(chain: Chain, parent: Parent): void {
   for (const [position, l] of chain.entries()) {
     if (l.reply_id === parent.binding.command_id) conversationContinuationReadUnavailable()
     if (l.answer.kind === 'quantity') {
-      const f = result.foods[l.answer.food_index]
-      if (
-        !f ||
-        f.index !== l.answer.food_index ||
-        f.name === null ||
-        f.quantity !== null ||
-        f.unit !== null ||
-        f.visual_index !== null ||
-        quantities.has(f.index)
-      )
-        conversationContinuationReadUnavailable()
-      quantities.add(f.index)
-      const sourceText =
-        f.name.unit === 'command_text'
-          ? context.source_input.source.channel === 'text'
-            ? context.source_input.source.text
-            : null
-          : f.name.unit === 'media_caption'
-            ? context.source_evidence.caption
-            : f.name.unit === 'media_context' && 'context_text' in context.source_evidence
-              ? context.source_evidence.context_text
-              : context.source_evidence.transcript
-      if (typeof sourceText !== 'string') conversationContinuationReadUnavailable()
-      const name = continuationFoodName(parent, f.index, chain.slice(0, position)),
+      const index = l.answer.food_index
+      proveQuantitySource(parent, index)
+      if (quantities.has(index)) conversationContinuationReadUnavailable()
+      quantities.add(index)
+      const name = continuationFoodName(parent, index, chain.slice(0, position)),
         reference = mobileQuantityDisplay(name)
       if (
         !['g', 'kg'].includes(l.answer.unit) &&
@@ -758,29 +790,13 @@ function proveQuestion(raw: unknown, p: Parent, answers: Chain, expectedRevision
     )
       conversationContinuationReadUnavailable()
   } else if (q.kind === 'quantity') {
-    const semantic = p.semantic.result as ReturnType<typeof parseConversationMealInterpretation>
-    const f = semantic.foods[q.food_index]
-    const c = p.source.context as ReturnType<typeof parseConversationMealStoredSource>['context']
+    proveQuantitySource(p, q.food_index)
     if (
-      !f ||
-      f.name === null ||
-      f.quantity !== null ||
-      f.unit !== null ||
-      f.visual_index !== null ||
-      answers.some((l) => l.answer.kind === 'quantity' && l.answer.food_index === q.food_index)
+      answers.some(
+        (link) => link.answer.kind === 'quantity' && link.answer.food_index === q.food_index,
+      ) ||
+      continuationFoodName(p, q.food_index, answers) !== q.food_name
     )
-      conversationContinuationReadUnavailable()
-    const s =
-      f.name.unit === 'command_text'
-        ? c.source_input.source.channel === 'text'
-          ? c.source_input.source.text
-          : null
-        : f.name.unit === 'media_caption'
-          ? c.source_evidence.caption
-          : f.name.unit === 'media_context' && 'context_text' in c.source_evidence
-            ? c.source_evidence.context_text
-            : c.source_evidence.transcript
-    if (typeof s !== 'string' || continuationFoodName(p, q.food_index, answers) !== q.food_name)
       conversationContinuationReadUnavailable()
   } else {
     const c = p.source.context as ReturnType<typeof parseConversationMealStoredSource>['context']

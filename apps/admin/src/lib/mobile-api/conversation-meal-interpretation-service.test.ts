@@ -159,11 +159,24 @@ describe('actual durable meal interpretation composition', () => {
       decision: 'provider',
       missingPortion: false,
     },
+    {
+      caption: null,
+      decision: 'local',
+      missingPortion: false,
+      sharedPreparation: true,
+    },
+    {
+      caption: 'Comi 220 g de moqueca de peixe.',
+      decision: 'caption',
+      missingPortion: false,
+      sharedPreparation: true,
+    },
   ])('uses independently bound photo intent locally (%o)', async ({
     caption,
     capturedDay,
     decision,
     missingPortion,
+    sharedPreparation,
   }) => {
     const base = candidateCommand()
     const assetId = '10000000-0000-4000-8000-000000000011'
@@ -176,7 +189,22 @@ describe('actual durable meal interpretation composition', () => {
       decision_hash: 'f'.repeat(64),
       epoch: candidateEpoch,
     }
-    const observations = [{ name: 'pão francês', quantity_g_estimate: 50, confidence: 0.95 }]
+    const observations: {
+      name: string
+      quantity_g_estimate: number
+      confidence: number
+      notes?: string
+    }[] = sharedPreparation
+      ? [
+          {
+            name: 'moqueca de peixe',
+            quantity_g_estimate: 0,
+            confidence: 0.92,
+            notes: 'Porção consumida ainda não informada',
+          },
+        ]
+      : [{ name: 'pão francês', quantity_g_estimate: 50, confidence: 0.95 }]
+
     if (missingPortion) observations.push({ name: 'salada', quantity_g_estimate: 0, confidence: 0 })
     const media = {
       asset_id: assetId,
@@ -194,6 +222,7 @@ describe('actual durable meal interpretation composition', () => {
         analysis: {
           type: 'meal',
           items: observations,
+          ...(sharedPreparation && { meal_context: 'Porção individual não visível no recipiente' }),
         },
       },
     }
@@ -260,6 +289,31 @@ describe('actual durable meal interpretation composition', () => {
     if (decision === 'provider') {
       expect(d.interpreter.interpret).toHaveBeenCalledTimes(1)
       expect(outcome.interpretation).toMatchObject({ decision: 'clarification_required' })
+    } else if (decision === 'caption') {
+      expect(d.interpreter.interpret).not.toHaveBeenCalled()
+      expect(outcome.interpretation).toMatchObject({
+        decision: 'reported_meal',
+        reason: 'explicit_report',
+        source_hash: sourceHash,
+        source_units: ['media_caption', 'vision_items'],
+        foods: [
+          {
+            index: 0,
+            name: { unit: 'media_caption', start: 14, end: 30 },
+            quantity: { unit: 'media_caption', start: 5, end: 8 },
+            unit: { unit: 'media_caption', start: 9, end: 10 },
+            visual_index: 0,
+          },
+        ],
+      })
+      d.store.read.mockResolvedValue({
+        ...record('replay'),
+        input_hash: command.inputHash,
+        result: outcome.interpretation,
+      })
+      expect(await run(d, command.command)).toEqual(outcome)
+      expect(d.store.start).toHaveBeenCalledTimes(1)
+      expect(d.sources.capture).toHaveBeenCalledTimes(1)
     } else {
       expect(d.interpreter.interpret).not.toHaveBeenCalled()
       expect(outcome.interpretation).toMatchObject({

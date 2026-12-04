@@ -654,6 +654,21 @@ describe('ordinary photos retain their validated classification and literal disc
       items: [{ name: 'pão francês', quantity_g_estimate: 50, confidence: 0.9 }],
     },
   }
+  const sharedDish = {
+    ...mealWithPortion,
+    analysis: {
+      type: 'meal',
+      meal_context: 'Porção individual não visível no recipiente',
+      items: [
+        {
+          name: 'moqueca de peixe',
+          quantity_g_estimate: 0,
+          confidence: 0.92,
+          notes: 'Porção consumida ainda não informada',
+        },
+      ],
+    },
+  }
 
   it('routes a bound captionless meal photo with portions without asking the provider again', async () => {
     const f = setup()
@@ -800,6 +815,221 @@ describe('ordinary photos retain their validated classification and literal disc
     })
     expect(sent.sources).toContainEqual({ unit: 'media_context', text: 'Ainda não consumi.' })
   })
+  it('asks which plate was eaten before routing a photo with two individual servings', async () => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          schema: 'conversation.image-result.v1',
+          status: 'ready',
+          classification: 'meal',
+          analysis: {
+            type: 'meal',
+            meal_context: 'Foto com mais de uma porção individual',
+            items: [{ name: '8x bolinho de acarajé', quantity_g_estimate: 320, confidence: 0 }],
+          },
+        },
+        null,
+        null,
+      ),
+    )
+    expect(result).toMatchObject({
+      kind: 'clarification_required',
+      reason: 'photo_portion_scope_unclear',
+      question: { field: 'description', text: expect.stringContaining('Qual prato era o seu?') },
+    })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it('admits an identified shared preparation so the reply stays linked to the photo', async () => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          schema: 'conversation.image-result.v1',
+          status: 'ready',
+          classification: 'meal',
+          analysis: {
+            type: 'meal',
+            meal_context: 'Porção individual não visível no recipiente',
+            items: [
+              {
+                name: 'moqueca de peixe',
+                quantity_g_estimate: 0,
+                confidence: 0.92,
+                notes: 'Porção consumida ainda não informada',
+              },
+            ],
+          },
+        },
+        null,
+        null,
+        2,
+      ),
+    )
+    expect(result).toMatchObject({ kind: 'meal.report', reason: 'visual_shared_preparation' })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'Comi 220 g de moqueca de peixe.',
+    'Eu consumi 0,22 kg de moqueca de peixe.',
+    'Comi 220 g.',
+    'No almoço, comi 1.200 g de moqueca de peixe.',
+    'Comi 1.200,5 g de moqueca de peixe.',
+  ])('uses the complete late caption for the identified shared preparation (%s)', async (caption) => {
+    const f = setup()
+    const result = await f.router.route(mediaSource('conversation_photo', sharedDish, caption, null, 2))
+    expect(result).toMatchObject({ kind: 'meal.report', reason: 'stated_shared_preparation' })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Comi 220 g de moqueca de banana.', null],
+    ['Comi 0 g de moqueca de peixe.', null],
+    ['Comi 10 kg de moqueca de peixe.', null],
+    ['Comi 1.200 kg de moqueca de peixe.', null],
+    ['Comi 220 g de moqueca de peixe e 50 g de arroz.', null],
+    ['Comi 220 g de moqueca de peixe.', 'Ainda não comi.'],
+  ])('requires normal discourse routing if the shared caption is incomplete or conflicted (%s, %s)', async (caption, context) => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource('conversation_photo', sharedDish, caption, context, 2),
+    )
+    expect(f.complete).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({
+      kind: 'clarification_required',
+      reason: 'shared_photo_portion_needed',
+    })
+  })
+
+  it('keeps an explicit denial from admitting an identified shared preparation', async () => {
+    const f = setup(
+      JSON.stringify({
+        ...decision,
+        kind: 'not_reported',
+        reason: 'explicit_denial',
+        question: null,
+      }),
+    )
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          schema: 'conversation.image-result.v1',
+          status: 'ready',
+          classification: 'meal',
+          analysis: {
+            type: 'meal',
+            meal_context: 'Porção individual não visível no recipiente',
+            items: [
+              {
+                name: 'moqueca de peixe',
+                quantity_g_estimate: 0,
+                confidence: 0.92,
+                notes: 'Porção consumida ainda não informada',
+              },
+            ],
+          },
+        },
+        'Eu não comi essa moqueca.',
+        null,
+        2,
+      ),
+    )
+    expect(result).toMatchObject({ kind: 'not_reported', reason: 'explicit_denial' })
+    expect(f.complete).toHaveBeenCalledOnce()
+  })
+
+  it('asks for the portion eaten when the photo shows a shared pot', async () => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          schema: 'conversation.image-result.v1',
+          status: 'ready',
+          classification: 'meal',
+          analysis: {
+            type: 'meal',
+            meal_context: 'Porção individual não visível no recipiente',
+            items: [{ name: 'peixe cozido (moqueca)', quantity_g_estimate: 600, confidence: 0 }],
+          },
+        },
+        null,
+        null,
+      ),
+    )
+    expect(result).toMatchObject({
+      kind: 'clarification_required',
+      reason: 'shared_photo_portion_needed',
+      question: { field: 'description', text: expect.stringContaining('Quanto você comeu') },
+    })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it('asks before routing a photo with an unverified serving and avoids another model call', async () => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          schema: 'conversation.image-result.v1',
+          status: 'ready',
+          classification: 'meal',
+          analysis: {
+            type: 'meal',
+            meal_context: 'Porção individual a confirmar',
+            items: [{ name: '8x bolinho de acarajé', quantity_g_estimate: 320, confidence: 0 }],
+          },
+        },
+        null,
+        null,
+        2,
+      ),
+    )
+    expect(result).toMatchObject({
+      kind: 'clarification_required',
+      reason: 'photo_portion_unverified',
+      question: {
+        field: 'description',
+        text: expect.stringContaining('A foto mostra a sua porção?'),
+      },
+    })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it('keeps an explicit question about a shared dish in the conversation path', async () => {
+    const f = setup(
+      JSON.stringify({
+        schema: 'conversation.intake-routing.v1',
+        kind: 'not_reported',
+        reason: 'question',
+      }),
+    )
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          schema: 'conversation.image-result.v1',
+          status: 'ready',
+          classification: 'meal',
+          analysis: {
+            type: 'meal',
+            meal_context: 'Porção individual não visível no recipiente',
+            items: [{ name: 'peixe cozido (moqueca)', quantity_g_estimate: 600, confidence: 0 }],
+          },
+        },
+        'Esse prato é uma moqueca?',
+        null,
+      ),
+    )
+    expect(result).toMatchObject({ kind: 'not_reported', reason: 'question' })
+    expect(f.complete).toHaveBeenCalledOnce()
+  })
+
   it.each([
     'body',
     'scale',

@@ -4,6 +4,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { addIsoDateDays } from '@mpp/agent'
 import { type LLMResult, OpenRouterLLM } from '@mpp/providers'
 import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
+import {
+  isSharedPreparationMissingQuantity,
+  MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT,
+  SHARED_DISH_SERVING_CONTEXT,
+  UNVERIFIED_SERVING_CONTEXT,
+} from '@mpp/providers/vision/conversation-photo-serving'
 import { APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from 'openai'
 import type { ResponseFormatJSONSchema } from 'openai/resources/shared'
 import { z } from 'zod'
@@ -15,9 +21,34 @@ import {
   parseConversationIntakeSource,
   verifiedEarlierMealReason,
 } from './conversation-intake-contracts'
+import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
 import { workoutText } from './conversation-workout-contracts'
 import { MobileApiError, readJsonBody } from './http'
 import { MEAL_TEXT_EXTRACTION_MODEL } from './meal-text-extractor'
+
+const portionQuestions = new Map([
+  [
+    MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT,
+    {
+      reason: 'photo_portion_scope_unclear',
+      text: 'Qual prato era o seu? Pode mandar uma foto só dele ou me dizer o que comeu e quanto?',
+    },
+  ],
+  [
+    SHARED_DISH_SERVING_CONTEXT,
+    {
+      reason: 'shared_photo_portion_needed',
+      text: 'Quanto você comeu desse prato? Pode me dizer o prato e a quantidade ou mandar uma foto da sua porção.',
+    },
+  ],
+  [
+    UNVERIFIED_SERVING_CONTEXT,
+    {
+      reason: 'photo_portion_unverified',
+      text: 'A foto mostra a sua porção? Pode me dizer o que comeu e quanto?',
+    },
+  ],
+])
 
 export const INTAKE_ROUTER_TIMEOUT_MS = 12_000
 export const INTAKE_ROUTER_MAX_TOKENS = 512
@@ -395,7 +426,8 @@ export function createOpenRouterConversationIntakeRouter(
       const source = originalSource(raw),
         started = performance.now()
       let phase: FailurePhase = 'discourse',
-        finishReason: FinishReason | undefined
+        finishReason: FinishReason | undefined,
+        portionClarification: ConversationIntakeRoutingDecision | undefined
       try {
         if (source.context.media?.kind === 'conversation_photo') {
           const image = parseConversationImageResult(source.context.media.processing_result)
@@ -409,6 +441,47 @@ export function createOpenRouterConversationIntakeRouter(
                 text: 'Não consegui identificar a refeição nessa foto. Pode enviar outra ou me contar o que comeu e quanto?',
               },
             })
+          const input = source.intake.input.source
+          if (image.status === 'ready' && image.analysis.type === 'meal') {
+            const context = image.analysis.meal_context
+            if (
+              context === SHARED_DISH_SERVING_CONTEXT &&
+              !image.analysis.nutrition_label_visible &&
+              image.analysis.items.length === 1 &&
+              isSharedPreparationMissingQuantity(image.analysis.items[0]) &&
+              source.context.media.catalog_version === 2 &&
+              source.context.media.context_text === null &&
+              input.channel === 'media' &&
+              input.user_action === 'report_actual_record'
+            ) {
+              if (input.caption === undefined)
+                return intakeSnapshot({
+                  schema: 'conversation.intake-routing.v1',
+                  kind: 'meal.report',
+                  reason: 'visual_shared_preparation',
+                })
+              if (sharedDishCaptionPortion(input.caption, image.analysis.items[0]))
+                return intakeSnapshot({
+                  schema: 'conversation.intake-routing.v1',
+                  kind: 'meal.report',
+                  reason: 'stated_shared_preparation',
+                })
+            }
+            const question = context === undefined ? undefined : portionQuestions.get(context)
+            if (question)
+              portionClarification = intakeSnapshot({
+                schema: 'conversation.intake-routing.v1',
+                kind: 'clarification_required',
+                reason: question.reason,
+                question: { field: 'description', text: question.text },
+              })
+            if (
+              portionClarification &&
+              !(input.channel === 'media' && input.caption?.trim()) &&
+              !source.context.media.context_text?.trim()
+            )
+              return portionClarification
+          }
           if (
             image.status === 'ready' &&
             image.classification === 'nutrition_label' &&
@@ -446,7 +519,6 @@ export function createOpenRouterConversationIntakeRouter(
                 text: 'Não consegui identificar os alimentos. Pode enviar outra foto ou me contar o que comeu e quanto?',
               },
             })
-          const input = source.intake.input.source
           if (
             image.status === 'ready' &&
             image.classification === 'meal' &&
@@ -511,7 +583,9 @@ export function createOpenRouterConversationIntakeRouter(
               () => undefined,
             )
             if (earlierMeals && closed === false)
-              return intakeSnapshot({ ...decision, reason: reported.reason })
+              return (
+                portionClarification ?? intakeSnapshot({ ...decision, reason: reported.reason })
+              )
             return intakeSnapshot({
               schema: 'conversation.intake-routing.v1',
               kind: 'not_reported',
@@ -519,6 +593,7 @@ export function createOpenRouterConversationIntakeRouter(
                 closed === true ? 'reported_meal_day_closed' : 'reported_meal_date_unavailable',
             })
           }
+          if (portionClarification) return portionClarification
         }
         return decision
       } catch (error) {

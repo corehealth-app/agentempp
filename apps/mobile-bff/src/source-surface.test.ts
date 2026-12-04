@@ -185,9 +185,41 @@ function runtimeExactStringRoutes(value: string): string[] {
     .sort()
 }
 
-/** R102 intentionally extends the closed ordinary-purpose observation seam.
- * Pin every changed runtime source; no legacy provider/worker/writer capability
- * or physical graph edge is exempted by the complete body certificates. */
+const currentPrivateMediaLineageHash =
+  '80ba8215dd3eac8334d61e6053a7a680a84a2d130751f7ff87ffa204feaccba5'
+const sharedPhotoServingHash =
+  '3e9fcafb2b1c52bbb7149e9af8301bf405b2c2c98c2fc4c42b9edd89d61b4bff'
+const sharedDishCaptionHash =
+  '1a8cbaf6e329dab67933215bba96e163a1f0e639df5131ad982e4d042c5bbc20'
+
+/**
+ * Exporting the photo-review name helper changed Webpack's short export names.
+ * Reverse only these known call sites after identifying each full body.
+ */
+function restorePhotoObservationExportLink(id: string, body: string): string {
+  const links: Record<string, readonly [string, string, string, string]> = {
+    '61104': [
+      currentPrivateMediaLineageHash,
+      '(0,g.gw)',
+      '(0,g.g)',
+      '2b991e02d5f7c042c60dfd16fac08ae6a3eb0bd4417714ec4c8f3f7413c748c0',
+    ],
+    '13300': [
+      '65705ca1bda3c60987a9fff77d0d29b5c3adaf070e99447e5af3dcc5768dad0b',
+      '(0,j.nr)',
+      '(0,j.n)',
+      'e8db9d297e0e887fbaca4fec74e4c3fb3c81192d35354386c95986fcf55d515c',
+    ],
+  }
+  const link = links[id]
+  if (!link) return body
+  const [current, renamed, original, previous] = link
+  if (createHash('sha256').update(body).digest('hex') !== current) return body
+  expect(body.split(renamed)).toHaveLength(2)
+  const restored = body.replace(renamed, original)
+  expect(createHash('sha256').update(restored).digest('hex')).toBe(previous)
+  return restored
+}
 /** R168 admits only the explicit private-version field and its pairing check.
  * Pin the whole new source before reversing those exact additions. */
 /** Whole fresh compiled bodies were compared. The declared literal additions
@@ -226,6 +258,7 @@ function restorePrivateMediaContractR168(id: string, body: string): string {
   }
   const pin = pins[id]
   if (!pin) return body
+  body = restorePhotoObservationExportLink(id, body)
   expect(
     createHash('sha256').update(body).digest('hex'),
     'exact private media compiled delta',
@@ -248,7 +281,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
       'everyday-food-defaults.ts',
       '6ab28a7063eba8ccd3d5a50e1c23165a62da29517883b68edd1fe3d82abb44fb',
     ],
-    ['meal-pipeline.ts', '0e63aad5deb17dd14c341f0aa872bf77ece48bed0a20f3c4b469de259e9f54fc'],
+    ['meal-pipeline.ts', '1701edbbd376103f4f74bc9d16925f76f37bcea8e1a9521fbe32516f628bb1da'],
     ['meal-draft.ts', '965638a77e021257b32021fbda78f72f88a359d8d8dfb14112422b3f1a1afda2'],
     [
       'registration-feedback-v2.ts',
@@ -265,17 +298,17 @@ function certifyOrdinaryPhotoSourcesR102(): void {
         .digest('hex'),
     ).toBe(hash)
   for (const [id, hash] of [
-    ['26432', '3d789adce3f99dcbe6290a679a6f2f8c8a4559b7231defe20f10afe17cfbb2e9'],
+    ['26432', '1ee47d00933e86f93bce893ac7e8dde80501d316dd14c16a1245ead466963ce8'],
     ['418', 'f78ccc4b48adb957417d6b4f99ec472f00ce6cf3dbf9882cd7f874420beff154'],
     // The reviewed catalogue fallback covers presentation variants and consumed combinations.
-    ['69702', '9a30630b00a76948a356c8cc1d76d5df321241887090de9ef2a7c48796adca18'],
+    ['69702', '25afc40211b227bb5e587163b39bf553bed5fcb37f2b2e606acab95a7521ede9'],
     // The public composition, V3 bridge and shared V3 contract now compile
     // as three bodies. Together they cover all eight sources from module 53637.
-    ['6717', '34a4d10765205780ea35993a31716b4a7d35147b9b438071d2a4a3863162ed93'],
+    ['6717', 'a567a4b6742e3880e6bc4bf6d2b594fb7b12757caadbc32e55ee1278f3817a2a'],
     ['76128', '1d23ea37852257f6362df5c0d78f41e2a3f155d6d8518d6ddccf65bd256a713e'],
     ['87076', '7e11fc429a208e414fac536da33d9d1edba01674676ef8a5ce93e7b1035aef30'],
-    // The verified-date picture caption changes only the bound interpretation body.
-    ['7311', 'cca4cc31cc84c56ae9e1e7312687b6672a8797ca6050cf41890b2422543936a7'],
+    // The bound interpretation includes the verified date and shared portion question.
+    ['7311', 'ea0361bf66c68ffe9500edb2a4a8b34be7d33796dc576e523ee6a17cbec39604'],
     ['84883', '2d92f920dc7d68eef20d87309ecd098814392c103ab64ad71642b5a1b4f454b1'],
   ]) {
     const copies = walkFiles(resolve(buildRoot, 'server/chunks')).filter(
@@ -296,7 +329,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-intake-router.ts',
-      '1f62d21ca01d01850cc31b87da816360df3fbd0280d41d774fd7534cfe725211',
+      '5609bd3ad589d9930d9ccd65cc3e61f36a1a40f43e88715fd516e80d6f50d84c',
     ],
     [
       'conversation-meal-interpretation-contracts.ts',
@@ -304,7 +337,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-materialization.ts',
-      'ff9d898428814db06e694b8e73b9909b1c1727ef161d7d6e4b0a654ef1dbb9dd',
+      '0f7c11d4870e114f62562177d1650c3ceb8631b38db81cc96ab1e3e3d4920282',
     ],
     [
       'conversation-meal-registration-service.ts',
@@ -328,7 +361,23 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-photo-observations.ts',
-      '669909481ebd34f04c2bf423c33029319aa0486b120647cc67f8aed56ce7780f',
+      '617f5fa3172bf57f19f4eadc5af8586aadd0c82241a9f1c1dbfc15c8de38ea61',
+    ],
+    [
+      'conversation-meal-interpretation-service.ts',
+      '83a146e94d431fc130c42199efaa728d0886608ab2174132cdad29abbd70f428',
+    ],
+    [
+      'conversation-meal-photo-caption.ts',
+      '8592922ed72732e7d76447ca756507a7454ea15accd5cea6e10679a01bc4bdd3',
+    ],
+    [
+      'conversation-meal-continuation-read-contracts.ts',
+      'b128a8ca1402a88963a9afcda3754928f80a842bd3f666e8a6325ca6406b6ed1',
+    ],
+    [
+      'conversation-feedback-public-composition.ts',
+      '7fb6f1f785b0bbee8fb8dfc0ab7f52fedfc8d40890eaf0bc4a1d2c6097157ecf',
     ],
   ])
     expect(
@@ -353,52 +402,30 @@ function certifyOrdinaryPhotoSourcesR102(): void {
 // T43's actual intake runtime retains those three exports. The same source SHA
 // is sealed below; module11098 is newly certified in full, with the other17
 // compiled bodies still byte-identical. No old raw module body is claimed here.
-/** R106 changes no intake/nutrition/provider source here. The image-result
- * parser moved from86248 to63867 when Storage issuance was factored. Reverse
- * exactly one loader link, asserting both complete raw and restored bodies. */
-function restoreImageParserLinkR106(id: '6535' | '67584', body: string): string {
-  const pins =
-    id === '6535'
-      ? [
-          'n=c(63867)',
-          'n=c(86248)',
-          '5dd4d1f49929e7180eecb655ba7279484d185a2e85a4a6d3059df70635462933',
-          'e5a83319c16c8c143001215de4824db60fd1e9b27472edc1593070057d3641d1',
-        ]
-      : [
-          'd=c(63867)',
-          'd=c(86248)',
-          '6a25ab4c20db09c31ca9d83123c2257bbdaf65293f54863daab1250b130c6c45',
-          'ff042cee49ac972821a92bd39b840a0e19208a3580392eb75625de480f75ee1e',
-        ]
-  const [from, to, current, previous] = pins
-  // Both actual builds were compared: Webpack's cached module allocation may
-  // retain the previous ID or relocate it. Only these two whole-body hashes
-  // qualify; every other executable-byte difference still fails.
-  if (createHash('sha256').update(body).digest('hex') === previous) return body
-  if (!from || !to) throw new Error('Missing exact parser link')
-  expect(
-    createHash('sha256').update(body).digest('hex'),
-    'certified nutrition-shared module contents / exact parser loader body',
-  ).toBe(current)
-  expect(body.split(from)).toHaveLength(2)
-  const restored = body.replace(from, to)
-  expect(createHash('sha256').update(restored).digest('hex')).toBe(previous)
-  return restored
-}
-
 /** R206 preserves original visual evidence while resolving a leading portion
  * independently of the food identity. Seal the full current source/body;
  * restore only this reviewed module for the older historical certificates.
  * Actual module graphs and all tampering controls still use current bytes. */
 const conversationParserLinkPins = {
+  '14022': {
+    canonical: 'f4fa1448ef6cb90edd588a90d24ed758c9834e4bb6a09e273921e412420ee5be',
+    alternate: 'c977488e15d6240f776bba102b5b1b8fd0cc4337b8e3c0cebe400ba680cd8518',
+  },
   '36693': {
-    canonical: 'b093749b8f40831e81e4ef0d7934b4ee166ca60078b52c958737ca8efd621f85',
-    alternate: '26b3692e11ee91492552f8efd5e5b6f50f42045f9613d972d8618dbb5044746b',
+    canonical: 'f160ae22f61af785c44e388a7e9535f950fe1c7b10dd83f6b7f97be0981c8040',
+    alternate: '613dd058a0b462d573744c678b90086ed2d5ad57c1dbc7eb66350600c96fed3f',
   },
   '41216': {
-    canonical: 'e402a4fcf5057f0b7f502df436f2449927c1ce97eda83f19cb355e3032dab1b4',
-    alternate: '62d90b21958319d41fd38c9fc1f04d6c735d71d36c8a364378fb71e32392e8a1',
+    canonical: 'e2433e6bb1a67e6fed392d0825c42aa9fa10ddb89fe3c3cae6b6734728c1a1c1',
+    alternate: '766cf55931fa6e57ac3e8f2840d0ad6bf97ea43f5561d501d2401abcd84ecbc1',
+  },
+  '49634': {
+    canonical: '28bbf0f54eb6a85f79ac370d896e66cad2eca8162bd93a4fc47ea131e76a78a6',
+    alternate: 'd1df420495f51cf32f2298e996029ccf1687aeb3cb4e25ea97201cb7dc8139e9',
+  },
+  '67584': {
+    canonical: '88ad97d5514f54eab8f9ca1577f66f6d07bd35fb2e647fd42d671aab520f86fc',
+    alternate: '167fc7a033d06c1e0b6889d3ed84527c41679d319bb79e86bfebad756e8752ab',
   },
 } as const
 
@@ -434,7 +461,7 @@ function certifyNutritionJournalSplitContent(text: string): void {
         ),
       )
       .digest('hex'),
-  ).toBe('f8c9da50e01c64bf17456e30ccc7c923acf5e355d94bef0fa1d5ffc86ce5a50b')
+  ).toBe('acd5cf684464e2731916fb05a19ced53284cc12820fa20df68529d4a4a075260')
   const source = ts.createSourceFile(
     'nutrition-shared.js',
     text,
@@ -469,15 +496,25 @@ function certifyNutritionJournalSplitContent(text: string): void {
   // table. Certify that ENTIRE moved body before projecting the frozen20;
   // unknown additions, changed bytes and missing old modules still fail.
   const movedParser = physicalBodies.find(({ id }) => id === '86248' || id === '63867')
-  if (movedParser) {
-    expect(physicalBodies, 'certified nutrition-shared module count / moved parser').toHaveLength(
-      21,
-    )
+  if (movedParser)
     expect(createHash('sha256').update(movedParser.body).digest('hex')).toBe(
       'bca65f93158ff60efe08f14a45537b8db4e719a9deb863c2b452b37a11862673',
     )
-  }
-  const bodies = physicalBodies.filter((value) => value !== movedParser)
+  const sharedServing = physicalBodies.find(({ id }) => id === '28772')
+  expect(sharedServing, 'shared portion guard in the nutrition journal').toBeDefined()
+  expect(
+    createHash('sha256').update(sharedServing?.body ?? '').digest('hex'),
+    'certified shared portion guard contents',
+  ).toBe(sharedPhotoServingHash)
+  const sharedCaption = physicalBodies.find(({ id }) => id === '23009')
+  expect(sharedCaption, 'shared dish caption in the nutrition journal').toBeDefined()
+  expect(
+    createHash('sha256').update(sharedCaption?.body ?? '').digest('hex'),
+    'certified shared dish caption contents',
+  ).toBe(sharedDishCaptionHash)
+  const bodies = physicalBodies.filter(
+    (value) => value !== movedParser && value !== sharedServing && value !== sharedCaption,
+  )
   expect(bodies, 'certified nutrition-shared module count').toHaveLength(20)
   // The dated interpretation and receipt modules are pinned as full current
   // bodies. The unchanged legacy modules still use their exact restorations.
@@ -487,11 +524,11 @@ function certifyNutritionJournalSplitContent(text: string): void {
         ({ id, body }) =>
           `${id}:${createHash('sha256')
             .update(
-              id === '67584'
-                ? restoreImageParserLinkR106('67584', body)
-                : id === '36693'
-                  ? certifyConversationParserLink(id, body)
-                  : id === '65556' || id === '13300'
+              id === '67584' || id === '36693' || id === '49634'
+                ? certifyConversationParserLink(id, body)
+                : id === '13300'
+                  ? restorePhotoObservationExportLink(id, body)
+                  : id === '65556'
                     ? body
                     : restorePrivateMediaContractR168(id, body),
             )
@@ -505,7 +542,7 @@ function certifyNutritionJournalSplitContent(text: string): void {
       '11098:95a0744581cbbb9787e463318bb2ba171c706312d552a677aad79867205f8745',
       '40747:411b3586832f4b981362200d53a3836cff6395e29cee48554464d97d48fa94a9',
       '93639:ce2fe7a229147bad36167351267198cbd255aa881701566612da47ce193e2e04',
-      '49634:7677f2c398354eac5e6719df588b821a85f364543bf7774c95d96e6e7a5d6fb9',
+      `49634:${conversationParserLinkPins['49634'].canonical}`,
       '85685:10fe8857c7977d2b2023fdfe2acf939fb5db496d8b914182a34301d167a39354',
       '13300:e8db9d297e0e887fbaca4fec74e4c3fb3c81192d35354386c95986fcf55d515c',
       '19514:571af417dce8a1714280e41071d29fd1b66446c8309cd124f40b8942f8422c13',
@@ -515,10 +552,10 @@ function certifyNutritionJournalSplitContent(text: string): void {
       '52158:f362d66e2870f166ff6367edcabde2ee3180127765f23a9b5142effbf361e8e2',
       '61104:a5837ab85a3c9a5854d506aa241669b72c961101c6b69234a59e42576cfb4037',
       '63980:f72ee9fa08b0b391b72a08dd315418ae96759089e54bc5ed728d37806082807e',
-      '65556:fd4eea248476f8ca1fcc395cfa19d931c24c78488d1fa3107bd4b8c3cad22e46',
+      '65556:38e21279537d883e0d507c1b13d2a49ad82b6bff304e741fd4921a29e90e4cb6',
       '69423:2d1d6acd50a441c85535393551d129df877ea51440bd289140b054f3b3284523',
       '69431:d23ccd1a4aa218daf79f4cc51f9562056582cf964ac06c0e19fa481dd2a9a770',
-      '67584:ff042cee49ac972821a92bd39b840a0e19208a3580392eb75625de480f75ee1e',
+      `67584:${conversationParserLinkPins['67584'].canonical}`,
       '69837:de43933bd7d89880c4ff178067cc8261700f1b969bdbbfa605c385ba219b1f77',
       '78013:384b82901395609752c82c968d6bcd54d37d7680cbf4c165b7c8d44d328810d4',
       '89813:4efdc6ad1e8da72c83ac441a24930a99fc63ac573bdebc1ae0564f434615206d',
@@ -749,7 +786,7 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-router.ts',
-      '1f62d21ca01d01850cc31b87da816360df3fbd0280d41d774fd7534cfe725211',
+      '5609bd3ad589d9930d9ccd65cc3e61f36a1a40f43e88715fd516e80d6f50d84c',
     ],
     [
       'conversation-intake-routes.ts',
@@ -778,6 +815,23 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
 }
 
 function certifyConversationTurnTable(chunk: string): string {
+  // The serving decision is isolated from the ordinary photo parser. Seal
+  // both the exact new source and compiled constants without changing the
+  // parser bytes or weakening its existing consumers' checks.
+  const scope = resolve(
+    appRoot,
+    '../../packages/providers/src/vision/conversation-photo-serving.ts',
+  )
+  expect(createHash('sha256').update(readFileSync(scope)).digest('hex')).toBe(
+    '015d6cf56f1f3ded72cc3ebeb12203852ae12143be4a3cd42b066b6db31c894c',
+  )
+  const scopeChunks = walkFiles(resolve(buildRoot, 'server/chunks')).filter(
+    (file) => file.endsWith('.js') && /(?:^|[,;{])28772:/.test(readFileSync(file, 'utf8')),
+  )
+  // Both the intake and the linked question's reader include the same guard.
+  expect(scopeChunks).toHaveLength(2)
+  for (const scopeChunk of scopeChunks)
+    certifyPhysicalModule(scopeChunk, '28772', [sharedPhotoServingHash])
   const bodies = certifyExactSharedTable(
     chunk,
     [
@@ -871,10 +925,10 @@ function certifyStructuredMealHelperT51() {
   ])
   expect(providerChunks).toHaveLength(1)
   const providerWireChunk = providerChunks[0] ?? ''
-  // Pin the complete provider chunk in addition to the individually checked
-  // interpretation and validation bodies.
+  // Compared with the prior complete chunk, only the bound interpretation
+  // and materialization bodies changed. Both are independently pinned above.
   expect(createHash('sha256').update(readFileSync(providerWireChunk)).digest('hex')).toBe(
-    'b90579b8ae4e5cc3aff3a5522e23c5f617a8a27abcb48298e1f0ab971d17489d',
+    'bf09aa45f380cacbba1f3b49a1fb6a52c0979468a3afa21fff55bed32aba4c38',
   )
   const interpreter = readFileSync(
     resolve(appRoot, '../admin/src/lib/mobile-api/conversation-meal-interpreter.ts'),
@@ -928,45 +982,19 @@ function certifyStructuredMealHelperT51() {
   }
 }
 
-/** Seal the complete new provider body before reversing only its optional
- * constructor transport hook. Every historical hash and raw global scan stays. */
-function restoreVisionFetchBodyR180(body: string): string {
-  const recoveryParserMoved = body.includes('d=c(63867)')
-  body = restoreSocialRecoveryParserLinkR196(body)
-  expect(createHash('sha256').update(body).digest('hex')).toBe(
-    '05919b779e5b031625cf474dfd3edeee917b42723c92a685ff72e1c13e38e224',
-  )
-  const addition = '...a.fetch?{fetch:a.fetch}:{},'
-  expect(body.split(addition)).toHaveLength(2)
-  const original = body.replace(addition, '')
-  expect(createHash('sha256').update(original).digest('hex')).toBe(
-    'f3c74b65ac87a664ca460702b4dfc99fc11a910983a3a751a240f2239c16b4ed',
-  )
-  if (recoveryParserMoved) {
-    const moved = original.replace('d=c(86248)', 'd=c(63867)')
-    expect(createHash('sha256').update(moved).digest('hex')).toBe(
-      '1cca149ffc7a9278307e03f6771ba28c93f3b19eae40409afb60f8e623d203ab',
-    )
-    return moved
-  }
-  return original
-}
-function restoreVisionFetchSourceR180(text: string): string {
+function certifyPhotoServingManifest(file: string): void {
+  const text = readFileSync(file, 'utf8')
+  const servingExport =
+    '    "./vision/conversation-photo-serving": "./src/vision/conversation-photo-serving.ts",\n'
   expect(createHash('sha256').update(text).digest('hex')).toBe(
-    '5b55db8304b128582609b88eb76a4937634f6707abd4c6724d841916c5225506',
+    '9bc14c7833a53d34354607176a8933ffe43560cde013478b52e5d6e4e402e75b',
   )
-  for (const addition of [
-    '  /** Optional caller transport; defaults retain the installed SDK behavior. */\n  fetch?: typeof globalThis.fetch\n',
-    '      ...(cfg.fetch ? { fetch: cfg.fetch } : {}),\n',
-  ]) {
-    expect(text.split(addition)).toHaveLength(2)
-    text = text.replace(addition, '')
-  }
-  expect(createHash('sha256').update(text).digest('hex')).toBe(
-    '111500130aeef167929b5eff7f1f1783d99be104286e20a33ddb0c6f9a6f09aa',
+  expect(text.split(servingExport)).toHaveLength(2)
+  expect(createHash('sha256').update(text.replace(servingExport, '')).digest('hex')).toBe(
+    '705df5b7b1aec5addc632e8caf0d013bd7f7d9c7a0376ce588148140d6cc7c98',
   )
-  return text
 }
+
 function restorePrivateProcessingDeltaR180(file: string, text: string): string {
   if (file !== 'apps/admin/src/lib/mobile-api/versioned-media-processing-response.ts') return text
   expect(createHash('sha256').update(text).digest('hex')).toBe(
@@ -1064,15 +1092,12 @@ function certifyPhotoPurposeEdgesR62() {
     expect(sharedText).toContain(`${parserId}:`)
     certifyNutritionJournalSplitContent(sharedText)
   }
+  // The serving and composition rules changed executable vision code. Certify
+  // the full new provider, including transport and its parser/SDK links.
   const bodies = certifyExactSharedTable(
     chunk,
     [
-      [
-        '84359',
-        parserId === '86248'
-          ? 'f3c74b65ac87a664ca460702b4dfc99fc11a910983a3a751a240f2239c16b4ed'
-          : '1cca149ffc7a9278307e03f6771ba28c93f3b19eae40409afb60f8e623d203ab',
-      ],
+      ['14022', conversationParserLinkPins['14022'].canonical],
       ...(parserCoLocated
         ? [
             [parserId, 'bca65f93158ff60efe08f14a45537b8db4e719a9deb863c2b452b37a11862673'] as [
@@ -1082,85 +1107,36 @@ function certifyPhotoPurposeEdgesR62() {
           ]
         : []),
     ],
-    (id, body) => (id === '84359' ? restoreVisionFetchBodyR180(body) : body),
+    (id, body) => (id === '14022' ? certifyConversationParserLink(id, body) : body),
   )
-  // R62's routing diagnostics import the existing OpenAI error classes directly.
-  // Webpack factors that SDK differently: Gemini changes only this loader ID.
-  // Reverse exactly one link to retain the independent full R59 body pin; no
-  // raw code or transitive is removed from the physical/global scans below.
-  const currentGeminiR106 = restoreVisionFetchBodyR180(bodies.get('84359') ?? '')
-  expect(currentGeminiR106.split(`d=c(${parserId})`)).toHaveLength(2)
-  const rawGeminiR102 =
-    parserId === '63867' ? currentGeminiR106.replace('d=c(63867)', 'd=c(86248)') : currentGeminiR106
-  expect(createHash('sha256').update(rawGeminiR102).digest('hex')).toBe(
-    'f3c74b65ac87a664ca460702b4dfc99fc11a910983a3a751a240f2239c16b4ed',
-  )
-  // The R102 reviewed writer now shares the pure observation helper. Webpack
-  // relocates the byte-identical parser to86248; reverse exactly one loader
-  // link to the complete R101 body before retaining every older proof below.
-  expect(rawGeminiR102.split('d=c(86248)')).toHaveLength(2)
-  const rawGeminiR101 = rawGeminiR102.replace('d=c(86248)', 'd=c(63867)')
-  expect(createHash('sha256').update(rawGeminiR101).digest('hex')).toBe(
-    '1cca149ffc7a9278307e03f6771ba28c93f3b19eae40409afb60f8e623d203ab',
-  )
-  // R101 restores the exact R98 packaging (parser63867). Normalize its one
-  // loader link to R99, retaining the entire historical proof below.
-  expect(rawGeminiR101.split('d=c(63867)')).toHaveLength(2)
-  const rawGemini = rawGeminiR101.replace('d=c(63867)', 'd=c(86248)')
-  expect(createHash('sha256').update(rawGemini).digest('hex')).toBe(
-    'f3c74b65ac87a664ca460702b4dfc99fc11a910983a3a751a240f2239c16b4ed',
-  )
-  // R99 moves the identical image-result body back to86248. Reverse one
-  // loader link to the exact R98 body before retaining its prior proof below.
-  expect(rawGemini.split('d=c(86248)')).toHaveLength(2)
-  const gemini = rawGemini.replace('d=c(86248)', 'd=c(63867)')
-  expect(createHash('sha256').update(gemini).digest('hex')).toBe(
-    '1cca149ffc7a9278307e03f6771ba28c93f3b19eae40409afb60f8e623d203ab',
-  )
-  // R98 reallocates the byte-identical image-result module from86248 to63867.
-  // Reverse precisely that one loader link to retain the full prior body proof.
-  const imageResultLinkR98 = 'd=c(63867)'
-  expect(gemini.split(imageResultLinkR98)).toHaveLength(2)
-  const geminiR95 = gemini.replace(imageResultLinkR98, 'd=c(86248)')
-  expect(createHash('sha256').update(geminiR95).digest('hex')).toBe(
-    'f3c74b65ac87a664ca460702b4dfc99fc11a910983a3a751a240f2239c16b4ed',
-  )
-  // T51's explicit OpenAI Zod helper changes only the one SDK loader link.
-  // Reverse it to the preserved full R62 body before the independent R59 proof.
-  const sdkLinkT51 = 'e=c(43296)'
-  expect(geminiR95.split(sdkLinkT51)).toHaveLength(2)
-  const geminiR62 = geminiR95.replace(sdkLinkT51, 'e=c(86603)')
-  expect(createHash('sha256').update(geminiR62).digest('hex')).toBe(
-    'd5cd1170f272342d9e151612ecaaa64bee38e42f0f28189555cddae46c764ff8',
-  )
-  const sdkLinkR62 = 'e=c(86603)'
-  expect(geminiR62.split(sdkLinkR62)).toHaveLength(2)
-  expect(
-    createHash('sha256').update(geminiR62.replace(sdkLinkR62, 'e=c(15361)')).digest('hex'),
-  ).toBe('e4ee0d8f1f9944845cba5265618eea34ea63840f275167b99585d6371bc44574')
+  const vision = bodies.get('14022') ?? ''
+  expect(vision.split(`d=c(${parserId})`)).toHaveLength(2)
+  expect(vision.split('e=c(43296)')).toHaveLength(2)
+  expect(vision.split('...a.fetch?{fetch:a.fetch}:{},')).toHaveLength(2)
   for (const [source, hash] of [
-    ['vision/gemini.ts', '111500130aeef167929b5eff7f1f1783d99be104286e20a33ddb0c6f9a6f09aa'],
+    ['vision/gemini.ts', 'c0a7b0d604e48d4198d4e4eebf50d68f88219bd66d075cf158e0c99c0d040f0c'],
     [
       'vision/conversation-image-result.ts',
       '017483921854a10bef5184714894b616141512097e1633ee6bad680c168e17bc',
     ],
-  ])
+    [
+      'vision/conversation-photo-composition.ts',
+      '384dd3a7ca042695f28454624d32cc521faac5f95eb708d77929343cd6517008',
+    ],
+    [
+      'vision/conversation-photo-serving.ts',
+      '015d6cf56f1f3ded72cc3ebeb12203852ae12143be4a3cd42b066b6db31c894c',
+    ],
+  ] as const)
     expect(
       createHash('sha256')
-        .update(
-          source === 'vision/gemini.ts'
-            ? restoreVisionFetchSourceR180(
-                readFileSync(resolve(appRoot, '../../packages/providers/src', source), 'utf8'),
-              )
-            : readFileSync(resolve(appRoot, '../../packages/providers/src', source ?? '')),
-        )
+        .update(readFileSync(resolve(appRoot, '../../packages/providers/src', source)))
         .digest('hex'),
+      source,
     ).toBe(hash)
   expect(chunkConsumers(chunk)).toEqual(photoPurposeRoutesR59)
   const manifest = realpathSync(resolve(appRoot, '../../packages/providers/package.json'))
-  expect(createHash('sha256').update(readFileSync(manifest)).digest('hex')).toBe(
-    '705df5b7b1aec5addc632e8caf0d013bd7f7d9c7a0376ce588148140d6cc7c98',
-  )
+  certifyPhotoServingManifest(manifest)
   for (const route of photoManifestRoutesR59) {
     expect(tracedTargets(route).filter((file) => file === manifest)).toEqual([manifest])
     expect(runtimeMarkerRoutes('https://openrouter.ai/api/v1')).not.toContain(route)
@@ -1875,6 +1851,10 @@ describe('authoritative Mobile API source surface', () => {
     for (const [original, replacement] of [
       ['label_product_required', 'routing_unavailable'],
       ['image_description_required', 'routing_unavailable'],
+      ['photo_portion_unverified', 'routing_unavailable'],
+      ['stated_shared_preparation', 'routing_unavailable'],
+      ['c(28772)', 'c(28773)'],
+      ['c(23009)', 'c(23010)'],
       [parserLink, 'c(86249)'],
     ]) {
       expect(routerBody).toContain(original)
@@ -1891,19 +1871,22 @@ describe('authoritative Mobile API source surface', () => {
       'commit_conversation_meal_feedback_v2',
     ])
     expect(chunks).toHaveLength(1)
-    const body = certifyPhysicalModule(chunks[0] ?? '', '61104', [
-      '2b991e02d5f7c042c60dfd16fac08ae6a3eb0bd4417714ec4c8f3f7413c748c0',
-    ])
-    for (const changed of [
-      body.replace('catalog_version:f.eu(2).optional(),', ''),
-      body.replace('catalog_version:f.eu(2).optional(),', 'catalog_version:f.eu(1).optional(),'),
-      body.replace('||i.media.catalog_version!==k.catalog_version', ''),
-      body.replace(
+    const body = certifyPhysicalModule(chunks[0] ?? '', '61104', [currentPrivateMediaLineageHash])
+    expect(() => restorePrivateMediaContractR168('61104', body)).not.toThrow()
+    for (const [original, replacement] of [
+      ['catalog_version:f.eu(2).optional(),', ''],
+      ['catalog_version:f.eu(2).optional(),', 'catalog_version:f.eu(1).optional(),'],
+      ['||i.media.catalog_version!==k.catalog_version', ''],
+      [
         '||i.media.catalog_version!==k.catalog_version',
         '||i.media.catalog_version===k.catalog_version',
-      ),
-    ])
-      expect(() => restorePrivateMediaContractR168('61104', changed)).toThrow()
+      ],
+    ]) {
+      expect(body).toContain(original)
+      expect(() =>
+        restorePrivateMediaContractR168('61104', body.replace(original, replacement)),
+      ).toThrow()
+    }
   })
   test('distinguishes an exact legacy RPC from its v3 successor and invalidates changed-file cache', () => {
     const root = mkdtempSync(resolve(tmpdir(), 'performe-exact-rpc-')),
@@ -2435,6 +2418,18 @@ describe('authoritative Mobile API source surface', () => {
     expect(chunks).toHaveLength(1)
     const text = readFileSync(chunks[0] ?? '', 'utf8')
     expect(() => certifyNutritionJournalSplitContent(text)).not.toThrow()
+    expect(text.split('28772:')).toHaveLength(2)
+    expect(() =>
+      certifyNutritionJournalSplitContent(text.replace('28772:', '28773:')),
+    ).toThrow(/shared portion guard in the nutrition journal/)
+    expect(text.split('23009:')).toHaveLength(2)
+    expect(() =>
+      certifyNutritionJournalSplitContent(text.replace('23009:', '23010:')),
+    ).toThrow(/shared dish caption in the nutrition journal/)
+    expect(text.split('g=c(28772)')).toHaveLength(2)
+    expect(() =>
+      certifyNutritionJournalSplitContent(text.replace('g=c(28772)', 'g=c(28773)')),
+    ).toThrow(/certified nutrition-shared module contents/)
     const currentPhotoAdjunct = '.replace(/ (?:agora|hoje)([.!]?)$/u,"$1")'
     expect(text.split(currentPhotoAdjunct)).toHaveLength(2)
     expect(() =>
@@ -3869,9 +3864,7 @@ describe('authoritative Mobile API source surface', () => {
     // traces through the pure image-result leaf. Pin it and independently keep
     // image execution off these routes; no extra JS/worker boundary is exempted.
     const ordinaryManifest = realpathSync(resolve(appRoot, '../../packages/providers/package.json'))
-    expect(createHash('sha256').update(readFileSync(ordinaryManifest)).digest('hex')).toBe(
-      '705df5b7b1aec5addc632e8caf0d013bd7f7d9c7a0376ce588148140d6cc7c98',
-    )
+    certifyPhotoServingManifest(ordinaryManifest)
     for (const route of [...workoutRoutes, nutritionWindowAppPath]) {
       expect(tracedTargets(route).filter((target) => target === ordinaryManifest)).toEqual([
         ordinaryManifest,

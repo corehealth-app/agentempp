@@ -11,6 +11,7 @@
     "./stt": "./src/stt/index.ts",
     "./vision": "./src/vision/index.ts",
     "./vision/conversation-image-result": "./src/vision/conversation-image-result.ts",
+    "./vision/conversation-photo-serving": "./src/vision/conversation-photo-serving.ts",
     "./embeddings": "./src/embeddings/index.ts",
     "./messaging": "./src/messaging/index.ts"
   },

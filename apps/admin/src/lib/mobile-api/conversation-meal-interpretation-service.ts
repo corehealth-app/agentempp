@@ -2,6 +2,7 @@
  * extractor, nutrition calculator, registration, message or reward writer. */
 import { isDeepStrictEqual } from 'node:util'
 import type { ServiceClient } from '@mpp/db'
+import { isSharedPreparationMissingQuantity } from '@mpp/providers/vision/conversation-photo-serving'
 import type { MobileAuthContext } from './auth'
 import {
   type BoundConversationMealCommand,
@@ -21,6 +22,7 @@ import {
   mealInterpretationSchema,
 } from './conversation-meal-interpretation-contracts'
 import { validateConversationMealInterpretationModel } from './conversation-meal-interpretation-validation'
+import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
 import {
   type ConversationMealSemanticOutcome,
   type ConversationMealSemanticStore,
@@ -128,9 +130,21 @@ function interpretBoundMealPhoto(
   )
     return null
 
+  const sharedPreparation =
+    observation.visual_items.length === 1 &&
+    isSharedPreparationMissingQuantity(observation.visual_items[0])
+  const statedPortion =
+    caption !== null &&
+    caption === input.source.caption &&
+    source.reported_day === undefined &&
+    sharedPreparation
+      ? sharedDishCaptionPortion(caption, observation.visual_items[0])
+      : null
   const textSources: MealInterpretationModelResult['sources'] = []
   if (caption === null) {
     if (input.source.caption !== undefined) return null
+  } else if (statedPortion) {
+    textSources.push(statedPortion.source)
   } else {
     const description =
       /^(?<report>(?:isso|isto|esse|essa|este|esta) foi) (?:meu|minha) (?:café da manhã|cafe da manha|almoço|almoco|jantar|lanche|refeição|refeicao) de (?<day>ontem|anteontem)[.!]?$/iu.exec(
@@ -155,32 +169,35 @@ function interpretBoundMealPhoto(
     })
   }
 
-  // At least one portion distinguishes a partial meal from the single
-  // missing-portion sentinel used for a nutrition label.
+  // A normal photo needs at least one visible portion. The worker can also
+  // identify a single shared dish and deliberately leave its portion blank.
+  // A printed serving still needs its own evidence path.
   const hasPortion = observation.visual_items.some((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return false
     const grams = item.quantity_g_estimate
     return typeof grams === 'number' && grams > 0 && grams <= 9999
   })
-  if (!hasPortion) return null
+  if (!hasPortion && !sharedPreparation) return null
 
   const indexes = observation.visual_items.map((_, index) => index)
   const result = validateConversationMealInterpretationModel(
     {
       schema: 'conversation.meal-interpretation.v1',
       decision: 'reported_meal',
-      reason: 'explicit_media_action',
+      reason: statedPortion ? 'explicit_report' : 'explicit_media_action',
       sources: [
         ...textSources,
         { unit: 'vision_items', classification: 'visual', spans: [], visual_indexes: indexes },
       ],
-      foods: indexes.map((index) => ({
-        index,
-        name: null,
-        quantity: null,
-        unit: null,
-        visual_index: index,
-      })),
+      foods: statedPortion
+        ? [statedPortion.food]
+        : indexes.map((index) => ({
+            index,
+            name: null,
+            quantity: null,
+            unit: null,
+            visual_index: index,
+          })),
     },
     source,
   )

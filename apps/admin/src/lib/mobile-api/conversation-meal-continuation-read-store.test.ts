@@ -9,6 +9,7 @@ import { bindConversationCommand } from './conversation-command-contracts'
 import type { ConversationMealContinuationReadOutcome } from './conversation-meal-continuation-read-contracts'
 import { detachConversationContinuationReadJson } from './conversation-meal-continuation-read-contracts'
 import { createSupabaseConversationMealContinuationReadStore } from './conversation-meal-continuation-read-store'
+import { workoutDigest } from './conversation-workout-contracts'
 import { mobileQuantityDisplay } from './mobile-quantity-display'
 
 const owner = '10000000-0000-4000-8000-000000000001'
@@ -157,6 +158,106 @@ function fixture() {
     },
   }
 }
+function sharedPhotoFixture(quantity = 0, notes = 'Porção consumida ainda não informada') {
+  const f = fixture()
+  const assetId = '10000000-0000-4000-8000-000000000006'
+  const origin = {
+    schema: 'conversation.intake-media-origin.v1',
+    intake_id: '10000000-0000-4000-8000-000000000007',
+    claim_id: '10000000-0000-4000-8000-000000000008',
+    input_hash: 'd'.repeat(64),
+    source_hash: 'e'.repeat(64),
+    decision_hash: 'f'.repeat(64),
+    epoch,
+  }
+  const command = bindConversationCommand(owner, `cmsg1:${parent}`, {
+    command_protocol: 'conversation.command.v1',
+    command_id: parent,
+    kind: 'meal.report',
+    source: { channel: 'media', media_asset_id: assetId, user_action: 'report_actual_record' },
+    intake_origin: origin,
+  })
+  const media = {
+    asset_id: assetId,
+    owner_id: owner,
+    catalog_version: 2,
+    kind: 'conversation_photo',
+    status: 'processed',
+    processed_at: '2026-11-05T00:59:59Z',
+    updated_at: '2026-11-05T00:59:59Z',
+    context_text: null,
+    processing_result: {
+      schema: 'conversation.image-result.v1',
+      status: 'ready',
+      classification: 'meal',
+      analysis: {
+        type: 'meal',
+        meal_context: 'Porção individual não visível no recipiente',
+        items: [
+          { name: 'moqueca de peixe', quantity_g_estimate: quantity, confidence: 0.92, notes },
+        ],
+      },
+    },
+  }
+  return {
+    identity: { ...f.identity, parentInputHash: command.inputHash },
+    value: {
+      ...f.value,
+      parent: {
+        ...f.value.parent,
+        binding: { ...f.value.parent.binding, input_hash: command.inputHash },
+        source: {
+          ...f.value.parent.source,
+          context: {
+            ...f.value.parent.source.context,
+            schema: 'conversation.meal-source.v2',
+            input_hash: command.inputHash,
+            source_input: command.command,
+            source_units: ['vision_items'],
+            source_evidence: { caption: null, context_text: null, transcript: null },
+            media,
+            intake_projection: {
+              schema: 'conversation.intake-media-projection.v1',
+              origin,
+              media: {
+                asset_id: assetId,
+                owner_id: owner,
+                catalog_version: media.catalog_version,
+                kind: media.kind,
+                processed_at: media.processed_at,
+                updated_at: media.updated_at,
+                processing_hash: workoutDigest({
+                  context_text: media.context_text,
+                  processing_result: media.processing_result,
+                }),
+              },
+              child_input_hash: command.inputHash,
+            },
+          },
+        },
+        semantic: {
+          ...f.value.parent.semantic,
+          result: {
+            ...f.value.parent.semantic.result,
+            input_hash: command.inputHash,
+            source_units: ['vision_items'],
+            reason: 'explicit_media_action',
+            sources: [
+              { unit: 'vision_items', classification: 'visual', spans: [], visual_indexes: [0] },
+            ],
+            foods: [{ index: 0, name: null, quantity: null, unit: null, visual_index: 0 }],
+          },
+        },
+        decision: { ...f.value.parent.decision, input_hash: command.inputHash },
+      },
+      head: {
+        ...f.value.head,
+        question: { ...f.value.head.question, food_name: 'moqueca de peixe' },
+      },
+    },
+  }
+}
+
 function sdk(value: unknown) {
   const rpc = vi.fn(async () => ({
     data: value,
@@ -170,6 +271,53 @@ function sdk(value: unknown) {
 }
 
 describe('one-shot private linked continuation reader', () => {
+  it('reads the quantity question from the original shared photo and preserves an answered portion', async () => {
+    const f = sharedPhotoFixture()
+    expect(await sdk(f.value).store.read(f.identity)).toMatchObject({
+      head: { question: { kind: 'quantity', food_name: 'moqueca de peixe' } },
+      fulfillment: null,
+    })
+    const answered = {
+      ...f.value,
+      head: {
+        ...f.value.head,
+        revision: 1,
+        answers: [
+          {
+            reply_id: replyId,
+            reply_input_hash: '6'.repeat(64),
+            question_key: f.value.head.question.question_key,
+            answer: { kind: 'quantity', food_index: 0, amount: 220, unit: 'g' },
+          },
+        ],
+        question: {
+          ...f.value.head.question,
+          revision: 1,
+          question_key: '7'.repeat(64),
+          kind: 'meal_type',
+          food_index: null,
+          food_name: null,
+          allowed_units: [],
+        },
+      },
+    }
+    expect(await sdk(answered).store.read(f.identity)).toMatchObject({
+      head: {
+        answers: [{ answer: { kind: 'quantity', amount: 220, unit: 'g' } }],
+        question: { kind: 'meal_type' },
+      },
+      fulfillment: null,
+    })
+  })
+
+  it.each([
+    [600, 'Porção consumida ainda não informada'],
+    [0, 'Outra observação visual'],
+  ])('rejects a shared photo without exact missing-portion evidence (%s)', async (quantity, notes) => {
+    const f = sharedPhotoFixture(quantity, notes)
+    await expect(sdk(f.value).store.read(f.identity)).rejects.toMatchObject({ status: 503 })
+  })
+
   it('exposes an item-specific name question for an unqualified original without changing its source or admitting a meal', async () => {
     const f = fixture()
     f.value.parent.decision.reason = 'unqualified_whole_name'

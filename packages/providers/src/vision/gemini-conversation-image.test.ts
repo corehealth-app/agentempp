@@ -78,6 +78,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
       'meal',
       JSON.stringify({
         items: [{ name: 'arroz cozido', quantity_g_estimate: 120, confidence: 0.8 }],
+        personal_portion_scope: 'single',
         nutrition_label_visible: false,
       }),
     ])
@@ -218,6 +219,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
           { name: 'peixe ou banana-da-terra', quantity_g_estimate: 180, confidence: 0.95 },
           { name: 'arroz branco cozido', quantity_g_estimate: 100, confidence: 0.92 },
         ],
+        personal_portion_scope: 'single',
         nutrition_label_visible: false,
       }),
     ])
@@ -254,9 +256,10 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
           { name, quantity_g_estimate: 250, confidence: 0.92 },
           { name: companion, quantity_g_estimate: 120, confidence: 0.85 },
         ],
+        personal_portion_scope: 'single',
         nutrition_label_visible: false,
       }),
-      ...(name.includes('acarajé') ? ['{"relation":"unclear"}'] : []),
+      ...(name.includes('acarajé') ? ['{"relation":"unclear","external_indices":[1]}'] : []),
     ])
     await expect(
       h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
@@ -294,6 +297,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
           { name, quantity_g_estimate: 250, confidence: 0.92 },
           { name: companion, quantity_g_estimate: 120, confidence: 0.85 },
         ],
+        personal_portion_scope: 'single',
         nutrition_label_visible: false,
       }),
     ])
@@ -322,7 +326,142 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     { name: 'camarão seco frito', quantity_g_estimate: 30, confidence: 0.92 },
     { name: 'vinagrete', quantity_g_estimate: 40, confidence: 0.9 },
   ]
-  const mealFrom = (items: unknown[]) => JSON.stringify({ items, nutrition_label_visible: false })
+  const mealFrom = (items: unknown[]) =>
+    JSON.stringify({ items, personal_portion_scope: 'single', nutrition_label_visible: false })
+
+  it.each([
+    undefined,
+    'unclear',
+    'entire_table',
+  ])('keeps an unverified portion in review (%s)', async (scope) => {
+    const foods = [{ name: '8x bolinho de acarajé', quantity_g_estimate: 320, confidence: 0.92 }]
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: foods,
+        nutrition_label_visible: false,
+        personal_portion_scope: scope,
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      analysis: {
+        meal_context: 'Porção individual a confirmar',
+        items: [{ ...foods[0], confidence: 0 }],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(2)
+  })
+
+  it('withholds the combined portions when the photograph shows two individual meals', async () => {
+    const bothPlates = [
+      { name: '8x bolinho de acarajé', quantity_g_estimate: 320, confidence: 0.92 },
+      { name: 'vatapá', quantity_g_estimate: 100, confidence: 0.88 },
+      { name: 'caruru', quantity_g_estimate: 80, confidence: 0.85 },
+      { name: 'camarão seco', quantity_g_estimate: 40, confidence: 0.88 },
+      { name: 'vinagrete', quantity_g_estimate: 50, confidence: 0.9 },
+    ]
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: bothPlates,
+        personal_portion_scope: 'multiple',
+        nutrition_label_visible: false,
+      }),
+    ])
+    expect(
+      await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).toMatchObject({
+      status: 'ready',
+      analysis: {
+        meal_context: 'Foto com mais de uma porção individual',
+        items: bothPlates.map((item) => ({ ...item, confidence: 0 })),
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a clearly identified shared dish without counting the weight in the pan', async () => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [
+          { name: 'peixe cozido', quantity_g_estimate: 600, confidence: 0.92 },
+          { name: 'molho de moqueca', quantity_g_estimate: 450, confidence: 0.9 },
+        ],
+        shared_preparation: { name: 'moqueca de peixe', confidence: 0.92 },
+        personal_portion_scope: 'shared',
+        nutrition_label_visible: false,
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      analysis: {
+        meal_context: 'Porção individual não visível no recipiente',
+        items: [
+          {
+            name: 'moqueca de peixe',
+            quantity_g_estimate: 0,
+            confidence: 0.92,
+            notes: 'Porção consumida ainda não informada',
+          },
+        ],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['moqueca de peixe ou moqueca de banana-da-terra', 0.92],
+    ['moqueca de peixe', 0.6],
+    ['moqueca de peixe', 96],
+  ])('keeps uncertain or invalid shared identities out of quantity-only confirmation (%s, %s)', async (name, confidence) => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [{ name: 'peixe cozido', quantity_g_estimate: 600, confidence: 0.9 }],
+        shared_preparation: { name, confidence },
+        personal_portion_scope: 'shared',
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      analysis: {
+        meal_context: 'Porção individual não visível no recipiente',
+        items: [{ name: 'peixe cozido', quantity_g_estimate: 600, confidence: 0 }],
+      },
+    })
+  })
+
+  it('keeps the contents of a shared fish stew as observations without counting the whole pan', async () => {
+    const pan = [
+      { name: 'peixe cozido (moqueca)', quantity_g_estimate: 600, confidence: 0.92 },
+      { name: 'molho de moqueca', quantity_g_estimate: 450, confidence: 0.9 },
+      { name: 'tomate', quantity_g_estimate: 120, confidence: 0.89 },
+    ]
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: pan,
+        personal_portion_scope: 'shared',
+        nutrition_label_visible: false,
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      analysis: {
+        meal_context: 'Porção individual não visível no recipiente',
+        items: pan.map((item) => ({ ...item, confidence: 0 })),
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(2)
+  })
 
   it('rechecks the split kibbeh from staging and uses one independently estimated stuffed portion', async () => {
     const h = fixture([
@@ -399,6 +538,29 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     expect(h.create).toHaveBeenCalledTimes(3)
   })
 
+  it.each([
+    ['{"relation":"combined","external_indices":[4]}', true],
+    ['{"relation":"unclear"}', false],
+    ['{"relation":"combined","external_indices":[0,4]}', false],
+  ])('holds possible acarajé filling and preserves independent sides (%s)', async (reread, hasExternalSide) => {
+    const rice = { name: 'arroz branco cozido', quantity_g_estimate: 85, confidence: 0.95 }
+    const h = fixture(['meal', mealFrom([...splitAcaraje, rice]), reread])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      analysis: {
+        items: [
+          { name: '4x acarajé inteiro ou bolinho de acarajé', confidence: 0 },
+          { ...splitAcaraje[1], confidence: 0 },
+          { ...splitAcaraje[2], confidence: 0 },
+          { ...splitAcaraje[3], confidence: 0 },
+          { ...splitAcaraje[4], confidence: hasExternalSide ? 0.9 : 0 },
+          rice,
+        ],
+      },
+    })
+  })
+
   it('discards a reread if photo authorization was revoked during the additional request', async () => {
     let active = true
     const h = fixture([])
@@ -471,6 +633,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
   ])('uses the plated preparation for the ambiguous visual description %s', async (name) => {
     const meal = JSON.stringify({
       items: [{ name, quantity_g_estimate: 80, confidence: 0.87 }],
+      personal_portion_scope: 'single',
       nutrition_label_visible: false,
     })
     const h = fixture(['meal', meal, meal])
@@ -495,6 +658,7 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
       'meal',
       JSON.stringify({
         items: [{ name, quantity_g_estimate: 80, confidence: 0.87 }],
+        personal_portion_scope: 'single',
         nutrition_label_visible: false,
       }),
     ])

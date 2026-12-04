@@ -56,6 +56,8 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 
 **Verificação local da busca e do cálculo** — A consulta ao catálogo de homologação confirmou as linhas de mandioca, batata inglesa e cará cozidos e de cuscuz de milho cozido com sal. A materialização e o cálculo local passaram a usar a mesma janela de candidatos. Os testes em foto e texto conservam o nome de entrada e o identificador da referência oficial. Similaridade baixa, um ingrediente com nome curto e um preparo com sal cobrem os desvios que faziam o cálculo rejeitar uma referência já aceita. Os negativos preservam espécie, fritura, adições e meio de cozimento. Ainda falta rodar a bateria completa no candidato em homologação.
 
+**Homologação por texto na revisão `f39db2aa`** — Três de quatro envios passaram de ponta a ponta. Mandioca fervida, batata inglesa cozida em água e cará fervido preservaram o nome, a porção de 100 g e as referências 286, 248 e 259, respectivamente. Cada caso persistiu uma única vez e a repetição devolveu o mesmo recibo. O relato de cuscuz fervido com sal falhou na interpretação, com diagnóstico `reference_binding` no log da API. A repetição conservou uma única tentativa e zero lançamentos. O teste local da referência nutricional desse relato passou. É necessário corrigir e repetir a interpretação em homologação antes da liberação.
+
 ### 3. Completar refeições ambíguas na mesma conversa
 
 **Pontos do código** — `apps/admin/src/lib/mobile-api/conversation-intake-driver.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-continuation-input.ts`, os serviços de continuação e os consumidores do Flow em `apps/ios/BodyFlow/BodyFlow/Features/FlowChat/`.
@@ -63,6 +65,10 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 - [ ] Reusar o vínculo de resposta onde o contrato já permite confirmar quantidade, nome ou tipo de refeição. Para a confirmação de vários itens, usar um contrato aditivo que identifique o envio original e quais itens a pessoa confirmou. Provar leitura dos contratos antigos.
 - [ ] Testar o açaí com acompanhamentos opcionais e o acarajé com dois pratos. Uma resposta curta sobre a porção precisa resolver o envio correto e manter os demais itens e dúvidas naquele registro. Testar duas perguntas em aberto e respostas à pergunta errada.
 - [ ] Confirmar edição, histórico, repetição técnica e recuperação de uma confirmação perdida. A edição atualiza a mesma refeição. Dois consumos iguais enviados separadamente permanecem dois registros.
+
+**Cenários vinculados fixados antes da execução** — Usar as mesmas fotos já auditadas. A pergunta sobre quem consumiu os itens precisa citar a foto correspondente e manter o diário intacto até a confirmação. Na conta de QA, responder ao açaí com “Comi só 180 g da polpa de açaí sem xarope e 45 g de banana-prata”. Conferir 104,5 e 44,2 kcal pelas referências TACO4:168 e TACO4:182. Conferir que granola e potes não consumidos ficaram fora. Para o acarajé, responder “O meu foi só 80 g do bolinho de acarajé e 30 g de vatapá”. Conferir 217,4 e 76,5 kcal pelas referências UFBA:11438:TABLE_7:AC e TACO4:554. O peso do bolinho exclui o peso do vatapá.
+
+Abrir as duas perguntas juntas, vincular cada resposta à foto correspondente e repetir a confirmação com o mesmo identificador. A resposta da outra foto ou de uma revisão vencida deve manter a pergunta correta aberta. Conferir itens, quantidade declarada, fontes, um único recibo por refeição, reabertura e edição após a confirmação.
 
 ### 4. Executar a auditoria completa
 

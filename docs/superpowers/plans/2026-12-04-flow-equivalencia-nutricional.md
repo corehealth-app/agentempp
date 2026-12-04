@@ -30,9 +30,9 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 | Moqueca | A API de homologação confirmou o vínculo com a foto, uma porção informada de 220 g, um almoço de 221,1 kcal e o mesmo recibo na repetição técnica. |
 | Acarajé | A foto original passou na revisão `130e3062`, reconheceu os grupos visíveis e abriu a pergunta sobre qual prato foi consumido. O cadastro após a resposta ainda precisa ser comprovado. |
 | Foto ilegível | O controle em homologação pediu outra foto ou uma descrição e manteve o diário sem lançamento. |
-| Cuscuz | O ajuste local liga a pergunta à foto e usa a equivalência entre “cuscuz de milho cozido” e TACO4:533. O teste usa 120 g informados e calcula 136,2 kcal. A prova pelo envio real permanece pendente. |
-| Açaí | A pergunta localizada usa os alimentos observados como hipóteses. Ainda falta vincular a seleção dos acompanhamentos ao envio original e provar o registro após a resposta. |
-| Código e aparelho | `130e3062` é a revisão remota observada. O worktree contém alterações locais da porção vinculada. Os logs locais registram 3.125 testes de conversa, 92 do provedor e 137 da API móvel recompilada aprovados. A homologação física mais recente observou o build 93. |
+| Cuscuz | A revisão `fd0d7b7e` reconheceu a foto em homologação, perguntou a porção e gravou 120 g e 136,2 kcal vinculados ao original. A repetição retornou o mesmo recibo. |
+| Açaí | A revisão `fd0d7b7e` perguntou quais dos alimentos da foto foram consumidos e manteve o diário vazio. Falta provar a resposta vinculada e a inclusão dos acompanhamentos consumidos. |
+| Código e aparelho | A revisão `fd0d7b7e` passou 3.125 testes de conversa, 92 do provedor, 137 da API móvel recompilada e a verificação SQL da porção vinculada. A homologação física mais recente observou o build 93. |
 
 ## Etapas
 
@@ -40,9 +40,11 @@ Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada 
 
 **Pontos do código** — `packages/providers/src/vision/gemini.ts`, `apps/admin/src/lib/mobile-api/conversation-intake-router.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-materialization.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-photo-caption.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-continuation-read-contracts.ts` e a migração local `20261204174400_conversation_identified_photo_portion_question.sql`.
 
-- [ ] Revisar o diff local e reaproveitar os testes já concluídos. Reexecutar os testes das partes que mudarem.
-- [ ] Aplicar a migração em homologação após conferir o destino e a compatibilidade com as respostas antigas.
-- [ ] Enviar a foto da cuscuzeira na conta de QA. Conferir a pergunta específica de quantidade, responder 120 g e, se necessário, indicar a refeição. Exigir um único item de 120 g, 136,2 kcal quando a referência usada for TACO4:533 e o mesmo recibo na repetição técnica. Conferir a mesma refeição no diário e no servidor.
+- [x] Revisar o diff local e reaproveitar os testes já concluídos. Reexecutar os testes das partes que mudarem.
+- [x] Aplicar a migração em homologação após conferir o destino e a compatibilidade com as respostas antigas.
+- [x] Enviar a foto da cuscuzeira na conta de QA. Conferir a pergunta específica de quantidade, responder 120 g e, se necessário, indicar a refeição. Exigir um único item de 120 g, 136,2 kcal quando a referência usada for TACO4:533 e o mesmo recibo na repetição técnica. Conferir a mesma refeição no diário e no servidor.
+
+**Evidência de homologação** — Revisão `fd0d7b7e` com BFF e processador temporários. A foto sem legenda resultou numa pergunta de quantidade vinculada ao cuscuz de milho. Após informar 120 g e selecionar almoço, a API gravou um único item de 136,2 kcal, com o mesmo recibo e identificador em Alimentação após repetição técnica. O banco confirmou a quantidade declarada e um único efeito. O almoço sintético foi desfeito e os anexos descartados. A leitura chegou a 14,04 s com upload e fila. O ensaio completo levou 77,66 s com duas respostas e consultas de conferência. O teste no iPhone pertence à etapa 5.
 
 ### 2. Generalizar a resolução nutricional
 

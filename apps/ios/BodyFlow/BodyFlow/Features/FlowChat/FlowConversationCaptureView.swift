@@ -12,6 +12,16 @@ struct FlowConversationCapturePresentation: Identifiable {
   let choice: Choice
   let context: ConversationCommandContext.Identity
   var neutral = false
+
+  static func fromComposer(
+    choice: Choice, context: ConversationCommandContext.Identity?, neutral: Bool,
+    hasTerminalQuestion: Bool
+  ) -> Self? {
+    // In the neutral composer a new attachment has its own intake. A linked
+    // question can stay available in the transcript while the new intake opens.
+    guard let context, neutral || !hasTerminalQuestion else { return nil }
+    return .init(choice: choice, context: context, neutral: neutral)
+  }
 }
 
 /// Captures bytes only. The immutable scope is captured when the picker opens;

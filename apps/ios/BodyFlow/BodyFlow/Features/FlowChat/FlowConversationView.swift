@@ -848,8 +848,9 @@ struct FlowConversationView: View {
   }
 
   private func openCapture(_ choice: FlowConversationCapturePresentation.Choice) {
-    guard let context = model.captureContext, model.terminalQuestion == nil else { return }
-    capturePresentation = .init(choice: choice, context: context, neutral: model.neutralIntake != nil)
+    capturePresentation = .fromComposer(
+      choice: choice, context: model.captureContext, neutral: model.neutralIntake != nil,
+      hasTerminalQuestion: model.terminalQuestion != nil)
   }
   private func questionText(_ reason: String?) -> String {
     switch reason {

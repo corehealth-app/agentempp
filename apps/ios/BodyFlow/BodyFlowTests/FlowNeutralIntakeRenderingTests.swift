@@ -8,6 +8,23 @@ import Testing
   import UIKit
   @MainActor @Suite("Real neutral composer and factual transcript content")
   struct FlowNeutralIntakeRenderingTests {
+    @Test(arguments: [.camera, .gallery, .audioFile] as [FlowConversationCapturePresentation.Choice])
+    func pendingQuestionAllowsIndependentAttachmentsOnlyInNeutralComposer(
+      _ choice: FlowConversationCapturePresentation.Choice
+    ) throws {
+      let identity = ConversationCommandContext.Identity(
+        authUserID: UUID(), ownerID: UUID(), sessionGeneration: 1, epoch: UUID())
+      let fresh = try #require(FlowConversationCapturePresentation.fromComposer(
+        choice: choice, context: identity, neutral: true, hasTerminalQuestion: true))
+      #expect(fresh.choice == choice && fresh.context == identity && fresh.neutral)
+      #expect(FlowConversationCapturePresentation.fromComposer(
+        choice: choice, context: identity, neutral: false, hasTerminalQuestion: true) == nil)
+      #expect(FlowConversationCapturePresentation.fromComposer(
+        choice: choice, context: identity, neutral: false, hasTerminalQuestion: false) != nil)
+      #expect(FlowConversationCapturePresentation.fromComposer(
+        choice: choice, context: nil, neutral: true, hasTerminalQuestion: true) == nil)
+    }
+
     @Test
     func openingConversationAnimatesOnlyWhileTheSkeletonIsMounted() throws {
       let host = PremiumRenderingTestSupport.liveAccessibilityHost(

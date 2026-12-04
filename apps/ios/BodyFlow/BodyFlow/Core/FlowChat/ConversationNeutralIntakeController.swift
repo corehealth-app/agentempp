@@ -294,9 +294,12 @@ actor ConversationNeutralIntakeController: ConversationNeutralIntakeControlling 
         "stale_epoch", "input_conflict", "source_conflict", "claim_conflict", "decision_conflict",
         "day_changed", "day_closed", "media_projection_required",
       ].contains(response.reason ?? "")
+      let hold: ConversationOutboxHold
+      if terminal { hold = .notRecorded }
+      else if response.status == .held && response.reason == "day_closed" { hold = .dayClosed }
+      else { hold = permanent ? .serverChanged : .unknownOutcome }
       try await outbox.markWaiting(
-        ticket: ticket,
-        hold: terminal ? .notRecorded : permanent ? .serverChanged : .unknownOutcome,
+        ticket: ticket, hold: hold,
         server: context.observation)
       var canContinue = false
       if fromRead && !terminal && !permanent && !requiresAnswer

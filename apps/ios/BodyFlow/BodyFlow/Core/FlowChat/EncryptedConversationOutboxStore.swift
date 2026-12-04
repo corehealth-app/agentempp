@@ -20,10 +20,16 @@ enum ConversationOutboxState: String, Codable, Sendable {
 }
 
 enum ConversationOutboxHold: String, Codable, Sendable {
-    case unknownOutcome, userCancelled, originalEpochUnavailable, originalOwnerUnavailable, notRecorded, staleEpoch, serverChanged, reset
+    case unknownOutcome, userCancelled, originalEpochUnavailable, originalOwnerUnavailable, notRecorded, staleEpoch, serverChanged, dayClosed, reset
 
     var priority: Int {
-        switch self { case .unknownOutcome: 0; case .userCancelled: 1; case .originalEpochUnavailable, .originalOwnerUnavailable, .notRecorded: 2; case .staleEpoch, .serverChanged: 3; case .reset: 4 }
+        switch self {
+        case .unknownOutcome: 0
+        case .userCancelled: 1
+        case .originalEpochUnavailable, .originalOwnerUnavailable, .notRecorded: 2
+        case .staleEpoch, .serverChanged, .dayClosed: 3
+        case .reset: 4
+        }
     }
 }
 

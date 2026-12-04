@@ -91,6 +91,60 @@ import Testing
       await conversation.close()
     }
 
+    @Test
+    func closedDiaryExplainsUnregisteredSendAfterLookupAndReopening() async throws {
+      let f = try await neutralVisibleFixture()
+      defer { f.disk.remove() }
+      await f.http.stub.respond { request, _ in
+        let reply = try await f.server.reply(request)
+        let path = request.url?.path ?? ""
+        guard path.hasSuffix("/conversation/intakes") || path.contains("/conversation/intakes/")
+          && !path.hasSuffix("/session")
+        else { return reply }
+        let envelope = try #require(
+          JSONSerialization.jsonObject(with: reply.body) as? [String: Any])
+        let payload = try #require(envelope["data"] as? [String: Any])
+        let intake = try #require(payload["intake"] as? [String: Any])
+        let posted = request.httpMethod == "POST"
+        return try neutralHTTP([
+          "schema": "conversation.intake-result.v1", "status": posted ? "held" : "pending",
+          "intake": intake, "reason": posted ? "day_closed" : "intake_pending",
+          "lookup": [
+            "ownerId": intake["owner_id"]!, "epoch": intake["epoch"]!,
+            "intakeId": intake["intake_id"]!, "inputHash": intake["input_hash"]!,
+          ],
+        ], status: 202)
+      }
+      let conversation = try await FlowConversationModel.open(
+        transport: f.http.transport, lifecycle: f.http.lifecycle, store: f.disk.store,
+        keyVault: f.vault, neutralIntakeEnabled: true)
+      let model = try #require(conversation.neutralIntake)
+      model.composer = "Comi 100 g de morango"
+      await model.submit()
+      let intakeID = try #require(model.pendingRows.first?.input.intakeID)
+      try checkClosedDiaryMessage(model)
+      await model.reconcile(intakeID: intakeID)
+      try checkClosedDiaryMessage(model)
+      #expect(!model.canContinue(intakeID: intakeID))
+      await conversation.close()
+      let reopened = try await FlowConversationModel.open(
+        transport: f.http.transport, lifecycle: f.http.lifecycle, store: f.disk.store,
+        keyVault: f.vault, neutralIntakeEnabled: true)
+      try checkClosedDiaryMessage(#require(reopened.neutralIntake))
+      #expect(await f.http.stub.requests.filter { $0.httpMethod == "POST" }.count == 1)
+      await reopened.close()
+    }
+
+    private func checkClosedDiaryMessage(_ model: FlowNeutralIntakeModel) throws {
+      let row = try #require(model.pendingRows.first)
+      let host = PremiumRenderingTestSupport.liveAccessibilityHost(
+        FlowNeutralIntakeTranscriptContent(model: model).pendingRow(row)
+          .environment(\.locale, Locale(identifier: "pt_BR")), width: 390)
+      defer { host.detach() }
+      let state = host.probe().first { $0.identifier == "conversation.neutral.state" }
+      #expect(state?.label == "O diário desse dia está fechado. Este envio não foi registrado.")
+    }
+
     @Test(arguments: ["epoch", "capture_unavailable"])
     func heldOriginalExplainsItsHoldWithoutShowingOldCaptionAndCanBeDiscarded(_ change: String)
       async throws

@@ -432,6 +432,11 @@ struct FlowNeutralIntakeTranscriptContent: View {
   private func status(
     _ row: ConversationNeutralIntakeOutboxEntry, receivedAttachment: Bool, analysisFailed: Bool
   ) -> String {
+    if row.hold == .dayClosed {
+      return english
+        ? "The diary for this day is closed. This message was not recorded."
+        : "O diário desse dia está fechado. Este envio não foi registrado."
+    }
     if let value = model.state(intakeID: row.input.intakeID) { return status(value) }
     if row.hold == .notRecorded { return clarificationStatus }
     if analysisFailed {

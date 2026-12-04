@@ -495,6 +495,43 @@ describe('actual command interpretation materialization', () => {
     ])
   })
   it.each([
+    ...(
+      [
+        ['abacate em cubos', 'Abacate, cru', 163, 96.15, 96.2],
+        ['acerola', 'Acerola, crua', 169, 33.46, 33.5],
+        ['caju', 'Caju, cru', 186, 43.07, 43.1],
+        ['carambola', 'Carambola, crua', 190, 45.74, 45.7],
+        ['goiaba fatiada', 'Goiaba, vermelha, com casca, crua', 200, 54.17, 54.2],
+        ['jabuticaba', 'Jabuticaba, crua', 203, 58.05, 58],
+        ['kiwi em rodelas', 'Kiwi, cru', 207, 51.14, 51.1],
+        ['laranja', 'Laranja, pêra, crua', 214, 36.77, 36.8],
+        ['manga picada', 'Manga, Palmer, crua', 229, 72.49, 72.5],
+        ['melão em cubos', 'Melão, cru', 236, 29.37, 29.4],
+        ['pera', 'Pêra, Williams, crua', 243, 53.31, 53.3],
+        ['pitanga', 'Pitanga, crua', 247, 41.42, 41.4],
+        ['tangerina', 'Tangerina, Poncã, crua', 251, 37.83, 37.8],
+        ['umbu', 'Umbu, cru', 254, 37.02, 37],
+        ['uvas', 'Uva, Itália, crua', 256, 52.87, 52.9],
+        ['alface', 'Alface, crespa, crua', 78, 10.68, 10.7],
+        ['aipim cozido', 'Mandioca, cozida', 129, 125.36, 125.4],
+        ['macaxeira cozida', 'Mandioca, cozida', 129, 125.36, 125.4],
+        ['couve refogada', 'Couve, manteiga, refogada', 116, 90.34, 90.3],
+        ['camarão cozido', 'Camarão, Rio Grande, grande, cozido', 284, 90.01, 90],
+        ['ovo cozido', 'Ovo, de galinha, inteiro, cozido/10minutos', 488, 145.7, 145.7],
+        ['kibe assado', 'Quibe, assado', 440, 136.23, 136.2],
+        ['kibe frito', 'Quibe, frito', 442, 253.83, 253.8],
+        ['caruru', 'Caruru baiano', 8505701, 215.87, 215.9],
+        ['suco de laranja', 'Laranja, pêra, suco', 215, 32.71, 32.7],
+      ] as const
+    ).map(([name, canonical, referenceId, kcalPer100g, expectedKcal]) => ({
+      name,
+      canonical,
+      referenceId,
+      kcalPer100g,
+      expectedKcal,
+      grams: 100,
+      macros: {},
+    })),
     {
       name: 'banana fatiada',
       grams: 80,

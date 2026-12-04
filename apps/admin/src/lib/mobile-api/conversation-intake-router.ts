@@ -5,6 +5,7 @@ import { addIsoDateDays } from '@mpp/agent'
 import { type LLMResult, OpenRouterLLM } from '@mpp/providers'
 import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
 import {
+  isSharedOrUnverifiedPhotoServing,
   isSharedPreparationMissingQuantity,
   MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT,
   SHARED_DISH_SERVING_CONTEXT,
@@ -49,6 +50,21 @@ const portionQuestions = new Map([
     },
   ],
 ])
+
+function unverifiedPortionQuestion(items: readonly { name: string }[]): string | undefined {
+  const candidates = [
+    ...new Set(
+      items
+        .map(({ name }) => name.trim())
+        .filter(
+          (name) => /^[\p{L}\p{M}][\p{L}\p{M} -]{0,49}$/u.test(name) && !/\bou\b/iu.test(name),
+        ),
+    ),
+  ].slice(0, 3)
+  if (candidates.length < 2) return undefined
+  const names = new Intl.ListFormat('pt-BR').format(candidates)
+  return `Parece ter ${names}. Quais itens da foto você comeu e quanto?`
+}
 
 export const INTAKE_ROUTER_TIMEOUT_MS = 12_000
 export const INTAKE_ROUTER_MAX_TOKENS = 512
@@ -445,7 +461,7 @@ export function createOpenRouterConversationIntakeRouter(
           if (image.status === 'ready' && image.analysis.type === 'meal') {
             const context = image.analysis.meal_context
             if (
-              context === SHARED_DISH_SERVING_CONTEXT &&
+              isSharedOrUnverifiedPhotoServing(context) &&
               !image.analysis.nutrition_label_visible &&
               image.analysis.items.length === 1 &&
               isSharedPreparationMissingQuantity(image.analysis.items[0]) &&
@@ -460,7 +476,13 @@ export function createOpenRouterConversationIntakeRouter(
                   kind: 'meal.report',
                   reason: 'visual_shared_preparation',
                 })
-              if (sharedDishCaptionPortion(input.caption, image.analysis.items[0]))
+              if (
+                sharedDishCaptionPortion(
+                  input.caption,
+                  image.analysis.items[0],
+                  context === UNVERIFIED_SERVING_CONTEXT,
+                )
+              )
                 return intakeSnapshot({
                   schema: 'conversation.intake-routing.v1',
                   kind: 'meal.report',
@@ -468,13 +490,21 @@ export function createOpenRouterConversationIntakeRouter(
                 })
             }
             const question = context === undefined ? undefined : portionQuestions.get(context)
-            if (question)
+            if (question) {
+              const text =
+                context === UNVERIFIED_SERVING_CONTEXT &&
+                source.context.media.catalog_version === 2 &&
+                input.channel === 'media' &&
+                input.user_action === 'report_actual_record'
+                  ? (unverifiedPortionQuestion(image.analysis.items) ?? question.text)
+                  : question.text
               portionClarification = intakeSnapshot({
                 schema: 'conversation.intake-routing.v1',
                 kind: 'clarification_required',
                 reason: question.reason,
-                question: { field: 'description', text: question.text },
+                question: { field: 'description', text },
               })
+            }
             if (
               portionClarification &&
               !(input.channel === 'media' && input.caption?.trim()) &&

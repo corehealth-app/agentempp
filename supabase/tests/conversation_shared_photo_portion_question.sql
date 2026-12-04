@@ -64,7 +64,7 @@ INSERT INTO fixture VALUES ($fixture$
 }
 $fixture$::jsonb);
 DO $case$
-DECLARE p jsonb; q jsonb; changed jsonb;
+DECLARE p jsonb; q jsonb; changed jsonb; cuscuz jsonb;
 BEGIN
  SELECT parent INTO p FROM fixture;
  q:=private.conversation_continuation_question(p,0,'[]'::jsonb,'quantity',0);
@@ -85,6 +85,22 @@ BEGIN
  THEN RAISE EXCEPTION 'original_binding_not_used';END IF;
  IF private.conversation_continuation_question(p,1,'[{"answer":{"kind":"quantity","food_index":0}}]','quantity',0) IS NOT NULL
  THEN RAISE EXCEPTION 'quantity_question_repeated';END IF;
+ cuscuz:=jsonb_set(p,'{source,context,media,processing_result,analysis,meal_context}','"Porção individual a confirmar"'::jsonb);
+ cuscuz:=jsonb_set(cuscuz,'{source,context,media,processing_result,analysis,items,0,name}','"cuscuz de milho cozido"'::jsonb);
+ q:=private.conversation_continuation_question(cuscuz,0,'[]','quantity',0);
+ IF q IS NULL OR q->>'food_name' IS DISTINCT FROM 'cuscuz de milho cozido' OR q->'allowed_units' <> '["g","kg"]'::jsonb
+   OR private.conversation_continuation_grams('{"kind":"quantity","food_index":0,"amount":120,"unit":"g"}'::jsonb,q) IS DISTINCT FROM 120::numeric
+ THEN RAISE EXCEPTION 'unverified_cuscuz_quantity_link_failed';END IF;
+ changed:=jsonb_set(cuscuz,'{source,context,media,processing_result,analysis,items,0,quantity_g_estimate}','250'::jsonb);
+ IF private.conversation_continuation_question(changed,0,'[]','quantity',0) IS NOT NULL
+ THEN RAISE EXCEPTION 'unverified_container_mass_used';END IF;
+ changed:=jsonb_set(cuscuz,'{source,context,media,processing_result,analysis,items,1}',
+   '{"name":"granola","quantity_g_estimate":30,"confidence":0.9}'::jsonb);
+ IF private.conversation_continuation_question(changed,0,'[]','quantity',0) IS NOT NULL
+ THEN RAISE EXCEPTION 'unverified_multiple_items_admitted';END IF;
+ changed:=jsonb_set(cuscuz,'{source,context,media,processing_result,analysis,items,0,notes}','"Outra observação"'::jsonb);
+ IF private.conversation_continuation_question(changed,0,'[]','quantity',0) IS NOT NULL
+ THEN RAISE EXCEPTION 'unverified_unbound_photo_admitted';END IF;
  changed:=jsonb_set(p,'{source,context}', '{"schema":"conversation.meal-source.v1","source_units":["command_text"],"source_input":{"source":{"channel":"text","text":"arroz"}}}'::jsonb);
  changed:=jsonb_set(changed,'{semantic,result,foods}', '[{"index":0,"name":{"unit":"command_text","start":0,"end":5},"quantity":null,"unit":null,"visual_index":null}]'::jsonb);
  IF (private.conversation_continuation_question(changed,0,'[]','quantity',0)->>'food_name') IS DISTINCT FROM 'arroz'
@@ -94,7 +110,7 @@ BEGIN
    WHERE has_function_privilege(role_name,'private.conversation_shared_photo_missing_quantity(jsonb,jsonb)','EXECUTE')
  )
  THEN RAISE EXCEPTION 'unexpected_private_helper_grant';END IF;
- RAISE NOTICE 'PASS shared photo question and 220 g witness, rejection of pan mass and stale or unrelated answers';
+ RAISE NOTICE 'PASS linked shared and unverified photo questions use the stated quantity and reject container mass';
 END;
 $case$;
 ROLLBACK;

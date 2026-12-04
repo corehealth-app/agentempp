@@ -297,6 +297,7 @@ async function classifiedPhotoFixture(
   composition: Json = null,
   sharedPreparation?: { name: string; confidence: number },
   caption?: string,
+  servingScope = sharedPreparation ? 'shared' : 'single',
 ) {
   const completion = (content: string) =>
     Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
@@ -308,7 +309,7 @@ async function classifiedPhotoFixture(
         JSON.stringify({
           items: observations,
           nutrition_label_visible: false,
-          personal_portion_scope: sharedPreparation ? 'shared' : 'single',
+          personal_portion_scope: servingScope,
           shared_preparation: sharedPreparation ?? null,
         }),
       ),
@@ -2530,6 +2531,60 @@ function continueMeal(
 }
 
 describe('separate linked missing quantity overlay', () => {
+  it('uses the reply of 120 g for cuscuz instead of the 250 g visible in the container', async () => {
+    const f = continuationFixture(
+      await classifiedPhotoFixture(
+        [{ name: 'cuscuz de milho cozido', quantity_g_estimate: 250, confidence: 0.92 }],
+        null,
+        undefined,
+        undefined,
+        'unclear',
+      ),
+    )
+    const catalogueRow = {
+      ...row('Cuscuz, de milho, cozido com sal', 676),
+      kcal_per_100g: 113.46,
+      protein_g: 2.16,
+      carbs_g: 25.28,
+      fat_g: 0.68,
+      fiber_g: 2.05,
+    }
+    const state = calculationDb([catalogueRow])
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data:
+        String(params.search_term).replaceAll(',', '') === 'cuscuz de milho cozido com sal'
+          ? [catalogueRow]
+          : [],
+      error: null,
+    }))
+    expect(await materialize(f, state)).toEqual({
+      status: 'clarification_required',
+      reason: 'missing_quantity',
+      food_indexes: [0],
+    })
+
+    const result = await continueMeal(f, [quantityReply('cuscuz de milho cozido', 0, 120)], state)
+    const resolved = prepared(result.materialization)
+    expect(resolved.source_hash).toBe(f.capture.sourceHash)
+    expect(resolved.inputs).toMatchObject([
+      {
+        calculation_input: { food_name: 'cuscuz de milho cozido', quantity_g: 120 },
+        candidate: { quantity_basis: 'stated' },
+      },
+    ])
+    expect(resolved.inputs).toHaveLength(1)
+    const calc = await calcMealMacros(
+      state.client,
+      resolved.inputs.map((item) => item.calculation_input),
+      'BR',
+      OWNER,
+      { consumptionPolicy: 'consumed-meal-v1', sourceReader: f.capture.sourceReader },
+    )
+    expect(calc.items).toEqual([
+      expect.objectContaining({ matched_taco_id: 676, quantity_g: 120, kcal: 136.2 }),
+    ])
+  })
+
   it('honors the configured confidence threshold when the caption supplies only an amount', async () => {
     const f = await classifiedPhotoFixture(
       [{ name: 'peixe cozido', quantity_g_estimate: 600, confidence: 0.9 }],

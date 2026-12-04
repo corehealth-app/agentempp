@@ -4,8 +4,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { getLocalDateString } from '@mpp/agent'
 import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
 import {
+  isSharedOrUnverifiedPhotoServing,
   isSharedPreparationMissingQuantity,
-  SHARED_DISH_SERVING_CONTEXT,
 } from '@mpp/providers/vision/conversation-photo-serving'
 import { z } from 'zod'
 import { conversationJournalBindingSchema } from './conversation-command-candidate-contracts'
@@ -591,7 +591,7 @@ function proveQuantitySource(parent: Parent, foodIndex: number): void {
     if (
       image.status !== 'ready' ||
       image.analysis.type !== 'meal' ||
-      image.analysis.meal_context !== SHARED_DISH_SERVING_CONTEXT ||
+      !isSharedOrUnverifiedPhotoServing(image.analysis.meal_context) ||
       image.analysis.nutrition_label_visible ||
       image.analysis.items.length !== 1 ||
       !isSharedPreparationMissingQuantity(image.analysis.items[0])

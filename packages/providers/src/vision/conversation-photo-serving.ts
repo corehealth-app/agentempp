@@ -6,6 +6,10 @@ export const UNVERIFIED_SERVING_CONTEXT = 'Porção individual a confirmar'
 
 export const SHARED_PREPARATION_MISSING_QUANTITY = 'Porção consumida ainda não informada'
 
+export function isSharedOrUnverifiedPhotoServing(context: unknown): boolean {
+  return context === SHARED_DISH_SERVING_CONTEXT || context === UNVERIFIED_SERVING_CONTEXT
+}
+
 /** Opens a linked quantity question. The container's weight is never a portion. */
 export function isSharedPreparationMissingQuantity(value: unknown): boolean {
   return (

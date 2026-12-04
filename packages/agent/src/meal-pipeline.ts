@@ -824,7 +824,8 @@ export function consumedMealEstimateReference(name: string): string | null {
   // FDC:169550 is a comparable pan-fried steak when no cut is reported.
   if (/^bifes?(?: bovinos?| de carne bovina)? fritos?$/u.test(whole))
     return 'Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, choice, cooked, pan-fried'
-  if (/^cuscuz (?:nordestino|de milho)$/u.test(whole)) return 'Cuscuz, de milho, cozido com sal'
+  if (/^cuscuz (?:nordestino|de milho(?: cozido)?)$/u.test(whole))
+    return 'Cuscuz, de milho, cozido com sal'
   return /^(?:bebidas? achocolatadas?|(?:bebidas?(?: (?:quentes?|frias?))?|cafe com leite) com (?:chocolate|achocolatado) em po)$/u.test(
     whole,
   )

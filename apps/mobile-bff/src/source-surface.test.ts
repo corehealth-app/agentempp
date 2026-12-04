@@ -188,9 +188,9 @@ function runtimeExactStringRoutes(value: string): string[] {
 const currentPrivateMediaLineageHash =
   '80ba8215dd3eac8334d61e6053a7a680a84a2d130751f7ff87ffa204feaccba5'
 const sharedPhotoServingHash =
-  '3e9fcafb2b1c52bbb7149e9af8301bf405b2c2c98c2fc4c42b9edd89d61b4bff'
+  '11b078e66b88e3a132927d5eff1464ace52381b02aa76d5f47983f823c8d9ff0'
 const sharedDishCaptionHash =
-  '1a8cbaf6e329dab67933215bba96e163a1f0e639df5131ad982e4d042c5bbc20'
+  '89a48bc397ed21bc2638d3f8170a3b30ab1fdb370dca74ca4bc291573c072d73'
 
 /**
  * Exporting the photo-review name helper changed Webpack's short export names.
@@ -281,7 +281,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
       'everyday-food-defaults.ts',
       '6ab28a7063eba8ccd3d5a50e1c23165a62da29517883b68edd1fe3d82abb44fb',
     ],
-    ['meal-pipeline.ts', '1701edbbd376103f4f74bc9d16925f76f37bcea8e1a9521fbe32516f628bb1da'],
+    ['meal-pipeline.ts', '98cb6922605f0c2f58e14cdab83189b8195118bbb36093768ed5ae2ac6937a78'],
     ['meal-draft.ts', '965638a77e021257b32021fbda78f72f88a359d8d8dfb14112422b3f1a1afda2'],
     [
       'registration-feedback-v2.ts',
@@ -298,10 +298,10 @@ function certifyOrdinaryPhotoSourcesR102(): void {
         .digest('hex'),
     ).toBe(hash)
   for (const [id, hash] of [
-    ['26432', '1ee47d00933e86f93bce893ac7e8dde80501d316dd14c16a1245ead466963ce8'],
+    ['26432', '23dbda04dd1754998dd98efbab6051c0c5cdbfb86e9162243266359b79050f97'],
     ['418', 'f78ccc4b48adb957417d6b4f99ec472f00ce6cf3dbf9882cd7f874420beff154'],
     // The reviewed catalogue fallback covers presentation variants and consumed combinations.
-    ['69702', '25afc40211b227bb5e587163b39bf553bed5fcb37f2b2e606acab95a7521ede9'],
+    ['69702', 'fac830dae7085e2730f3f9141717af8962f665e93600f37db8ccead67b1651cf'],
     // The public composition, V3 bridge and shared V3 contract now compile
     // as three bodies. Together they cover all eight sources from module 53637.
     ['6717', 'a567a4b6742e3880e6bc4bf6d2b594fb7b12757caadbc32e55ee1278f3817a2a'],
@@ -329,7 +329,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-intake-router.ts',
-      '5609bd3ad589d9930d9ccd65cc3e61f36a1a40f43e88715fd516e80d6f50d84c',
+      '3df062ff7615693332a54b1c918bb0a0de98ae4a1226e8a66fb4848dcee9da3a',
     ],
     [
       'conversation-meal-interpretation-contracts.ts',
@@ -337,7 +337,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-materialization.ts',
-      '0f7c11d4870e114f62562177d1650c3ceb8631b38db81cc96ab1e3e3d4920282',
+      '41a5bdf8685fe3deef265e30ceba807dd1a62a778841a9c0cd7198be4223d7b8',
     ],
     [
       'conversation-meal-registration-service.ts',
@@ -369,11 +369,11 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-photo-caption.ts',
-      '8592922ed72732e7d76447ca756507a7454ea15accd5cea6e10679a01bc4bdd3',
+      '5c299c686bfab02277b2dc6d821d36ae7ef493e5ac3c5ed7c1577a65c8d1c845',
     ],
     [
       'conversation-meal-continuation-read-contracts.ts',
-      'f4f27442bc15c7dbf72704105871ab113be0df1c61fc5dffc85346c07d47ff2d',
+      'fe66021a127e196e5242303b51f2fcd4c96988a50bda199b742aabd6575f7346',
     ],
     [
       'conversation-feedback-public-composition.ts',
@@ -408,20 +408,20 @@ function certifyOrdinaryPhotoSourcesR102(): void {
  * Actual module graphs and all tampering controls still use current bytes. */
 const conversationParserLinkPins = {
   '14022': {
-    canonical: '75b578df33692127a755e5cf254ef45cedf3facc34ae15bf2799625fdd20f8cc',
-    alternate: '458bf45a92bbc3f7bd39bdaf4f34c52f4d92c1c6a31e46fc63528feb2f61334a',
+    canonical: 'c618438ebe9876ac8324709d39c56aa718ecb5695d4d65da9fdf120c600dd5ac',
+    alternate: '91930cdf4143a18eaae0a67f9d5c4bcad3dd5e44c2a4535d40ff3d5a27536d92',
   },
   '36693': {
     canonical: 'f160ae22f61af785c44e388a7e9535f950fe1c7b10dd83f6b7f97be0981c8040',
     alternate: '613dd058a0b462d573744c678b90086ed2d5ad57c1dbc7eb66350600c96fed3f',
   },
   '41216': {
-    canonical: 'e2433e6bb1a67e6fed392d0825c42aa9fa10ddb89fe3c3cae6b6734728c1a1c1',
-    alternate: '766cf55931fa6e57ac3e8f2840d0ad6bf97ea43f5561d501d2401abcd84ecbc1',
+    canonical: '51970668445aa4cd67b79e3b4f48105a05bcc1e824f7132f6c424d124542f431',
+    alternate: '42298309913908b17691a49fbeee1f3aacf1ab6e3a026e4ab0b02a027baa67b1',
   },
   '49634': {
-    canonical: 'e633d1f5943a4cd502051ea8de7488a3e1ce4a6cc4755cc12692577c18cb0dfc',
-    alternate: '12bae28dcf62d784b7dd634887a3e1d1cb7d1dc89c10bf508aa5d85e42d429f7',
+    canonical: 'c80ce5498c150e64f5074e65b0e125a34e44f134d00cac409668ead84e1c3e00',
+    alternate: 'a1022e83574c892faf4461148c11d7a9944b0bbf21cc24b228b119ff274c70a7',
   },
   '67584': {
     canonical: '88ad97d5514f54eab8f9ca1577f66f6d07bd35fb2e647fd42d671aab520f86fc',
@@ -786,7 +786,7 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-router.ts',
-      '5609bd3ad589d9930d9ccd65cc3e61f36a1a40f43e88715fd516e80d6f50d84c',
+      '3df062ff7615693332a54b1c918bb0a0de98ae4a1226e8a66fb4848dcee9da3a',
     ],
     [
       'conversation-intake-routes.ts',
@@ -823,7 +823,7 @@ function certifyConversationTurnTable(chunk: string): string {
     '../../packages/providers/src/vision/conversation-photo-serving.ts',
   )
   expect(createHash('sha256').update(readFileSync(scope)).digest('hex')).toBe(
-    '015d6cf56f1f3ded72cc3ebeb12203852ae12143be4a3cd42b066b6db31c894c',
+    '193d559c122740a43fd446c6c7d320083d82b6d1f6997aea369c57e1da20a25d',
   )
   const scopeChunks = walkFiles(resolve(buildRoot, 'server/chunks')).filter(
     (file) => file.endsWith('.js') && /(?:^|[,;{])28772:/.test(readFileSync(file, 'utf8')),
@@ -925,10 +925,9 @@ function certifyStructuredMealHelperT51() {
   ])
   expect(providerChunks).toHaveLength(1)
   const providerWireChunk = providerChunks[0] ?? ''
-  // Compared with the prior complete chunk, only the bound interpretation
-  // and materialization bodies changed. Both are independently pinned above.
+  // The provider chunk includes the reviewed meal interpretation and nutrition lookup.
   expect(createHash('sha256').update(readFileSync(providerWireChunk)).digest('hex')).toBe(
-    'bf09aa45f380cacbba1f3b49a1fb6a52c0979468a3afa21fff55bed32aba4c38',
+    '587323b1f7c8426db66dc750b72031575f5218361c4bba9c519415f5f719f411',
   )
   const interpreter = readFileSync(
     resolve(appRoot, '../admin/src/lib/mobile-api/conversation-meal-interpreter.ts'),
@@ -1114,7 +1113,7 @@ function certifyPhotoPurposeEdgesR62() {
   expect(vision.split('e=c(43296)')).toHaveLength(2)
   expect(vision.split('...a.fetch?{fetch:a.fetch}:{},')).toHaveLength(2)
   for (const [source, hash] of [
-    ['vision/gemini.ts', '1f6146b14348087e60200062a82fd17ef97f8e338af4d9c8c437f3a0d85ef881'],
+    ['vision/gemini.ts', '1ebb0f74a9faf2e0cbc742e796c93c83f803f31d74951b1f7e366a051a4aac8d'],
     [
       'vision/conversation-image-result.ts',
       '017483921854a10bef5184714894b616141512097e1633ee6bad680c168e17bc',
@@ -1125,7 +1124,7 @@ function certifyPhotoPurposeEdgesR62() {
     ],
     [
       'vision/conversation-photo-serving.ts',
-      '015d6cf56f1f3ded72cc3ebeb12203852ae12143be4a3cd42b066b6db31c894c',
+      '193d559c122740a43fd446c6c7d320083d82b6d1f6997aea369c57e1da20a25d',
     ],
   ] as const)
     expect(

@@ -453,6 +453,58 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
   })
 
   it.each([
+    'shared',
+    'unclear',
+  ])('preserves the identity of cuscuz in a container with scope %s and withholds its observed weight', async (scope) => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [{ name: 'cuscuz de milho cozido', quantity_g_estimate: 250, confidence: 0.92 }],
+        shared_preparation: null,
+        personal_portion_scope: scope,
+        nutrition_label_visible: false,
+      }),
+    ])
+
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      analysis: {
+        meal_context: 'Porção individual a confirmar',
+        items: [
+          {
+            name: 'cuscuz de milho cozido',
+            quantity_g_estimate: 0,
+            confidence: 0.92,
+            notes: 'Porção consumida ainda não informada',
+          },
+        ],
+      },
+    })
+    expect(h.create).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the portion unverified if the raw list included another unresolved item', async () => {
+    const cuscuz = { name: 'cuscuz de milho cozido', quantity_g_estimate: 250, confidence: 0.92 }
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [cuscuz, { quantity_g_estimate: 30 }],
+        shared_preparation: null,
+        personal_portion_scope: 'unclear',
+      }),
+    ])
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      analysis: {
+        meal_context: 'Porção individual a confirmar',
+        items: [{ ...cuscuz, confidence: 0 }],
+      },
+    })
+  })
+
+  it.each([
     ['moqueca de peixe ou moqueca de banana-da-terra', 0.92],
     ['moqueca de peixe', 0.6],
     ['moqueca de peixe', 96],

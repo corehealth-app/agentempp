@@ -873,6 +873,94 @@ describe('ordinary photos retain their validated classification and literal disc
     expect(f.complete).not.toHaveBeenCalled()
   })
 
+  it('opens a linked quantity question for identified cuscuz when the individual portion is unverified', async () => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          ...sharedDish,
+          analysis: {
+            ...sharedDish.analysis,
+            meal_context: 'Porção individual a confirmar',
+            items: [
+              {
+                name: 'cuscuz de milho cozido',
+                quantity_g_estimate: 0,
+                confidence: 0.92,
+                notes: 'Porção consumida ainda não informada',
+              },
+            ],
+          },
+        },
+        null,
+        null,
+        2,
+      ),
+    )
+    expect(result).toMatchObject({ kind: 'meal.report', reason: 'visual_shared_preparation' })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it('asks what was consumed of the observed açaí and accompaniments only', async () => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          ...sharedDish,
+          analysis: {
+            ...sharedDish.analysis,
+            meal_context: 'Porção individual a confirmar',
+            items: [
+              { name: 'açaí na tigela', quantity_g_estimate: 350, confidence: 0 },
+              { name: 'banana fatiada', quantity_g_estimate: 60, confidence: 0 },
+              { name: 'granola', quantity_g_estimate: 30, confidence: 0 },
+              { name: 'amêndoas laminadas', quantity_g_estimate: 15, confidence: 0 },
+              { name: 'coco ralado', quantity_g_estimate: 15, confidence: 0 },
+            ],
+          },
+        },
+        null,
+        null,
+        2,
+      ),
+    )
+    expect(result).toMatchObject({
+      kind: 'clarification_required',
+      reason: 'photo_portion_unverified',
+      question: {
+        field: 'description',
+        text: 'Parece ter açaí na tigela, banana fatiada e granola. Quais itens da foto você comeu e quanto?',
+      },
+    })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Comi 120 g.', 'clarification_required'],
+    ['Comi 120 g de cuscuz de milho cozido.', 'meal.report'],
+  ])('requires a named food when a caption answers a photo with an unverified scope (%s)', async (caption, kind) => {
+    const f = setup()
+    const result = await f.router.route(
+      mediaSource(
+        'conversation_photo',
+        {
+          ...sharedDish,
+          analysis: {
+            ...sharedDish.analysis,
+            meal_context: 'Porção individual a confirmar',
+            items: [{ ...sharedDish.analysis.items[0]!, name: 'cuscuz de milho cozido' }],
+          },
+        },
+        caption,
+        null,
+        2,
+      ),
+    )
+    expect(result.kind).toBe(kind)
+  })
+
   it.each([
     'Comi 220 g de moqueca de peixe.',
     'Eu consumi 0,22 kg de moqueca de peixe.',
@@ -881,7 +969,9 @@ describe('ordinary photos retain their validated classification and literal disc
     'Comi 1.200,5 g de moqueca de peixe.',
   ])('uses the complete late caption for the identified shared preparation (%s)', async (caption) => {
     const f = setup()
-    const result = await f.router.route(mediaSource('conversation_photo', sharedDish, caption, null, 2))
+    const result = await f.router.route(
+      mediaSource('conversation_photo', sharedDish, caption, null, 2),
+    )
     expect(result).toMatchObject({ kind: 'meal.report', reason: 'stated_shared_preparation' })
     expect(f.complete).not.toHaveBeenCalled()
   })

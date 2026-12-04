@@ -20,7 +20,10 @@ import {
   visionFoodIdentity,
 } from '@mpp/agent'
 import type { ServiceClient } from '@mpp/db'
-import { SHARED_DISH_SERVING_CONTEXT } from '@mpp/providers/vision/conversation-photo-serving'
+import {
+  isSharedOrUnverifiedPhotoServing,
+  UNVERIFIED_SERVING_CONTEXT,
+} from '@mpp/providers/vision/conversation-photo-serving'
 import { z } from 'zod'
 import type { BoundConversationMealCommand } from './conversation-command-contracts'
 import {
@@ -795,12 +798,16 @@ async function materializeConversationMealCore(
       source.media_binding.catalog_version === 2 &&
       source.reported_day === undefined &&
       imageResult?.classification === 'meal' &&
-      imageAnalysis?.meal_context === SHARED_DISH_SERVING_CONTEXT &&
-      imageAnalysis.nutrition_label_visible !== true &&
+      isSharedOrUnverifiedPhotoServing(imageAnalysis?.meal_context) &&
+      imageAnalysis?.nutrition_label_visible !== true &&
       isDeepStrictEqual(source.source_units, ['media_caption', 'vision_items']) &&
       visualCount === 1 &&
       typeof caption === 'string'
-        ? sharedDishCaptionPortion(caption, byUnit.get('vision_items')?.visual_items[0])
+        ? sharedDishCaptionPortion(
+            caption,
+            byUnit.get('vision_items')?.visual_items[0],
+            imageAnalysis?.meal_context === UNVERIFIED_SERVING_CONTEXT,
+          )
         : null
     const allowPhotoReview =
       !continuation &&

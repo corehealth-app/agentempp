@@ -12,7 +12,11 @@ function foodIdentity(name: string) {
 /** The worker has identified one shared preparation and withheld its mass.
  * A complete first-person caption can supply grams for that same observation.
  * Every byte of the caption is accounted for, including a stated food name. */
-export function sharedDishCaptionPortion(caption: string, observation: unknown) {
+export function sharedDishCaptionPortion(
+  caption: string,
+  observation: unknown,
+  requireName = false,
+) {
   if (
     !isSharedPreparationMissingQuantity(observation) ||
     typeof observation !== 'object' ||
@@ -28,7 +32,7 @@ export function sharedDishCaptionPortion(caption: string, observation: unknown) 
   const quantity = indices?.quantity
   const unit = indices?.unit
   const name = indices?.name
-  if (!report || !quantity || !unit) return null
+  if (!report || !quantity || !unit || (requireName && !name)) return null
   if (name && foodIdentity(caption.slice(...name)) !== foodIdentity(observation.name)) return null
 
   const rawAmount = caption.slice(...quantity)

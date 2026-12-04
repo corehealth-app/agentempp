@@ -26,6 +26,7 @@ import {
   findConversationPhotoCompositionReview,
 } from './conversation-photo-composition.js'
 import {
+  isSharedOrUnverifiedPhotoServing,
   MULTIPLE_INDIVIDUAL_SERVINGS_CONTEXT,
   SHARED_DISH_SERVING_CONTEXT,
   SHARED_PREPARATION_MISSING_QUANTITY,
@@ -414,7 +415,7 @@ const MEAL_RUNTIME_CONTRACT = `# CONTRATO RUNTIME VISION MEAL V1 — prevalece s
 const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos do Flow
 - No JSON de refeição do Flow, retorne exatamente items, meal_context, nutrition_label_visible, shared_preparation e personal_portion_scope. O último é "single", "multiple", "shared" ou "unclear".
 - Use "multiple" quando houver dois ou mais pratos individuais de refeição completos e não estiver claro qual a pessoa consumiu. Uma tigela de molho, guarnição ou bebida ao lado de um prato pode compor a mesma porção individual.
-- Use "shared" quando a foto só mostrar uma panela, travessa ou recipiente compartilhado e a porção individual não estiver visível. Se a legenda identificar claramente a porção consumida, conte apenas essa porção.
+- Use "shared" quando a foto só mostrar uma panela, travessa ou recipiente compartilhado e a porção individual não estiver visível. Cuscuz ainda dentro da cuscuzeira também é "shared". Se a legenda identificar claramente a porção consumida, conte apenas essa porção.
 - Em uma foto "shared", informe shared_preparation como {"name":"nome do preparo inteiro","confidence":0.0} somente se o preparo inteiro for identificável como um único prato. Exemplo: moqueca de peixe quando o peixe estiver visível. Não deduza variantes regionais nem escolha entre preparos visualmente parecidos. Se a identidade estiver em dúvida, houver preparações separadas ou o escopo for diferente de "shared", use shared_preparation=null.
 - Antes de fechar a lista, percorra todas as regiões do prato e examine as bordas e camadas visíveis dos alimentos sobrepostos, inclusive sob ovo, queijo e molhos.
 - Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
@@ -1031,9 +1032,18 @@ export class GeminiVision {
           unassignedPortionContext = UNVERIFIED_SERVING_CONTEXT
       }
     }
-    const preparation = parsed.shared_preparation
+    const singleObservedPreparation =
+      photoWithoutProductContext &&
+      rawItems?.length === 1 &&
+      items.length === 1 &&
+      (parsed.personal_portion_scope === 'shared' || parsed.personal_portion_scope === 'unclear')
+        ? items[0]
+        : null
+    const explicitSharedPreparation =
+      unassignedPortionContext === SHARED_DISH_SERVING_CONTEXT ? parsed.shared_preparation : null
+    const preparation = explicitSharedPreparation ?? singleObservedPreparation
     const sharedPreparation =
-      unassignedPortionContext === SHARED_DISH_SERVING_CONTEXT &&
+      isSharedOrUnverifiedPhotoServing(unassignedPortionContext) &&
       typeof preparation === 'object' &&
       preparation !== null &&
       'name' in preparation &&
@@ -1060,7 +1070,10 @@ export class GeminiVision {
         : unassignedPortionContext
           ? items.map((item) => ({ ...item, confidence: 0 }))
           : items,
-      meal_context: unassignedPortionContext ?? meal_context,
+      meal_context:
+        sharedPreparation && !explicitSharedPreparation
+          ? UNVERIFIED_SERVING_CONTEXT
+          : (unassignedPortionContext ?? meal_context),
       nutrition_label_visible: nutritionLabelVisible,
       raw_response: raw,
       promptTokens: completion.usage?.prompt_tokens ?? 0,

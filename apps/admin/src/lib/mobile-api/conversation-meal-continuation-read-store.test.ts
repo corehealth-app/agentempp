@@ -158,7 +158,12 @@ function fixture() {
     },
   }
 }
-function sharedPhotoFixture(quantity = 0, notes = 'Porção consumida ainda não informada') {
+function sharedPhotoFixture(
+  quantity = 0,
+  notes = 'Porção consumida ainda não informada',
+  scope = 'Porção individual não visível no recipiente',
+  name = 'moqueca de peixe',
+) {
   const f = fixture()
   const assetId = '10000000-0000-4000-8000-000000000006'
   const origin = {
@@ -192,10 +197,8 @@ function sharedPhotoFixture(quantity = 0, notes = 'Porção consumida ainda não
       classification: 'meal',
       analysis: {
         type: 'meal',
-        meal_context: 'Porção individual não visível no recipiente',
-        items: [
-          { name: 'moqueca de peixe', quantity_g_estimate: quantity, confidence: 0.92, notes },
-        ],
+        meal_context: scope,
+        items: [{ name, quantity_g_estimate: quantity, confidence: 0.92, notes }],
       },
     },
   }
@@ -252,7 +255,7 @@ function sharedPhotoFixture(quantity = 0, notes = 'Porção consumida ainda não
       },
       head: {
         ...f.value.head,
-        question: { ...f.value.head.question, food_name: 'moqueca de peixe' },
+        question: { ...f.value.head.question, food_name: name },
       },
     },
   }
@@ -316,6 +319,19 @@ describe('one-shot private linked continuation reader', () => {
   ])('rejects a shared photo without exact missing-portion evidence (%s)', async (quantity, notes) => {
     const f = sharedPhotoFixture(quantity, notes)
     await expect(sdk(f.value).store.read(f.identity)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('keeps the original cuscuz identity in the linked quantity question', async () => {
+    const f = sharedPhotoFixture(
+      0,
+      undefined,
+      'Porção individual a confirmar',
+      'cuscuz de milho cozido',
+    )
+    expect(await sdk(f.value).store.read(f.identity)).toMatchObject({
+      head: { question: { kind: 'quantity', food_name: 'cuscuz de milho cozido' } },
+      fulfillment: null,
+    })
   })
 
   it('exposes an item-specific name question for an unqualified original without changing its source or admitting a meal', async () => {

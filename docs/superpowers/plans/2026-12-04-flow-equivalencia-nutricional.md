@@ -1,0 +1,78 @@
+# Flow do Performe AI — plano de equivalência nutricional
+
+Atualizado em 4 de dezembro de 2026.
+
+> **Execução técnica.** Usar a habilidade `superpowers:executing-plans` para implementar e verificar as etapas abaixo. A auditoria de homologação registra a evidência de cada caso.
+
+**Objetivo** — Reconhecer alimentos e preparações em linguagem comum, calcular porções com referências verificáveis e manter a conversa ligada ao registro até a confirmação, a edição e a persistência no diário.
+
+**Arquitetura** — O Flow separa a descrição observada, o que a pessoa consumiu e a referência usada no cálculo. A visão ou a interpretação de texto e áudio identifica itens e dúvidas. O servidor qualifica a referência, calcula pela quantidade aplicável e grava com o vínculo já usado para respostas, recibos e edições.
+
+**Tecnologia** — iOS em SwiftUI, API móvel e processador de mídia em TypeScript, catálogo e diário no Supabase, modelos de visão via OpenRouter.
+
+**Evidência de partida** — [Auditoria da leitura](/Users/eduardohenrique/Documents/Codex/2026-11-10/quanto-tempo-para-para-enviar-a/output/Performe_AI_Auditoria_Leitura_2026-12-04.md) e [comparativo de modelos](/Users/eduardohenrique/Documents/Codex/2026-11-10/quanto-tempo-para-para-enviar-a/output/Performe_AI_Comparativo_Visao_2026-12-03.md).
+
+## Decisão aprovada
+
+A correspondência literal do nome vira uma forma de encontrar uma referência. O nome que a pessoa escreveu ou que o Flow identificou continua no chat e no diário, inclusive quando o cálculo usa uma referência com outra grafia. O cálculo guarda a referência ou composição e indica quando o resultado é estimado.
+
+1. **Interpretar a refeição.** Identificar separadamente o alimento, o preparo, a porção e a quem ela pertence. Dar prioridade ao que a pessoa confirmou e a um rótulo compatível com o produto e a unidade. Tratar peso inferido pela visão como estimativa editável.
+2. **Buscar uma referência equivalente.** Selecionar candidatos por sinônimos, nomes regionais e semelhança do nome. Aceitar a referência quando a identidade, o preparo e os qualificadores relevantes são compatíveis. Bife frito, bife grelhado e batata frita em rodelas têm critérios de aceitação distintos. A revisão com a matriz de alimentos define os limites de aceitação.
+3. **Calcular pela composição identificável.** Em pratos mistos sem referência compatível, usar os componentes e as quantidades sustentados pela imagem ou pelo relato. Recheio já incluído no peso de um salgado entra uma vez. Quando a composição for parcial, deixar a parte pendente explícita.
+4. **Perguntar só o que falta.** Perguntar pelo ingrediente, preparo, quantidade ou porção cuja confirmação muda o cálculo ou o que pode ser registrado. Preservar os itens e as informações já obtidos. Se os itens confirmados já puderem ser registrados, completar o mesmo registro quando a pessoa responder. Para uma foto ilegível, pedir outra foto ou uma descrição.
+
+Calorias, macros e totais vêm das referências e do cálculo do servidor. Cada estimativa guarda a origem, o item ou componente correspondente e a quantidade usada. Os números do diário preservam as regras vigentes de metas oficiais, créditos consolidados, proteção clínica e saldo alimentar.
+
+## Estado da entrega
+
+| Conferência | Evidência |
+|---|---|
+| Moqueca | A API de homologação confirmou o vínculo com a foto, uma porção informada de 220 g, um almoço de 221,1 kcal e o mesmo recibo na repetição técnica. |
+| Acarajé | A foto original passou na revisão `130e3062`, reconheceu os grupos visíveis e abriu a pergunta sobre qual prato foi consumido. O cadastro após a resposta ainda precisa ser comprovado. |
+| Foto ilegível | O controle em homologação pediu outra foto ou uma descrição e manteve o diário sem lançamento. |
+| Cuscuz | O ajuste local liga a pergunta à foto e usa a equivalência entre “cuscuz de milho cozido” e TACO4:533. O teste usa 120 g informados e calcula 136,2 kcal. A prova pelo envio real permanece pendente. |
+| Açaí | A pergunta localizada usa os alimentos observados como hipóteses. Ainda falta vincular a seleção dos acompanhamentos ao envio original e provar o registro após a resposta. |
+| Código e aparelho | `130e3062` é a revisão remota observada. O worktree contém alterações locais da porção vinculada. Os logs locais registram 3.125 testes de conversa, 92 do provedor e 137 da API móvel recompilada aprovados. A homologação física mais recente observou o build 93. |
+
+## Etapas
+
+### 1. Preservar o avanço e fechar o cuscuz no fluxo real
+
+**Pontos do código** — `packages/providers/src/vision/gemini.ts`, `apps/admin/src/lib/mobile-api/conversation-intake-router.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-materialization.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-photo-caption.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-continuation-read-contracts.ts` e a migração local `20261204174400_conversation_identified_photo_portion_question.sql`.
+
+- [ ] Revisar o diff local e reaproveitar os testes já concluídos. Reexecutar os testes das partes que mudarem.
+- [ ] Aplicar a migração em homologação após conferir o destino e a compatibilidade com as respostas antigas.
+- [ ] Enviar a foto da cuscuzeira na conta de QA. Conferir a pergunta específica de quantidade, responder 120 g e, se necessário, indicar a refeição. Exigir um único item de 120 g, 136,2 kcal quando a referência usada for TACO4:533 e o mesmo recibo na repetição técnica. Conferir a mesma refeição no diário e no servidor.
+
+### 2. Generalizar a resolução nutricional
+
+**Pontos do código** — `packages/agent/src/meal-pipeline.ts` e `apps/admin/src/lib/mobile-api/conversation-meal-materialization.ts`. Reaproveitar a resolução compartilhada e o cálculo vigente. Testar com registros reais do catálogo.
+
+- [ ] Consolidar a lista de candidatos e o critério de aceitação por identidade, preparo e composição. Reservar semelhança textual para encontrar candidatos. Cada candidato aceito precisa de uma referência verificável.
+- [ ] Aplicar a mesma resolução a foto, texto e áudio. Preservar o nome observado, a unidade e a quantidade. Quando a referência for comparável, guardar a origem e indicar a estimativa.
+- [ ] Verificar combinações que somam componentes identificados e preparos que precisam de uma pergunta. Cobrir batata de 80 g em rodelas, bife frito versus grelhado, presunto, queijo de tipo incerto, pastel, quibe recheado e frutas com variações de nome. Comparar os valores com as referências oficiais previamente anotadas.
+
+### 3. Completar refeições ambíguas na mesma conversa
+
+**Pontos do código** — `apps/admin/src/lib/mobile-api/conversation-intake-driver.ts`, `apps/admin/src/lib/mobile-api/conversation-meal-continuation-input.ts`, os serviços de continuação e os consumidores do Flow em `apps/ios/BodyFlow/BodyFlow/Features/FlowChat/`.
+
+- [ ] Reusar o vínculo de resposta onde o contrato já permite confirmar quantidade, nome ou tipo de refeição. Para a confirmação de vários itens, usar um contrato aditivo que identifique o envio original e quais itens a pessoa confirmou. Provar leitura dos contratos antigos.
+- [ ] Testar o açaí com acompanhamentos opcionais e o acarajé com dois pratos. Uma resposta curta sobre a porção precisa resolver o envio correto e manter os demais itens e dúvidas naquele registro. Testar duas perguntas em aberto e respostas à pergunta errada.
+- [ ] Confirmar edição, histórico, repetição técnica e recuperação de uma confirmação perdida. A edição atualiza a mesma refeição. Dois consumos iguais enviados separadamente permanecem dois registros.
+
+### 4. Executar a auditoria completa
+
+- [ ] Reusar a matriz de 100 nomes e as fotos existentes. Fixar os resultados esperados antes de cada execução e acrescentar fotos independentes de pratos brasileiros, regionais, mistos, parecidos e de qualidade variável.
+- [ ] Cobrir morango, banana, pastel, bife, presunto, queijo, batata, moqueca de peixe, quibe recheado e acarajé. Incluir cuscuz, açaí, reação a nome ausente do catálogo, foto ilegível, falha temporária, recuperação de anexo, edição e reabertura.
+- [ ] Medir separadamente identificação, itens adicionais, omissões, preparo, porção, pergunta, cálculo, persistência, tempo e custo quando disponível. Comparar estratégias nas mesmas imagens. Medir custo e tempo usando o mesmo ponto de início e de fim em cada comparação.
+- [ ] Exigir **100% de aprovação na bateria representativa fixa**, zero itens incorretos contabilizados, zero omissões silenciosas de itens identificáveis, zero valores sem base e zero duplicações nessa bateria. Registrar a incerteza legítima e o comportamento esperado em cada cena ambígua. Transformar falhas confirmadas em regressões reproduzíveis.
+
+### 5. Homologar no iPhone e liberar ao Roberto
+
+- [ ] Instalar no iPhone o candidato de distribuição usado para liberação, em homologação e na conta de QA.
+- [ ] Conferir câmera, galeria sem legenda, pergunta vinculada, edição, reabertura e os mesmos dados no Flow, em Alimentação e no servidor. Retestar texto e áudio nos caminhos compartilhados e retomar as verificações finais já combinadas.
+- [ ] Liberar no TestFlight ao Roberto após a auditoria e o aceite físico. Registrar o build, a evidência, o estado da liberação e o encerramento dos recursos temporários usados na tarefa.
+
+## Aceite da meta
+
+A meta fecha com cada cenário aprovado na bateria, revisão do código, evidência de persistência e ausência de duplicação, validação no iPhone do candidato exato e confirmação da disponibilidade para Roberto no TestFlight. O percentual descreve a cobertura observada na bateria. A auditoria registra separadamente as limitações que uma foto real pode trazer, como porção sem escala e ingredientes escondidos.

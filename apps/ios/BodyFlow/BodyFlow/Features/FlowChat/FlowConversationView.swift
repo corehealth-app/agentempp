@@ -240,6 +240,13 @@ struct FlowConversationView: View {
   private var transcript: some View {
     transcriptScrollView
       .scrollPosition($transcriptScrollPosition, anchor: .top)
+      .transaction { transaction in
+        // Keep a settled offset during composer updates. A history load may
+        // insert rows above it and must still use the identity in ScrollPosition.
+        if transcriptPositioning.preservesReadingOffset(historyLoading: isHistoryLoading) {
+          transaction.scrollContentOffsetAdjustmentBehavior = .disabled
+        }
+      }
       .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
         visibleTranscriptAnchor = ids.first
       }
@@ -260,9 +267,13 @@ struct FlowConversationView: View {
         case .offset(let offset): transcriptScrollPosition.scrollTo(y: offset)
         }
       }
-      .onScrollPhaseChange { _, phase, context in
+      .onScrollPhaseChange { previous, phase, context in
         guard isTranscriptVisible else { return }
-        if phase == .interacting { transcriptPositioning.userScrolled() }
+        if phase == .interacting
+          || (previous == .idle && phase == .decelerating && transcriptScrollPosition.isPositionedByUser)
+        {
+          transcriptPositioning.userScrolled()
+        }
         if phase == .idle {
           let geometry = context.geometry
           let remaining = geometry.contentSize.height - geometry.visibleRect.maxY

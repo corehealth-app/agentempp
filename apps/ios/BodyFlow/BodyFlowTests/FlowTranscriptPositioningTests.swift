@@ -85,6 +85,21 @@ struct FlowTranscriptPositioningTests {
     #expect(policy.positionAfterViewportResize(from: expandedComposer, to: settled) == nil)
   }
 
+  @Test func composerUpdatesKeepAnEarlierOffsetWithoutDisablingHistoryAnchors() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest", "old"]))
+    #expect(!policy.preservesReadingOffset(historyLoading: false))
+
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    #expect(policy.preservesReadingOffset(historyLoading: false))
+    #expect(!policy.preservesReadingOffset(historyLoading: true))
+
+    policy.followLatest()
+    #expect(!policy.preservesReadingOffset(historyLoading: false))
+  }
+
   @Test func resizingAtTheLatestMessageKeepsTheEndInView() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()

@@ -56,6 +56,10 @@ struct FlowTranscriptPositioning {
   )?
   var followsSendingMessage: Bool { activeSendID != nil && followedSend }
 
+  func preservesReadingOffset(historyLoading: Bool) -> Bool {
+    readingEarlier && !historyLoading
+  }
+
   func shouldPinLayoutToLatest(positionedAtBottom: Bool) -> Bool {
     !readingEarlier && (positionedAtBottom || followsSendingMessage
       || positionOnReturn?.anchor == Self.latestAnchor)

@@ -14,6 +14,7 @@
  */
 import OpenAI from 'openai'
 import type { RequestOptions } from 'openai/core'
+import { ZodError } from 'zod'
 import {
   type ConversationImageResult,
   parseConversationImageResult,
@@ -31,8 +32,22 @@ import {
   UNVERIFIED_SERVING_CONTEXT,
 } from './conversation-photo-serving.js'
 
+class ConversationImageOutputError extends Error {
+  constructor(
+    readonly category:
+      | 'provider_classification_truncated'
+      | 'provider_meal_truncated'
+      | 'provider_meal_invalid',
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 /** Safe telemetry for a failed photo. Never return upstream messages or headers. */
 export function conversationImageFailureCategory(error: unknown) {
+  if (error instanceof ConversationImageOutputError) return { category: error.category }
+  if (error instanceof ZodError) return { category: 'provider_image_schema_invalid' }
   if (error instanceof OpenAI.APIConnectionTimeoutError) return { category: 'provider_timeout' }
   if (error instanceof OpenAI.APIConnectionError) return { category: 'provider_connection' }
   const status =
@@ -699,7 +714,9 @@ export class GeminiVision {
           requestOptions.signal.aborted ||
           !(
             error instanceof OpenAI.APIConnectionError ||
-            error instanceof OpenAI.InternalServerError
+            error instanceof OpenAI.InternalServerError ||
+            (error instanceof ConversationImageOutputError &&
+              error.category !== 'provider_classification_truncated')
           )
         )
           throw error
@@ -731,7 +748,10 @@ export class GeminiVision {
       classified = (response.choices[0]?.message?.content ?? '').trim().toLowerCase()
     current()
     if (!classified && response.choices[0]?.finish_reason === 'length') {
-      throw new Error('Conversation image classification incomplete')
+      throw new ConversationImageOutputError(
+        'provider_classification_truncated',
+        'Conversation image classification incomplete',
+      )
     }
     if (classified !== 'meal' && classified !== 'equipment' && classified !== 'nutrition_label')
       return parseConversationImageResult({
@@ -898,16 +918,30 @@ export class GeminiVision {
       },
       requestOptions,
     )
-    const raw = completion.choices[0]?.message?.content ?? ''
+    const choice = completion.choices[0]
+    const raw = choice?.message?.content ?? ''
     const parsed = parseJsonLoose(raw)
-    if (Object.keys(parsed).length === 0) {
-      throw new Error(`Vision (meal) JSON inválido: ${raw.slice(0, 200)}`)
-    }
     // Parser tolerante — modelos novos (gemini 2.5 / claude sonnet) divergem do schema:
     // aceita items|meal_contents|foods e cada item aceita name|item|food_name
     // + quantity_g_estimate|estimate_grams|grams|qty_g|quantity. Strings viram numbers.
-    const rawItems = [parsed.items, parsed.meal_contents, parsed.foods].find(Array.isArray) ?? []
+    const rawItems = [parsed?.items, parsed?.meal_contents, parsed?.foods].find(Array.isArray)
     const itemsRaw = normalizeMealOutputItems(rawItems)
+    if (purpose === 'conversation') {
+      if (choice?.finish_reason === 'length') {
+        throw new ConversationImageOutputError(
+          'provider_meal_truncated',
+          'Conversation meal analysis incomplete',
+        )
+      }
+      if (!rawItems || (rawItems.length > 0 && itemsRaw.length === 0)) {
+        throw new ConversationImageOutputError(
+          'provider_meal_invalid',
+          'Conversation meal analysis invalid',
+        )
+      }
+    } else if (Object.keys(parsed).length === 0) {
+      throw new Error(`Vision (meal) JSON inválido: ${raw.slice(0, 200)}`)
+    }
     // Bug Roberto 2026-06-01 08:50 BRT: Claude vision retornou "pão de forma
     // tostado (25g)" 2x na MESMA proposta (alucinação OU 2 pedaços idênticos
     // na foto). Paciente teve que editar manualmente. Aqui dedup por

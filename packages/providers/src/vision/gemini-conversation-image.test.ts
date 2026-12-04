@@ -1,6 +1,6 @@
 import OpenAI from 'openai'
 import { describe, expect, it, vi } from 'vitest'
-import { GeminiVision } from './gemini.js'
+import { conversationImageFailureCategory, GeminiVision } from './gemini.js'
 
 function fixture(contents: string[], model?: string) {
   const vision = new GeminiVision({ apiKey: 'synthetic-vision-key', model }),
@@ -158,6 +158,44 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     await expect(
       h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
     ).rejects.toBeInstanceOf(OpenAI.APIConnectionTimeoutError)
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+  it.each([
+    'null',
+    '{"meal_context":"partial","items":',
+    '{"items":[false,{"quantity_g_estimate":160}]}',
+  ])('recovers once from invalid meal output without accepting partial observations %s', async (invalid) => {
+    const corrected = JSON.stringify({
+      items: [{ name: 'acarajé', quantity_g_estimate: 160, confidence: 0.9 }],
+      personal_portion_scope: 'multiple',
+    })
+    const h = fixture(['meal', invalid, corrected])
+
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      classification: 'meal',
+      analysis: { items: [{ name: 'acarajé', confidence: 0 }] },
+    })
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+  it('reports a truncated meal response after one recovery without exposing its contents', async () => {
+    const h = fixture([])
+    const content = JSON.stringify({
+      items: [{ name: 'acarajé', quantity_g_estimate: 160, notes: 'synthetic-private-output' }],
+    })
+    h.create.mockResolvedValueOnce({ choices: [{ message: { content: 'meal' } }] })
+    h.create.mockResolvedValue({
+      choices: [{ finish_reason: 'length', message: { content } }],
+    })
+
+    const error = await h.vision
+      .analyzeConversationImage(image, { purposeEnabled: () => true })
+      .catch((failure: unknown) => failure)
+
+    expect(conversationImageFailureCategory(error)).toEqual({ category: 'provider_meal_truncated' })
+    expect(String(error)).not.toContain('synthetic-private-output')
     expect(h.create).toHaveBeenCalledTimes(3)
   })
   it('retries a service-unavailable vision response on the original photo', async () => {

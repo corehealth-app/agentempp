@@ -408,8 +408,8 @@ function certifyOrdinaryPhotoSourcesR102(): void {
  * Actual module graphs and all tampering controls still use current bytes. */
 const conversationParserLinkPins = {
   '14022': {
-    canonical: 'f4fa1448ef6cb90edd588a90d24ed758c9834e4bb6a09e273921e412420ee5be',
-    alternate: 'c977488e15d6240f776bba102b5b1b8fd0cc4337b8e3c0cebe400ba680cd8518',
+    canonical: '75b578df33692127a755e5cf254ef45cedf3facc34ae15bf2799625fdd20f8cc',
+    alternate: '458bf45a92bbc3f7bd39bdaf4f34c52f4d92c1c6a31e46fc63528feb2f61334a',
   },
   '36693': {
     canonical: 'f160ae22f61af785c44e388a7e9535f950fe1c7b10dd83f6b7f97be0981c8040',
@@ -1114,7 +1114,7 @@ function certifyPhotoPurposeEdgesR62() {
   expect(vision.split('e=c(43296)')).toHaveLength(2)
   expect(vision.split('...a.fetch?{fetch:a.fetch}:{},')).toHaveLength(2)
   for (const [source, hash] of [
-    ['vision/gemini.ts', 'c0a7b0d604e48d4198d4e4eebf50d68f88219bd66d075cf158e0c99c0d040f0c'],
+    ['vision/gemini.ts', '1f6146b14348087e60200062a82fd17ef97f8e338af4d9c8c437f3a0d85ef881'],
     [
       'vision/conversation-image-result.ts',
       '017483921854a10bef5184714894b616141512097e1633ee6bad680c168e17bc',

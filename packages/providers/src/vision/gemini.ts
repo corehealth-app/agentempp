@@ -375,6 +375,7 @@ const CONVERSATION_MEAL_VISUAL_CHECK = `# Inspeção de ingredientes nas fotos d
 - Antes de fechar a lista, percorra todas as regiões do prato e examine as bordas e camadas visíveis dos alimentos sobrepostos, inclusive sob ovo, queijo e molhos.
 - Liste cada camada que tenha contorno ou textura próprios. Uma fatia fina, lisa e rosada com borda de corte visível pode ser presunto cozido; diferencie do queijo, da borda do ovo e da própria carne. Uma cor isolada não é suficiente.
 - Se uma camada visível for distinta mas o tipo estiver incerto, use o nome genérico mais específico que a imagem sustenta, com confiança adequada. Só estime a porção com base no que é visível; não presuma ingredientes pela receita ou pelo nome do prato. Preserve os itens identificados.
+- Em recheios e ensopados, verifique a textura, as bordas e a estrutura do ingrediente principal antes de nomeá-lo. Cor e formato semelhantes não distinguem peixe de banana-da-terra nem requeijão de outro recheio branco. Quando só houver alternativas visuais plausíveis, mantenha-as como alternativas, com confiança baixa. Não substitua o ingrediente principal por uma receita presumida.
 - Para fatias arredondadas de batata frita servidas no prato, use "batata frita em rodelas". Formato fino ou crocante não identifica um produto industrializado. Use "chips industrializados" apenas quando a embalagem do produto ou a legenda sustentarem essa identificação.`
 
 function appendRuntimeContract(prompt: string, contract: string): string {
@@ -656,21 +657,39 @@ export class GeminiVision {
         timeout: 12_000,
         maxRetries: 0,
         signal: AbortSignal.timeout(40_000),
-      }),
-      response = await this.client.chat.completions.create(
-        {
-          model: this.model,
-          temperature: 0,
-          ...(this.model === 'google/gemini-3.8-flash'
-            ? // Gemini 3 counts thinking and the visible label together.
-              { max_tokens: 512, reasoning: { effort: 'minimal', exclude: true } }
-            : { max_tokens: 12 }),
-          messages: [
-            { role: 'system', content: this.prompts.classifier },
-            { role: 'user', content: [{ type: 'image_url', image_url: { url: imageUrl } }] },
-          ],
-        },
-        requestOptions,
+      })
+    let retryAvailable = true
+    async function withTimeoutRecovery<T>(request: () => Promise<T>): Promise<T> {
+      try {
+        return await request()
+      } catch (error) {
+        if (
+          !retryAvailable ||
+          requestOptions.signal.aborted ||
+          !(error instanceof OpenAI.APIConnectionTimeoutError)
+        )
+          throw error
+        current()
+        retryAvailable = false
+        return await request()
+      }
+    }
+    const response = await withTimeoutRecovery(() =>
+        this.client.chat.completions.create(
+          {
+            model: this.model,
+            temperature: 0,
+            ...(this.model === 'google/gemini-3.8-flash'
+              ? // Gemini 3 counts thinking and the visible label together.
+                { max_tokens: 512, reasoning: { effort: 'minimal', exclude: true } }
+              : { max_tokens: 12 }),
+            messages: [
+              { role: 'system', content: this.prompts.classifier },
+              { role: 'user', content: [{ type: 'image_url', image_url: { url: imageUrl } }] },
+            ],
+          },
+          requestOptions,
+        ),
       ),
       classified = (response.choices[0]?.message?.content ?? '').trim().toLowerCase()
     current()
@@ -694,7 +713,9 @@ export class GeminiVision {
       current()
       return projectConversationImageResult(classified, result)
     }
-    let meal = await this.analyzeMeal(imageUrl, userMessage, requestOptions, 'conversation')
+    let meal = await withTimeoutRecovery(() =>
+      this.analyzeMeal(imageUrl, userMessage, requestOptions, 'conversation'),
+    )
     current()
     if (meal.nutrition_label_visible) {
       try {
@@ -827,9 +848,13 @@ export class GeminiVision {
             normName(observation.name),
           )
         : null
-      const it = shape
+      const named = shape
         ? { ...observation, name: `${shape[1] ?? ''}batata frita em rodelas` }
         : observation
+      const it =
+        purpose === 'conversation' && /\bou\b/iu.test(named.name)
+          ? { ...named, confidence: 0 }
+          : named
       const key = normName(it.name)
       if (!key) {
         items.push(it)

@@ -1,3 +1,4 @@
+import OpenAI from 'openai'
 import { describe, expect, it, vi } from 'vitest'
 import { GeminiVision } from './gemini.js'
 
@@ -126,6 +127,73 @@ describe('explicit nonclinical purpose for conversational photographs', () => {
     expect(result).not.toHaveProperty('consumed_quantity')
     expect(JSON.stringify(result)).not.toContain('raw_response')
     expect(h.create).toHaveBeenCalledTimes(2)
+  })
+  it('retries the same food analysis once after a provider timeout, without classifying it again', async () => {
+    const meal = JSON.stringify({
+      items: [{ name: 'manga', quantity_g_estimate: 180, confidence: 0.92 }],
+      nutrition_label_visible: false,
+    })
+    const h = fixture([meal])
+    h.create
+      .mockResolvedValueOnce({ choices: [{ message: { content: 'meal' } }] })
+      .mockRejectedValueOnce(new OpenAI.APIConnectionTimeoutError())
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).resolves.toMatchObject({
+      status: 'ready',
+      classification: 'meal',
+      analysis: { items: [{ name: 'manga', quantity_g_estimate: 180 }] },
+    })
+    expect(h.create).toHaveBeenCalledTimes(3)
+    expect(h.create.mock.calls[1]?.[0]).toEqual(h.create.mock.calls[2]?.[0])
+    expect(h.create.mock.calls[1]?.[1]).toBe(h.create.mock.calls[2]?.[1])
+  })
+  it('spends at most one retry across classification and food analysis', async () => {
+    const h = fixture([])
+    h.create
+      .mockRejectedValueOnce(new OpenAI.APIConnectionTimeoutError())
+      .mockResolvedValueOnce({ choices: [{ message: { content: 'meal' } }] })
+      .mockRejectedValueOnce(new OpenAI.APIConnectionTimeoutError())
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => true }),
+    ).rejects.toBeInstanceOf(OpenAI.APIConnectionTimeoutError)
+    expect(h.create).toHaveBeenCalledTimes(3)
+  })
+  it('does not retry a provider timeout after the photo authorization is revoked', async () => {
+    let active = true
+    const h = fixture([])
+    h.create.mockImplementationOnce(async () => {
+      active = false
+      throw new OpenAI.APIConnectionTimeoutError()
+    })
+    await expect(
+      h.vision.analyzeConversationImage(image, { purposeEnabled: () => active }),
+    ).rejects.toThrow('Conversation image purpose unavailable')
+    expect(h.create).toHaveBeenCalledOnce()
+  })
+  it('keeps alternatives in a sauce or filling uncertain even if the provider is confident', async () => {
+    const h = fixture([
+      'meal',
+      JSON.stringify({
+        items: [
+          { name: 'peixe ou banana-da-terra', quantity_g_estimate: 180, confidence: 0.95 },
+          { name: 'arroz branco cozido', quantity_g_estimate: 100, confidence: 0.92 },
+        ],
+        nutrition_label_visible: false,
+      }),
+    ])
+    const result = await h.vision.analyzeConversationImage(image, { purposeEnabled: () => true })
+    expect(result).toMatchObject({
+      status: 'ready',
+      classification: 'meal',
+      analysis: {
+        items: [
+          { name: 'peixe ou banana-da-terra', quantity_g_estimate: 180, confidence: 0 },
+          { name: 'arroz branco cozido', quantity_g_estimate: 100, confidence: 0.92 },
+        ],
+      },
+    })
+    expect(h.create.mock.calls[1]?.[0].messages[0].content).toContain('recheios e ensopados')
   })
   it('reserves space for a visible label on Gemini 3.8 without changing the meal analysis', async () => {
     const h = fixture(

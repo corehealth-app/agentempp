@@ -97,3 +97,4 @@ crons-*.png
 calc-*.png
 *-page.yml
 .audit-logs/
+qa-vision-battery/

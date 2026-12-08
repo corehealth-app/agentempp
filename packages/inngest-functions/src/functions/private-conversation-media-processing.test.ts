@@ -109,6 +109,7 @@ describe('private conversation processing with owner-bound leases', () => {
       bytes: s.bytes,
       mimeType: 'image/jpeg',
       contextText: 'meu almoço',
+      observation: { userId, assetId },
     })
     expect(s.catalog.completeProcessing).toHaveBeenCalledWith(
       { userId, assetId },

@@ -1,4 +1,5 @@
 import { PrivateMediaCatalogError } from '@mpp/core/conversation-media'
+import { flushVisionObservabilityWrites } from '@mpp/providers'
 import { NonRetriableError, RetryAfterError } from 'inngest'
 import { z } from 'zod'
 import { inngest } from '../client.js'
@@ -48,6 +49,9 @@ export const privateConversationMediaProcessingFn = inngest.createFunction(
         assetId: parsed.data.assetId,
         requestId: parsed.data.requestId,
       })
+      // Observabilidade: a mídia já foi concluída; só então esperamos (com
+      // limite) a gravação em segundo plano. Nunca lança.
+      await flushVisionObservabilityWrites()
       if (outcome.status === 'busy') {
         const retry = Date.parse(outcome.retry_at)
         if (!Number.isFinite(retry)) throw new PrivateMediaCatalogError()

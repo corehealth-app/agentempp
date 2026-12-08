@@ -50,11 +50,12 @@ import {
 } from './conversation-meal-interpretation-service'
 import { createOpenRouterConversationMealInterpreter } from './conversation-meal-interpreter'
 import { conversationJournalInstant } from './conversation-meal-journal-store'
-import { registerPersistedConversationMeal } from './conversation-meal-registration-service'
+import type { registerPersistedConversationMeal } from './conversation-meal-registration-service'
 import {
   type ConversationMealSemanticStore,
   createSupabaseConversationMealSemanticStore,
 } from './conversation-meal-semantic-store'
+import { registerPersistedConversationMealObserved } from './conversation-meal-vision-observation'
 import {
   type ConversationMealWriter,
   createSupabaseConversationMealWriter,
@@ -249,7 +250,7 @@ export function createConversationMealCommandService(
       commit: ms.commit.bind(ms),
       markUnknown: ms.markUnknown.bind(ms),
     })
-  const register = ports.register?.bind(ports) ?? registerPersistedConversationMeal
+  const register = ports.register?.bind(ports) ?? registerPersistedConversationMealObserved
   const ds = ports.decisions ?? createSupabaseConversationMealDecisionStore(db),
     decisions: ConversationMealDecisionStore = Object.freeze({
       read: ds.read.bind(ds),

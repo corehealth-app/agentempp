@@ -7,6 +7,7 @@
  * ADR-006: cálculos saem da TACO, não do LLM.
  */
 import type { ServiceClient } from '@mpp/db'
+import { recordCatalogueLookup } from './catalogue-observation.js'
 import {
   ConsumedFoodReferenceUnavailableError,
   type ConsumedPreparationAnnotation,
@@ -1799,6 +1800,23 @@ async function matchFood(
           (row) => consumedCatalogueWording(row.name_pt ?? '') === consumedCatalogueWording(name),
         ))
       : undefined) ?? sorted[0]
+  recordCatalogueLookup(() => ({
+    query: name,
+    country,
+    prefer_consumed_wording: preferConsumedWording,
+    raw_count: rows.length,
+    candidates: sorted.slice(0, 5).map((row) => ({
+      id: row.id ?? null,
+      name: row.name_pt ?? null,
+      category: row.category ?? null,
+      country: row.country_code ?? null,
+      score: row.similarity ?? null,
+      kcal_per_100g: row.kcal_per_100g != null ? Number(row.kcal_per_100g) : null,
+    })),
+    chosen_id: top?.id ?? null,
+    chosen_name: top?.name_pt ?? null,
+    chosen_kcal_per_100g: top?.kcal_per_100g != null ? Number(top.kcal_per_100g) : null,
+  }))
   if (!top) return empty
   return {
     id: top.id ?? null,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { conversationPhotoWorkerEnabled } from '@mpp/core/conversation-photo-purpose'
 import type { ServiceClient } from '@mpp/db'
+import { flushVisionObservabilityWrites } from '@mpp/providers'
 import { z } from 'zod'
 import {
   type PrivateConversationMediaProcessingPorts,
@@ -300,6 +301,8 @@ export function createPrivateMediaTransportHandler(deps: Dependencies) {
         return response(200, { status: 'deferred' })
       }
       await complete('completed')
+      // Observabilidade: só depois da conclusão registrada, com limite; nunca lança.
+      await flushVisionObservabilityWrites()
       return response(200, { status: 'completed' })
     } catch {
       // An uncertain completion may already have committed. Only durable

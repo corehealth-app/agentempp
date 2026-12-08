@@ -7,6 +7,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./catalogue-observation": "./src/catalogue-observation.ts",
     "./flow-public-metrics": "./src/flow-public-metrics.ts",
     "./flow-curated-phrases": "./src/flow-curated-phrases.ts",
     "./signup-body-fat-estimate": "./src/signup-body-fat-estimate.ts",

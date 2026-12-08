@@ -40,6 +40,8 @@ export interface PrivateConversationMediaProcessingPorts {
       bytes: Uint8Array
       mimeType: string
       contextText: string | null
+      /** Só para observabilidade (vision_reading.v1); nunca altera a leitura. */
+      observation?: { userId: string; assetId: string }
     }): Promise<unknown>
     transcribeAudio(input: { bytes: Uint8Array; mimeType: string }): Promise<unknown>
   }
@@ -138,6 +140,7 @@ export async function processPrivateConversationMedia(
                 bytes,
                 mimeType: identity.mime_type,
                 contextText: claim.asset.context_text,
+                observation: { userId: input.userId, assetId: input.assetId },
               }),
             )
     } catch (error) {

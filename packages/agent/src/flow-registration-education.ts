@@ -11,7 +11,7 @@
 import type { LLMCallParams, LLMResult } from '@mpp/providers'
 import { hasMoralizingEducationalTone } from './educational-comment.js'
 
-export const FLOW_EDUCATION_PROMPT_VERSION = 'flow-education.2026-12-09'
+export const FLOW_EDUCATION_PROMPT_VERSION = 'flow-education.2026-12-09.2'
 export const FLOW_EDUCATION_MODEL = 'anthropic/claude-haiku-4.5'
 export const FLOW_EDUCATION_TIMEOUT_MS = 8000
 export const FLOW_EDUCATION_MAX_CHARS = 700
@@ -32,6 +32,8 @@ REGRAS:
 - Varie a abertura e o ângulo (proteína, saciedade, escolha, constância). Não repita os comentários recentes da pessoa, se vierem na mensagem.
 - Não julgue nem rotule a pessoa: nada de "padrão de quem", "quem realmente", "leva a sério", "separa quem". Sem moralismo, sem proibição, sem gíria.
 - Escreva por extenso "proteína", "carboidrato" e "gordura". Não repita os números do dia (consumido, restante, bloco), que já aparecem no registro.
+- Fale só do que foi registrado agora. Não sugira o que comer nas próximas refeições nem no resto do dia, não proponha lanche extra e não diga quanto falta para a meta: a pessoa pede isso no chat quando quiser.
+- Não faça perguntas e não ofereça registrar, ajustar ou ajudar em mais nada.
 - Não use títulos, listas, tabelas nem emojis. Não dê diagnóstico nem prescreva dieta.
 - Não se apresente e não cite nomes de pessoas, profissionais ou métodos.
 
@@ -81,6 +83,7 @@ export type FlowEducationRefusal =
   | 'vague_item'
   | 'unnamed_food'
   | 'workout_demand'
+  | 'unsolicited_suggestion'
   | 'template_phrase'
   | 'repeated'
 
@@ -217,6 +220,76 @@ function mentionsAbsentFood(folded: string, items: readonly FlowEducationItem[])
   })
 }
 
+/** W11 (P01-050, P05-018, P05-020): o comentário fala do registro feito, não
+ * sugere outra refeição, não diz quanto falta e não pergunta nada. */
+const MOMENTS: Record<string, readonly string[]> = {
+  cafe: ['cafe da manha', 'breakfast'],
+  almoco: ['almoco', 'lunch'],
+  lanche: ['lanche', 'lanche da tarde', 'cafe da tarde', 'snack'],
+  jantar: ['jantar', 'ceia', 'dinner', 'supper'],
+  ceia: ['ceia', 'jantar', 'supper'],
+  outro: [],
+}
+const MOMENT =
+  'cafe da manha|cafe da tarde|lanche da tarde|almoco|lanche|jantar|ceia|breakfast|lunch|snack|dinner|supper'
+function suggestsBeyondThisRecord(folded: string, input: FlowEducationInput): boolean {
+  if (folded.includes('?')) return true
+  // O que é legítimo sai antes da conferência: a saciedade até o próximo
+  // momento ("segura a fome até o almoço"), os nomes dos alimentos
+  // registrados ("lanche natural") e o horário do próprio treino
+  // ("caminhada depois do jantar").
+  let t = folded
+    .replace(
+      new RegExp(
+        String.raw`\b(?:ate|chegar|chega)\s+(?:a hora d[oa]\s+)?(?:(?:o|a|seu|sua)\s+)?(?:proxima refeicao|${MOMENT})\b`,
+        'gu',
+      ),
+      ' ',
+    )
+    .replace(/\b(?:fome|apetite)\s+(?:\S+\s+){0,2}(?:na|da|ate a) proxima refeicao\b/gu, ' ')
+    .replace(new RegExp(String.raw`\buntil (?:your |the )?(?:next meal|${MOMENT})\b`, 'gu'), ' ')
+  if (input.kind === 'meal')
+    for (const item of input.items) {
+      const name = fold(item.food_name)
+      if (name) t = t.split(name).join(' ')
+    }
+  else {
+    t = t.replace(
+      new RegExp(
+        String.raw`\b(?:depois|apos|antes) d[oa] (?:${MOMENT})\b|\b(?:after|before) (?:${MOMENT})\b`,
+        'gu',
+      ),
+      ' ',
+    )
+    for (const word of fold(input.workout_type).split(/[^a-z0-9-]+/u))
+      if (word.length >= 4) t = t.split(word).join(' ')
+    // P09-055 já cobre "mais tempo"; aqui, a refeição pós-treino sugerida.
+    if (/\brefeic|\bpos-? ?treino\b|\bmeal\b/u.test(t)) return true
+  }
+  if (
+    // Outra refeição, o resto do dia, o que vem depois.
+    /\b(?:resto do dia|completar o dia|fechar o dia|outras refeicoes|solucao imediata|lanche extra|projecao|a noite|mais tarde|ao longo do dia|ate o fim do dia|durante a tarde|amanha)\b|\bproxim[oa]s?\s+(?:refeic|lanche|almoco|jantar|ceia|cafe)/u.test(
+      t,
+    ) ||
+    // Quanto falta ou sobra no dia.
+    /(?<!sem )\b(?:sobra|resta|falta|cabe)\w*\s+(?:\S+\s+){0,3}\d|\b(?:bater|atingir|fechar) a meta\b|\bmeta (?:do dia|de hoje|diaria)\b|\bsaldo de\b|\brestante do dia\b|\bkcal disponiveis\b|\bespaco para \d|\bainda falta\b/u.test(
+      t,
+    ) ||
+    // Oferta ou pedido, mesmo sem ponto de interrogação.
+    /\b(?:quer|deseja|posso)\s+(?:\S+\s+){0,3}(?:registr|ajust|suger|sugir|mont|ajud)|\bse (?:quiser|precisar)\b|\be so (?:pedir|chamar|falar)\b|\bme (?:conta|diz|fala|responde|avisa|chama)\b/u.test(
+      t,
+    ) ||
+    /\b(?:rest of (?:the|your) day|next meals?|extra snack|tonight|later today|evening meal|upcoming meals?|let me know|happy to help|if you(?:'d)? (?:want|like)|left (?:today|for the day)|to go for|remaining|short of)\b/u.test(
+      t,
+    )
+  )
+    return true
+  const own = input.kind === 'meal' ? (MOMENTS[input.meal_type] ?? []) : []
+  for (const match of t.matchAll(new RegExp(String.raw`\b(?:${MOMENT})\b`, 'gu')))
+    if (!own.includes(match[0])) return true
+  return false
+}
+
 /** O que o comentário não pode conter, na ordem em que é conferido. */
 export function flowEducationRefusal(
   text: string,
@@ -247,6 +320,7 @@ export function flowEducationRefusal(
   if (/\brefeicao pratica\b/u.test(folded)) return 'template_phrase'
   // P08-074 e P08-076: "aquele item com 29,3g", "o item mais gorduroso".
   if (/\b(?:aquele|esse|este|o|do|no)\s+item\b/u.test(folded)) return 'vague_item'
+  if (suggestsBeyondThisRecord(folded, input)) return 'unsolicited_suggestion'
   if (input.kind === 'meal') {
     if (mentionsAbsentFood(folded, input.items)) return 'phantom_food'
     const stems = input.items.flatMap((item) =>

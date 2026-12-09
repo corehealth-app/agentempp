@@ -199,7 +199,10 @@ describe('audit 2026-12-09 — comentário de educação do Flow (C2)', () => {
     const withOil = [...LUNCH, item('azeite', 5, 44, 0, 0, 5)]
     const text =
       'O frango desfiado trouxe 33 g de proteína e deixou o almoço mais completo.\n\nReduzir um pouco o azeite deixa a refeição ainda melhor no equilíbrio de gordura.'
-    const result = await generateFlowRegistrationEducation(llm(text), meal(withOil))
+    const result = await generateFlowRegistrationEducation(
+      llm(text),
+      meal(withOil, { meal_type: 'almoco' }),
+    )
     expect(result).toMatchObject({ source: 'model' })
   })
 
@@ -243,7 +246,7 @@ describe('audit 2026-12-09 — comentário de educação do Flow (C2)', () => {
     const model = llm(previous)
     const result = await generateFlowRegistrationEducation(
       model,
-      meal(LUNCH, { recent: [previous] }),
+      meal(LUNCH, { meal_type: 'almoco', recent: [previous] }),
     )
     expect(result).toMatchObject({ source: 'reviewed_template', reason: 'repeated' })
     expect(model.complete.mock.calls[0]?.[0].messages[0]?.content).toContain(previous)

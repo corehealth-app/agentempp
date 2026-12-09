@@ -394,10 +394,27 @@ implementada desde 04/10, e a confirmação dele está pendente.
 **Pedido:** P01-050/056 e P05-020 (só sugerir a próxima refeição quando
 pedirem) e P05-058/066/102 (não pedir reavaliação toda hora).
 
-**Hoje:** o feedback do registro não sugere, e o lembrete de refeição é opt-in.
+**Hoje:** o card do registro é fixo e não sugere nada, e o lembrete de
+refeição é opt-in. O único texto livre depois do registro é o comentário da
+C2, escrito por IA.
 
-**Medir:** um golden do chat livre (`mobile_flow`) depois de um registro, sem
-sugestão de refeição.
+**Feito em 09/12/2026:** o comentário da C2 não sugere outra refeição, não diz
+quanto falta no dia e não pergunta nada.
+- O prompt ganhou as duas regras, com a versão `flow-education.2026-12-09.2`.
+- Uma guarda recusa o texto que fizer isso (`unsolicited_suggestion`), e o
+  servidor grava o texto fixo revisado.
+- Golden: `audit-12-09-no-unsolicited-suggestion.test.ts`, com as frases
+  exatas do P01-050 ("Solução imediata: Lanche Extra", "Quer ajustar ou
+  registrar algo?"), do P05-020 ("Sugestão para o resto do dia") e do P05-018
+  ("Você tem peito de frango em casa?").
+- Revisão adversarial (09/12): sem bug de regex. Ela trouxe variantes que
+  passavam ("À noite, repita…", "Se quiser, me chama…", "Depois do treino,
+  uma refeição com proteína…") e falsos positivos ("segura a fome até o
+  almoço", "caminhada depois do almoço"). A guarda foi refeita, e todos esses
+  casos estão na golden.
+
+> RC W11 — o chat livre (`mobile_flow`), que só fala quando a pessoa pergunta,
+> não tem golden aqui: a resposta dele é uma chamada externa de modelo.
 
 ### Achados que a comparação trouxe além da matriz
 

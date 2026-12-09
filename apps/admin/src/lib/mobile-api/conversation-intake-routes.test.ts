@@ -174,6 +174,7 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
     ] as const)('carries the draft this turn created as turn-reply v2 on %s', async (method) => {
       try {
         vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        vi.stubEnv('MOBILE_CONVERSATION_FLOW_AGENT_REPLIES', 'true')
         const h = withDrafts(async () => ({ id: draftId, domain: 'nutrition' }))
         const response = await call(h.routes, method, {
           'X-Conversation-Turns': '1',
@@ -199,6 +200,7 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
     it('answers draft null when the lookup fails or finds nothing', async () => {
       try {
         vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        vi.stubEnv('MOBILE_CONVERSATION_FLOW_AGENT_REPLIES', 'true')
         for (const find of [async () => null, async () => Promise.reject(new Error('down'))]) {
           const h = withDrafts(find)
           const body = await (
@@ -211,6 +213,62 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
           expect(body.data.turn_reply.draft).toBeNull()
         }
       } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it.each([
+      ['the Flow replies are off', {}, {}],
+      [
+        'the reason has a fixed reply',
+        { MOBILE_CONVERSATION_FLOW_AGENT_REPLIES: 'true' },
+        { reason: 'greeting_only' },
+      ],
+      [
+        'the reply was restricted by the clinical policy',
+        { MOBILE_CONVERSATION_FLOW_AGENT_REPLIES: 'true' },
+        {
+          turn_reply: {
+            schema: 'conversation.turn-reply.v1',
+            text: 'Posso conversar sobre sua rotina de forma geral. As orientações ligadas às suas metas estão limitadas no momento.',
+          },
+        },
+      ],
+    ] as const)('offers no draft and skips the lookup when %s', async (_label, env, change) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+        const h = withDrafts(async () => ({ id: draftId, domain: 'training' }))
+        h.submit.mockResolvedValue({ ...answered(), ...change })
+        const body = await (
+          await call(h.routes, 'POST', {
+            'X-Conversation-Turns': '1',
+            'X-Conversation-Turn-Drafts': '1',
+          })
+        ).json()
+        expect(body.data.turn_reply.schema).toBe('conversation.turn-reply.v2')
+        expect(body.data.turn_reply.draft).toBeNull()
+        expect(h.lookup.findForTurn).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it('answers without the draft when the lookup is slow', async () => {
+      vi.useFakeTimers()
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        vi.stubEnv('MOBILE_CONVERSATION_FLOW_AGENT_REPLIES', 'true')
+        const h = withDrafts(() => new Promise<never>(() => undefined))
+        const pending = call(h.routes, 'POST', {
+          'X-Conversation-Turns': '1',
+          'X-Conversation-Turn-Drafts': '1',
+        })
+        await vi.advanceTimersByTimeAsync(3_000)
+        const body = await (await pending).json()
+        expect(body.data.turn_reply.draft).toBeNull()
+      } finally {
+        vi.useRealTimers()
         vi.unstubAllEnvs()
       }
     })

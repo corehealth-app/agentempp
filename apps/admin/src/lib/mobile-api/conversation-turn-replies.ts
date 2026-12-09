@@ -96,6 +96,20 @@ async function withinFlowBudget<T>(work: Promise<T>, ms = CONVERSATION_FLOW_AGEN
  * that is still open for review. Clients without it keep v1 byte for byte:
  * the current iOS decoder rejects any other key in the reply.
  */
+const RESTRICTED_TURN_REPLY_TEXT =
+  'Posso conversar sobre sua rotina de forma geral. As orientações ligadas às suas metas estão limitadas no momento.'
+/** Reasons answered by fixed text: the Flow never runs, so no draft exists. */
+const FIXED_TURN_REASONS = new Set([
+  'greeting_only',
+  'correction_request',
+  'reported_meal_day_closed',
+  'reported_meal_date_unavailable',
+  'explicit_denial',
+  'negacao_de_consumo_sem_relato_positivo',
+])
+/** The draft button is optional: a slow lookup must not hold the reply. */
+const TURN_DRAFT_LOOKUP_BUDGET_MS = 3_000
+
 export const CONVERSATION_TURN_DRAFTS_HEADER = 'X-Conversation-Turn-Drafts'
 export function conversationTurnDraftsRequested(headers: Pick<Headers, 'get'>, turns: boolean) {
   return turns && headers.get(CONVERSATION_TURN_DRAFTS_HEADER) === '1'
@@ -112,9 +126,11 @@ export async function attachConversationTurnDraft<T extends object>(
   result: T,
   owner: string,
   lookup: FlowDraftLookup,
+  env: Record<string, string | undefined> = process.env,
 ): Promise<T> {
   const view = result as {
     readonly status?: unknown
+    readonly reason?: unknown
     readonly intake?: ConversationIntakeBinding | null
     readonly turn_reply?: { readonly text: string }
   }
@@ -122,12 +138,20 @@ export async function attachConversationTurnDraft<T extends object>(
   if (view.status !== 'not_recorded' || !current || !view.intake) return result
   const intake = view.intake
   if (intake.owner_id !== owner) throw new Error('Flow owner changed')
+  // Only a Flow turn can create a draft, and a restricted reply never offers
+  // one, even if the training domain would still allow it.
+  const possible =
+    conversationFlowAgentRepliesEnabled(env) &&
+    !(typeof view.reason === 'string' && FIXED_TURN_REASONS.has(view.reason)) &&
+    current.text !== RESTRICTED_TURN_REPLY_TEXT
   let draft: FlowTurnDraft | null = null
   try {
-    const found = await lookup.findForTurn(
-      owner,
-      scopedFlowProviderMessageId(owner, turnKey(intake)),
-    )
+    const found = !possible
+      ? null
+      : await withinFlowBudget(
+          lookup.findForTurn(owner, scopedFlowProviderMessageId(owner, turnKey(intake))),
+          TURN_DRAFT_LOOKUP_BUDGET_MS,
+        )
     draft = found ? { id: workoutUUID.parse(found.id), domain: found.domain } : null
   } catch {
     draft = null
@@ -161,9 +185,7 @@ export function projectConversationTurnReply(
 ): ConversationTurnReply {
   const policy = projectCurrentClinicalState(state)
   if (policy.pauseWeightLossGuidance || Object.values(policy.hide).some(Boolean)) {
-    return reply(
-      'Posso conversar sobre sua rotina de forma geral. As orientações ligadas às suas metas estão limitadas no momento.',
-    )
+    return reply(RESTRICTED_TURN_REPLY_TEXT)
   }
   return value
 }

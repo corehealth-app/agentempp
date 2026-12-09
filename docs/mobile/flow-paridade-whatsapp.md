@@ -526,6 +526,24 @@ O plano de fluidez (Entregas 0 a 5) cuida de velocidade, visual e navegação. A
 - conferir se as fotos do corpo e a reavaliação estão ligadas no build atual (os documentos divergem);
 - conferir o e-mail de recuperação de senha de ponta a ponta antes de dizer ao Roberto que funciona.
 
+### Conferências feitas no código em 09/12/2026
+
+Faltam os valores reais das variáveis no Vercel, as configurações efetivas do build e o painel do Supabase.
+
+- **Fotos do corpo no cadastro:** desligadas por padrão, como diz o §10s.
+  - Quem decide é o servidor: `MOBILE_SIGNUP_BODY_PHOTOS_PROJECT_REF` precisa estar definida com o ref do staging (`signup-body-photo-switch.ts`). A produção é recusada no próprio código.
+  - O iOS não tem chave própria: mostra a tela quando o servidor responde que está disponível (`SignupBodyPhotoAvailability.swift`).
+  - O "liberado no 1.0(7)" do grupo só vale se essa variável estiver definida no BFF de staging.
+- **Reavaliação de 14 dias:** inalcançável no build atual por padrão.
+  - No servidor, as rotas `/reevaluation/*` respondem 503 sem `MOBILE_CURRENT_CLINICAL_PROJECT_REF` igual ao ref do staging (`current-clinical-runtime-switch.ts`).
+  - No iOS, o runtime só vira `.currentV1` com `PERFORME_CURRENT_CLINICAL_RUNTIME=current_clinical_v1`, e essa chave não está no `Info.plist` (`PerformeRuntimeConfiguration.swift`). O app fica em `.legacy`, sem a captura de fotos da reavaliação.
+  - Ligar isso é interruptor no servidor e no build, com o ok do Eduardo.
+- **Recuperação de senha:** o caminho do código está completo, mas depende de configuração fora dele.
+  - O app chama `resetPasswordForEmail` sem `redirectTo`, e a troca acontece na página `/api/mobile/v1/auth/password-recovery` do BFF de staging. Essa página exige `MOBILE_PASSWORD_RECOVERY_PROJECT_REF`.
+  - Só funciona se o template de e-mail do Supabase usar `#token_hash={{ .TokenHash }}&type=recovery` (`docs/mobile/password-recovery.md`) com SMTP próprio.
+  - Em 29/10 o staging estava com `{{ .ConfirmationURL }}` e sem SMTP próprio, o que quebra o fluxo.
+  - Antes de dizer ao Roberto que funciona, conferir o painel e mandar um e-mail real.
+
 ## Perguntas ao Roberto
 
 Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, com data. O texto completo, com o que o app faz hoje e os IDs, está em `_CONFERENCIA-E-PERGUNTAS.md`, no inventário.

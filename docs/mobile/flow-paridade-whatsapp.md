@@ -413,13 +413,15 @@ sugestão de refeição.
   atividades exige migration. **Desenho em 09/12/2026:**
   `docs/mobile/conversation-workout-multiple-activities.md`. Cada atividade vira
   um comando de treino próprio. A gramática (parte 1,
-  `20261210000000_conversation_workout_activities_v3.sql`, não aplicada; 41
+  `20261210000000_conversation_workout_activities_v3.sql`; 41
   verificações locais, revisão adversarial sem HIGH) já separa as três frases do grupo. A ligação com a
   entrada da conversa (parte 2,
-  `20261210010000_conversation_workout_activities_wiring.sql`, não aplicada)
+  `20261210010000_conversation_workout_activities_wiring.sql`)
   foi escrita com as 4 decisões aceitas pelo Eduardo. No banco local, o
-  P08-067 grava musculação 40 e bicicleta 18. Falta aplicar no staging (com ok)
-  e o iOS mandar o cabeçalho e mostrar N registros.
+  P08-067 grava musculação 40 e bicicleta 18. As duas migrations foram
+  aplicadas no staging em 09/12, com ok. Faltam publicar o servidor com a chave
+  `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` e o iOS mandar o cabeçalho e
+  mostrar N registros.
 - **Cálculo com pendência já declarada no doc** (W13): o bloco de 14 dias para
   ganho de massa e manutenção (§2d, P06-100, P07-019, P08-079), o corte de IMC
   "menor que 25" (P05-038/039) e o déficit por fome, em que "muita fome = 400"
@@ -811,7 +813,7 @@ Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, 
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
-- **Migrations:** a C2 (comentário por IA; `20261209230000_registration_education_v2.sql` pronta e testada no Postgres local, não aplicada), duas atividades numa mensagem (gramática `20261210000000_conversation_workout_activities_v3.sql` pronta, não aplicada; a ligação ainda não escrita), excluir um item pela conversa (C3, tipo `remove` na edição ligada; `20261209200000_conversation_meal_item_removal.sql`, já aplicada no staging em 09/12) precisam de migration. Excluir a refeição inteira não precisa: a tela do registro já faz. Todas dependem do ok do Eduardo nomeando o alvo.
+- **Migrations:** a C2 (comentário por IA; `20261209230000_registration_education_v2.sql` pronta e testada no Postgres local, não aplicada), duas atividades numa mensagem (gramática `20261210000000` e ligação `20261210010000`, aplicadas no staging em 09/12), excluir um item pela conversa (C3, tipo `remove` na edição ligada; `20261209200000_conversation_meal_item_removal.sql`, já aplicada no staging em 09/12) precisam de migration. Excluir a refeição inteira não precisa: a tela do registro já faz. Todas dependem do ok do Eduardo nomeando o alvo.
 - **W3:** é mudança de cálculo e depende da medição do Luan.
 - **iOS:** os textos técnicos (W6) e a foto presa em "Lendo anexo…" (W9) estão nos arquivos da sessão principal.
 - **Decisões do Roberto:** as 22 perguntas acima. A W10 depende da pergunta 6 (§2c).

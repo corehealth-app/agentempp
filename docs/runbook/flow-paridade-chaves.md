@@ -24,7 +24,7 @@ mandar para ver o efeito: sem isso, ligar a chave não muda nada para ele.
 | `MOBILE_CONVERSATION_CORRECTION_PROPOSALS` | C4 troca pelo chat | não | `X-Conversation-Turns`, `X-Conversation-Turn-Drafts` e `X-Conversation-Turn-Corrections` com `1` | seguro: `correction` volta a `null`; o texto do lápis continua |
 | `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED` | C5 bom dia | não | chamar `GET /conversation/daily-opening` | seguro: responde `{ daily_opening: null }` |
 | `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` | perguntas respondidas pelo Flow | não | — | seguro: a pergunta volta à resposta anterior |
-| `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` | W10 várias atividades numa mensagem | **sim**: `20261210000000_conversation_workout_activities_v3.sql` e depois `20261210010000_conversation_workout_activities_wiring.sql` | `X-Conversation-Workout-Activities: 1` (o iOS ainda não manda) | mensagens novas voltam a um comando só; as já separadas continuam lidas por quem manda o cabeçalho. **Rollback do código não é limpo** (ver abaixo) |
+| `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` | W10 várias atividades numa mensagem | **sim**: `20261210000000_conversation_workout_activities_v3.sql` e `20261210010000_conversation_workout_activities_wiring.sql`, já aplicadas no staging (09/12) | `X-Conversation-Workout-Activities: 1` (o iOS ainda não manda) | mensagens novas voltam a um comando só; as já separadas continuam lidas por quem manda o cabeçalho. **Rollback do código não é limpo** (ver abaixo) |
 
 A pergunta "Adiciono ou corrijo?" (`@mpp/agent/meal-add-or-correct`) e a regra
 da troca (`chatRecordCorrectionEdit`) não têm chave: são regras que o app

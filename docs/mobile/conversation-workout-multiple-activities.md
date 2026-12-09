@@ -32,7 +32,7 @@ Há dois caminhos:
 **Escolha: B.** Cada atividade passa pelo mesmo caminho já provado de um
 treino. O que é novo fica concentrado na entrada da conversa.
 
-## Parte 1 — a gramática (pronta, não aplicada)
+## Parte 1 — a gramática (aplicada no staging em 09/12/2026)
 
 `supabase/migrations/20261210000000_conversation_workout_activities_v3.sql`
 cria só funções puras, que nada chama ainda:
@@ -84,7 +84,7 @@ Regras:
     "1h e 30" sem unidade, ", e" antes de um nome. "corrida leve" pergunta
     por causa da regra de intensidade da v2.
 
-## Parte 2 — a ligação (escrita em 09/12/2026, migration NÃO aplicada)
+## Parte 2 — a ligação (escrita e aplicada no staging em 09/12/2026)
 
 As 4 decisões abaixo foram aceitas pelo Eduardo como desenhadas ("Sim, com o
 desenho"). O que foi escrito:
@@ -188,17 +188,23 @@ Diferenças do desenho abaixo, decididas ao escrever:
 
 ## Para aplicar
 
-- **Parte 1:** é só funções, sem efeito. Pode ir para o staging junto com a
-  parte 2, com o ok do Eduardo nomeando `xitugspwfxkcluxvrdeg`.
-- **Parte 2:** a migration `20261210010000` muda o selo, a admissão, o
-  preparo e o diário. Vai depois da parte 1, com o mesmo ok, e o servidor só
-  usa com a chave `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED=true`. O
-  iOS (cabeçalho, resultado v3, juntar as atividades no diário) é de outra
-  sessão.
+- **Aplicadas no staging `xitugspwfxkcluxvrdeg` em 09/12/2026**, com o ok do
+  Eduardo: as partes 1 e 2 numa transação só, com o registro das duas em
+  `supabase_migrations.schema_migrations`. Antes, uma pré-checagem só de
+  leitura e um ensaio com rollback. Depois, a conferência: no catálogo real,
+  as três frases do grupo ficam prontas; o selo, o preparo e os diários v3 e
+  v4 estão com os patches; a marca está vazia e com RLS; a admissão nova só
+  aceita o backend.
+- **Sem efeito no app até três passos:** publicar o servidor desta branch,
+  ligar `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED=true` e o iOS mandar o
+  cabeçalho. Sem a chave, nenhuma mensagem é marcada, e o selo dá o mesmo
+  resultado de antes. O iOS (cabeçalho, resultado v3, juntar as atividades no
+  diário) é de outra sessão.
 
 > RC P08-052, P08-067 e P09-017 — a gramática cobre as três frases exatas, em
 > SQL e em TypeScript. O registro de ponta a ponta está coberto no banco local
 > só com a frase do P08-067. P08-052 e P09-017 passam pela mesma gramática,
-> mas sem teste de ponta a ponta próprio. Nada foi aplicado no staging, e o
-> app (iOS) ainda não manda o cabeçalho: no app, as três frases continuam
-> virando pergunta (pendência da audit 2026-12-09).
+> mas sem teste de ponta a ponta próprio. As migrations estão no staging, mas
+> o servidor publicado não tem a chave ligada, e o app (iOS) ainda não manda o
+> cabeçalho: no app, as três frases continuam virando pergunta (pendência da
+> audit 2026-12-09).

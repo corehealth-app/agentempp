@@ -373,7 +373,72 @@ export function sanitizeExtractedItems(
     const unit = typeof item.unit === 'string' && item.unit.trim() ? item.unit.trim() : null
     result.push({ name, count, unit: count != null ? unit : null, grams_stated: grams })
   }
-  return result
+  return withoutRepeatedQuantity(sourceText, result)
+}
+
+function foodStems(name: string): Set<string> {
+  return new Set(
+    normalize(name)
+      .split(/[^a-z0-9]+/u)
+      .filter((word) => word.length >= 3)
+      .map((word) => word.replace(/(es|s)$/u, '')),
+  )
+}
+
+/**
+ * Quantas vezes o paciente escreveu esse número como quantidade (algarismo ou
+ * palavra). Horário ("às 8h", "8:30") e parte de decimal ("2,5") não contam.
+ */
+function quantityMentions(text: string, value: number): number {
+  const normalized = normalize(text)
+  const forms = [...new Set([String(value), String(value).replace('.', ',')])]
+  let mentions = 0
+  for (const form of forms) {
+    const pattern = new RegExp(String.raw`(?<![\d.,:])${form.replace('.', String.raw`\.`)}(?![\d]|[.,:]\d|\s*(?:h|hs|horas?)(?![a-z]))`, 'gu')
+    mentions += normalized.match(pattern)?.length ?? 0
+  }
+  for (const [word, number] of Object.entries(COUNT_WORDS)) {
+    if (number === value)
+      mentions += normalized.match(new RegExp(String.raw`\b${word}\b(?! pouco)`, 'gu'))?.length ?? 0
+  }
+  return mentions
+}
+
+/**
+ * P09-016 (16/06/2026): "8 guiozas assados na air fryer" virou 16. O extrator
+ * pode devolver o mesmo alimento duas vezes ("guiozas assados" 8 e "guioza" 8):
+ * cada um passa pela conferência do número, e o dia soma o dobro. Quando o
+ * texto diz a quantidade menos vezes do que os itens que a usam, e o nome de um
+ * está contido no do outro, fica só o nome mais completo. "2 pães e 2 pães de
+ * queijo" diz o 2 duas vezes e mantém os dois.
+ */
+function withoutRepeatedQuantity(sourceText: string, items: MealDraftRawItem[]): MealDraftRawItem[] {
+  const quantity = (item: MealDraftRawItem) =>
+    item.count != null ? `c:${item.count}` : item.grams_stated != null ? `g:${item.grams_stated}` : null
+  const entries = items.map((item, index) => ({
+    index,
+    key: quantity(item),
+    value: item.count ?? item.grams_stated ?? 0,
+    stems: foodStems(item.name),
+  }))
+  const dropped = new Set<number>()
+  for (const inner of entries) {
+    for (const outer of entries) {
+      if (inner.index === outer.index || dropped.has(inner.index) || dropped.has(outer.index)) continue
+      if (inner.key == null || inner.key !== outer.key) continue
+      if (inner.stems.size === 0 || ![...inner.stems].every((stem) => outer.stems.has(stem))) continue
+      // Nomes iguais: fica o primeiro. Contido: fica o mais completo.
+      if (inner.stems.size === outer.stems.size && inner.index < outer.index) continue
+      const claims = entries.filter((entry) => !dropped.has(entry.index) && entry.key === inner.key).length
+      // Gramas ditas em kg ("1 kg") também são menção das gramas (1000).
+      const mentions =
+        quantityMentions(sourceText, inner.value) +
+        (inner.key.startsWith('g:') ? quantityMentions(sourceText, inner.value / 1000) : 0)
+      if (mentions >= claims) continue
+      dropped.add(inner.index)
+    }
+  }
+  return items.filter((_, index) => !dropped.has(index))
 }
 
 export function buildDraftCandidates(raw: MealDraftRawItem[]): MealDraftCandidate[] {

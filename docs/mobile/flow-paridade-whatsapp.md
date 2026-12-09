@@ -420,6 +420,16 @@ sugestão de refeição.
 - **Dieta e treino pelo Flow já existem, mas a pessoa não alcança.** O chat livre (`mobile_flow`) monta rascunho de cardápio semanal com lista de compras e rascunho de treino para revisar no Plano (`flow-capabilities.ts:46-69`). Só que na conversa nova esse chat está só leitura (Mais → "Conversas anteriores"). A Onda A (perguntas respondidas pelo Flow com memória) devolve isso à aba Flow. O formato (perguntar hábitos antes? usar fotos?) é pergunta ao Roberto.
 - **Rótulo invertido no doc de cálculo** (P07-125): o código usa muita fome 400, moderada 500, pouca fome 600 (`calc-config.ts:242-246`), como o Roberto ditou. O `docs/CALCULO-MPP.md` §1 dizia "leve 400 / médio 500 / alto 600". O texto foi corrigido nesta branch; o código não mudou.
 
+- **Quantidade escrita dobrada (P09-016, conferido em 09/12/2026).** "8 guiozas assados na air fryer" às 21:23 virou "16 guiozas" no WhatsApp.
+  - No app, um número que o paciente não escreveu já não passa: o motor confere cada contagem e cada grama contra o texto (`sanitizeExtractedItems`).
+  - Sobrava um caminho para o 16: o extrator devolver o mesmo alimento duas vezes ("guiozas assados" 8 e "guioza" 8). Os dois passavam e o dia somava o dobro.
+  - Corrigido nesta branch: quando o texto diz a quantidade menos vezes do que os itens que a usam, e o nome de um está contido no do outro, fica só o nome mais completo. "2 pães e 2 pães de queijo" continua com os dois.
+  - Golden: `audit-12-09-text-count-not-doubled.test.ts`, com a frase exata, o 21:23 como jantar e os casos que não podem ser juntados.
+  - Revisão adversarial (09/12): sem CRITICAL nem HIGH. Dois MEDIUM corrigidos com teste: um horário com o mesmo número ("às 8h", "8:30") contava como menção e salvava a duplicata; gramas ditas em kg não contavam e apagavam um item distinto ("1 kg de arroz e 1 kg de arroz integral").
+  - Ficam sem fusão, do lado seguro (nada é apagado): um "um"/"uma" de outro alimento na mesma frase e nomes em "-ão/-ões". Também fica um LOW: um extrator que copia a contagem para o item vizinho troca o erro de lugar.
+  - Fica de fora: a resposta real do extrator a essa frase (chamada externa) e o peso de guioza por unidade. Sem ele, o rascunho mostra 8 unidades e pede a quantidade (W3).
+- **Exclusão da refeição inteira pela conversa: não é preciso.** A lixeira da C3 recusa o último alimento (`last_item`), mas a tela do registro já apaga a refeição inteira e itens escolhidos (`MealRecordDetailView`, rota `meal-records/[id]`). O app só precisa levar a pessoa até lá.
+
 ### W12 a W15
 
 - **W12, latência e áudio:** medidos na Entrega 0 do plano de fluidez.
@@ -552,7 +562,12 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 - **Verificação:**
   - Postgres local descartável com as 341 migrations anteriores mais esta.
   - `supabase/tests/conversation_meal_item_removal_units.sql`: 6 verificações, no cenário leite 200 mL + whey 1 scoop. A exclusão vale já na revisão 0, e depois do desfazer o whey volta a "1 scoop".
-  - `supabase/tests/conversation_meal_item_removal.sql`: 31 verificações, cobrindo recusas sem efeito, soma do dia, metas e exercício intactos, replay, desfazer exato, prazo, dia fechado, permissões, reset e exclusão de conta.
+  - `supabase/tests/conversation_meal_item_removal.sql`: 41 verificações, cobrindo recusas sem efeito, soma do dia, metas e exercício intactos, replay, desfazer exato, prazo, dia fechado, permissões, reset e exclusão de conta.
+  - Acrescentadas em 09/12, depois da aplicação no staging (só testes, a função não mudou):
+    - refeição levada para ontem: recusa;
+    - troca de tipo antes da exclusão: o desfazer devolve o alimento como jantar, e a troca anterior não se desfaz mais;
+    - correção de quantidade depois da exclusão: fecha o desfazer;
+    - mudança feita fora da conversa: fecha o desfazer sem sobrescrever.
   - Os testes SQL vizinhos (edição, desfazer, placement, diários, painel de unidades, revisão de foto) continuam passando.
   - TS: `conversation-meal-item-removal.test.ts` com 13 testes; suíte do servidor do app com 7.997 testes passando.
 - **Revisão adversarial (09/12/2026):** sem CRITICAL nem HIGH.
@@ -562,15 +577,12 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
   - Publicar o servidor (preview do BFF) e ligar a chave exigem o ok do Eduardo.
   - Cliente antigo (por exemplo, o build 1.0 (4), que manda o cabeçalho de placement mas não o de exclusão) recebe 503 no grupo cuja última operação foi exclusão ou desfazer da exclusão, até a próxima edição.
   - Desligar `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED` como rollback deixa esses grupos e as reconciliações em andamento em 503 para todos. É o mesmo risco da placement e precisa constar no runbook antes de ligar.
-  - Beco do último alimento: com [A, B], excluir A deixa B sem saída pela conversa. B não sai pela exclusão (`last_item`) nem pelo desfazer do registro, que exige a revisão 0. Isso se resolve com "excluir a refeição inteira" (item abaixo).
+  - Último alimento: com [A, B], excluir A deixa B sem saída pela conversa. B não sai pela exclusão (`last_item`) nem pelo desfazer do registro, que exige a revisão 0. A saída é a tela do registro, que já apaga a refeição inteira; o iOS precisa levar a pessoa até lá quando vier `last_item`.
   - O histórico do fio não mostra a exclusão nem o desfazer depois de reabrir o app; os cartões de edições anteriores mantêm os totais antigos.
-  - Faltam testes SQL para:
-    - meia-noite entre excluir e desfazer;
-    - placement antes e depois da exclusão;
-    - exclusão depois de um save.
+  - Falta teste SQL da meia-noite caindo entre excluir e desfazer (pede relógio controlado). O dia já passado está coberto pela refeição levada para ontem.
   - A lixeira por item no iOS (pastas FlowChat e Networking, de outra sessão).
   - "Retirar um item" pela correção do chat (C4) pode usar este mesmo tipo.
-- **Excluir a refeição inteira:** a edição aceita de 1 a 30 itens (`conversation-meal-edit-contracts.ts:68`), então não zera a refeição. Hoje a refeição só some pelo desfazer do registro, dentro dos 5 minutos. Excluir depois disso é uma operação nova, sem migration se reaproveitar o mesmo armazenamento da edição; isso precisa ser confirmado no SQL.
+- **Excluir a refeição inteira (decidido em 09/12/2026): fica na tela do registro.** A conversa só a desfaz nos 5 minutos do registro. Depois disso, a tela do registro (`MealRecordDetailView`, rota `meal-records/[id]`) já apaga a refeição inteira ou itens escolhidos pela mesma função do banco. Uma operação nova na conversa duplicaria isso.
 - **Sem confirmar:** depende do W3. Com estimativa no lugar do bloqueio, a proposta "Ainda não calculado" deixa de aparecer no caminho comum. Não muda contrato.
 
 ### C4 — Correção pelo chat aplicada ao item (serve ao W5)
@@ -746,12 +758,11 @@ Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, 
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
-- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada; `20261209200000_conversation_meal_item_removal.sql`, já aplicada no staging em 09/12) e, possivelmente, excluir a refeição inteira precisam de migration. Todas dependem do ok do Eduardo nomeando o alvo.
+- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada; `20261209200000_conversation_meal_item_removal.sql`, já aplicada no staging em 09/12) precisam de migration. Excluir a refeição inteira não precisa: a tela do registro já faz. Todas dependem do ok do Eduardo nomeando o alvo.
 - **W3:** é mudança de cálculo e depende da medição do Luan.
 - **iOS:** os textos técnicos (W6) e a foto presa em "Lendo anexo…" (W9) estão nos arquivos da sessão principal.
 - **Decisões do Roberto:** as 22 perguntas acima. A W10 depende da pergunta 6 (§2c).
 - **Conferências que pedem teste rodando:**
-  - P09-016: "8 guiozas assados na air fryer" às 21h no roteador;
   - a lista de compras do cardápio na tela;
   - o "xícara" na foto de arroz e feijão;
   - as fotos do corpo e a reavaliação ligadas no build atual.

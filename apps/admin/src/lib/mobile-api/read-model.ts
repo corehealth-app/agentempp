@@ -5,6 +5,7 @@ import {
   loadOfficialDailyState,
   loadOfficialDailyStateWithEnergy,
 } from '@mpp/agent'
+import { patientFacingMealWarning } from '@mpp/agent/patient-facing-warning'
 import {
   ExerciseEnergyRepresentationRequired,
   normalizeProtocol,
@@ -119,7 +120,9 @@ export function sanitizePendingProposal(value: Json) {
         media_asset_id: stringValue(proposal?.source_media_asset_id),
       },
       warnings: Array.isArray(proposal?.userWarnings)
-        ? proposal.userWarnings.filter((warning): warning is string => typeof warning === 'string')
+        ? proposal.userWarnings
+            .filter((warning): warning is string => typeof warning === 'string')
+            .map(patientFacingMealWarning)
         : [],
     }
   }

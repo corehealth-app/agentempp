@@ -49,6 +49,20 @@ describe('mobile read model', () => {
     })
   })
 
+  it('speaks to the person, not about a "paciente" (print 00006085, 23/10/2026)', () => {
+    const proposal = sanitizePendingProposal({
+      kind: 'meal',
+      mealType: 'almoco',
+      items: [],
+      userWarnings: [
+        'Não consegui identificar "carne desfiada com molho e milho" porque veio com vários alimentos juntos. Peça pro paciente descrever cada item separado com a quantidade (ex: "leite 250ml" e "whey 30g"). Não foi possível calcular as calorias desse item ainda.',
+      ],
+    })
+    expect(proposal?.kind === 'meal' ? proposal.warnings : null).toEqual([
+      'Não consegui identificar "carne desfiada com molho e milho" porque veio com vários alimentos juntos. Descreva cada item separado, com a quantidade (ex: "leite 250ml" e "whey 30g"). Não foi possível calcular as calorias desse item ainda.',
+    ])
+  })
+
   it('exposes each item calorie origin exactly as stored: patient value and applied source', () => {
     const proposal = sanitizePendingProposal({
       kind: 'meal',

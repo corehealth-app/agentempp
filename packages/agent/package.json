@@ -21,6 +21,7 @@
     "./registration-feedback-v2": "./src/registration-feedback-v2.ts",
     "./registration-feedback-v3": "./src/registration-feedback-v3.ts",
     "./conversation-meal-intent": "./src/conversation-meal-intent.ts",
+    "./patient-facing-warning": "./src/patient-facing-warning.ts",
     "./reevaluation-photo-disposition": "./src/reevaluation-photo-disposition.ts",
     "./supabase-reevaluation-photo-disposition": "./src/supabase-reevaluation-photo-disposition.ts"
   },

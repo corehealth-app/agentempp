@@ -1,0 +1,154 @@
+# Várias atividades numa mensagem (W10)
+
+Desenho de 09/12/2026. Casos do grupo, com as frases exatas:
+
+- P08-067 (04/06): "fiz 40 min de musculação e 18 min de bike". O WhatsApp
+  registrou só a musculação (339 kcal).
+- P08-052 (02/06): "45 min de musculação e 19 minutos andando de bicicleta".
+  O WhatsApp registrou só a musculação (382 kcal).
+- P09-017 (16/06): "42 minutos de musculação e 20 min de bicicleta". O
+  WhatsApp registrou os dois, mas perguntou se a mensagem tinha vindo em
+  dobro.
+
+**No app hoje:** a gramática de treino (`conversation_workout_report_v2`) só
+prova uma atividade. A mensagem vira a pergunta "Qual atividade você
+realizou e por quantos minutos?", e nada é gravado. A bicicleta não some,
+mas a musculação também não entra.
+
+## Decisão de desenho: uma atividade = um comando de treino
+
+Hoje uma mensagem da conversa (intake) reserva UM comando filho, e esse
+comando grava UM treino. O id do registro é o id do comando, e o recibo, a
+edição, o desfazer, o diário e as bolhas tratam um treino só.
+
+Há dois caminhos:
+
+| | A. Um comando grava N treinos | **B. N comandos, um treino cada** |
+|---|---|---|
+| Gravação, recibo, edição, desfazer, reconciliação | mudam todos (a tabela de efeitos tem um treino por comando) | **não mudam** |
+| Recibo `registration.feedback.v3` e bolhas | treino vira lista | um recibo por atividade, como hoje |
+| O que muda | o núcleo do treino | a entrada da conversa: reservar N filhos e devolver N resultados |
+
+**Escolha: B.** Cada atividade passa pelo mesmo caminho já provado de um
+treino. O que é novo fica concentrado na entrada da conversa.
+
+## Parte 1 — a gramática (pronta, não aplicada)
+
+`supabase/migrations/20261210000000_conversation_workout_activities_v3.sql`
+cria só funções puras, que nada chama ainda:
+
+- `private.conversation_workout_activities_v3(texto, catálogo)` devolve de 1
+  a 4 atividades, ou a pergunta.
+- `private.conversation_workout_report_v3(contexto, hash)` usa as mesmas
+  unidades (texto, legenda, contexto, transcrição) e o mesmo filtro de "não
+  realizado" da v2. Todas as unidades precisam dar a mesma lista.
+
+Regras:
+
+- **Onde separa:** em ", " ou " e " só quando o pedaço seguinte começa por
+  duração ou verbo de movimento, ou quando o anterior termina em duração.
+  "bíceps e tríceps", "peito e tríceps" e "1h e 30 min" continuam inteiros.
+- **Cada pedaço:** passa pelo mesmo `clause_v2` de hoje, e o "fiz" do começo
+  vale para todos.
+- **Sem verbo:** só vale a lista "<duração> de <atividade> e <duração> de
+  <atividade>" (P08-052, P09-017). Uma atividade sozinha sem verbo ("40 min
+  de musculação hoje") continua perguntando, como na v2.
+- **Apelidos do grupo:** "bike" vira bicicleta. "andando de bicicleta" e
+  "pedalando" viram bicicleta; "caminhando" vira caminhada; "correndo",
+  corrida; "nadando", natação.
+- **A mensagem inteira pergunta quando:**
+  - algum pedaço não prova;
+  - um item não tem catálogo único, ou é "outro";
+  - falta duração, ou ela passa de 1.440 min;
+  - duas atividades são da mesma família: força, bicicleta, a pé, luta,
+    pilates ou alongamento. São apelidos ou uma contida na outra
+    ("musculação e peito", "esteira e corrida", "spinning e bike"), e somar as
+    duas contaria o mesmo esforço duas vezes;
+  - o genérico "cardio"/"aeróbico" vem com outra atividade;
+  - a soma passa de 1.440 min;
+  - há mais de 4 atividades.
+  Nunca grava uma parte e esquece a outra.
+- **Teste:** `supabase/tests/conversation_workout_activities_v3.sql`, com 41
+  verificações no Postgres local e o catálogo das migrations. Inclui as três
+  frases exatas do grupo.
+- **Revisão adversarial (09/12/2026):** cerca de 230 frases contra o
+  catálogo real, sem CRITICAL nem HIGH. Nenhuma frase gravou atividade não
+  feita nem trocou duração entre atividades.
+  - Corrigidos os MEDIUM: apelidos e atividades contidas viravam dois
+    treinos; uma atividade sem verbo valia; a soma não tinha teto. Também a
+    vírgula decimal ("1,5 h").
+  - Fica, do lado seguro: negação ou futuro em UMA parte ("fiz 40 min de
+    musculação e amanhã vou de bike") descarta a mensagem toda
+    (`not_reported`, como na v2). A pessoa repete a parte feita.
+  - Não aceitas, todas perguntam: "uma hora", "1h e meia", "1:30", "mins",
+    "1h e 30" sem unidade, ", e" antes de um nome. "corrida leve" pergunta
+    por causa da regra de intensidade da v2.
+
+## Parte 2 — a ligação (desenho; não escrita)
+
+1. **Quem pede.** O app novo manda `X-Conversation-Workout-Activities: 1` ao
+   criar a mensagem. A admissão grava isso na entrada
+   (`conversation_intake_ids`, coluna nova e imutável), porque a separação é
+   decidida depois, no selo, às vezes numa recuperação feita por outro
+   aparelho. Entrada sem a marca segue a v2 de hoje, byte a byte. A chave no
+   servidor é `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED`.
+2. **O selo** (`seal_conversation_intake_routing`), quando a decisão é
+   `workout.report` e a entrada tem a marca:
+   - roda a `report_v3` no contexto capturado;
+   - com N ≥ 2 atividades prontas, admite N comandos filhos na MESMA
+     transação. O primeiro usa o filho já reservado. Os outros têm ids
+     derivados de forma determinística de (dono, entrada, índice) e passam
+     pela mesma cerca de nomes (`conversation_intake_namespace_fence`);
+   - a seleção vira `conversation.intake-selection.v3`, com `commands[]`. O
+     `command` continua sendo o primeiro, para quem lê a v1/v2;
+   - o limite de 10 identidades por minuto conta os N. Se não couber, a
+     mensagem inteira responde `rate_limited`, sem filho criado.
+3. **O comando filho** ganha `activity: {index, count}` na entrada.
+   `assert_conversation_workout_input` aceita a chave nova só com
+   0 ≤ index < count ≤ 4. O hash da entrada inclui a parte, então os N filhos
+   têm hashes diferentes.
+4. **Preparo e commit** ganham `report_version = 3`:
+   - a prova do filho é `report_v3(...)->activities[index]`, devolvida no
+     MESMO formato da v2 (`activity`, `evidence`);
+   - `count` diferente do número de atividades é `semantic_conflict`;
+   - o commit, o recibo, a edição, o desfazer e a reconciliação ficam como
+     estão, só despachando pela versão (o mesmo gancho da v2).
+5. **O motorista da entrada** (`conversation-intake-driver.ts`):
+   - envia os filhos em ordem;
+   - devolve `conversation.intake-result.v3` com `results[]`, um por
+     atividade;
+   - a leitura e a reconciliação percorrem todos os filhos. Cada filho é
+     idempotente pelo próprio id, então reenviar a mensagem não duplica (o
+     "mandou duas vezes?" do P09-017 não acontece).
+6. **Gravação parcial.** Os filhos são admitidos juntos, mas cada um grava no
+   seu commit. Se o dia fechar entre um e outro, o primeiro fica gravado e o
+   segundo responde `day_changed`, como uma mensagem isolada responderia
+   hoje. O app mostra o resultado de cada um.
+7. **Bolhas e diário.**
+   - Cada atividade tem o seu recibo e as suas bolhas de registro.
+   - O card do dia aparece uma vez, no último resultado.
+   - O comentário de educação (C2) sai por recibo; no máximo um é gerado por
+     requisição.
+   - O diário já lista os treinos por comando.
+8. **iOS:** mandar o cabeçalho, aceitar a v3 do resultado e mostrar N
+   registros.
+
+## Decisões que ficam com o Eduardo
+
+1. Aceitar a lista sem verbo ("42 minutos de musculação e 20 min de
+   bicicleta"), como o WhatsApp. É o que faz P08-052 e P09-017 passarem.
+2. Duas atividades da mesma família ("musculação e abdominal", "corrida e
+   esteira"): perguntar (desenho atual) ou gravar dois treinos.
+3. O limite de 4 atividades por mensagem.
+4. A gravação parcial do item 6, em vez de tudo ou nada.
+
+## Para aplicar
+
+- **Parte 1:** é só funções, sem efeito. Pode ir para o staging junto com a
+  parte 2, com o ok do Eduardo nomeando `xitugspwfxkcluxvrdeg`.
+- **Parte 2:** é migration no selo, na admissão e no preparo, mais o servidor
+  e o iOS. Não está escrita.
+
+> RC P08-052, P08-067 e P09-017 — a gramática cobre as três frases exatas;
+> o registro de ponta a ponta (parte 2) NÃO coberto nesta mudança
+> (pendência da audit 2026-12-09).

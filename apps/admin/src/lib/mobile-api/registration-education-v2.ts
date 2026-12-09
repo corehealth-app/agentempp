@@ -24,7 +24,9 @@ import {
 } from '@mpp/agent/flow-registration-education'
 import type { RegistrationFeedbackV3 } from '@mpp/agent/registration-feedback-v3'
 import type { ServiceClient } from '@mpp/db'
-import { OpenRouterLLM } from '@mpp/providers'
+// The llm subpath only: the package root also exports vision, which the
+// readonly workout routes must not carry (source-surface test).
+import { OpenRouterLLM } from '@mpp/providers/llm'
 import { z } from 'zod'
 
 export const REGISTRATION_EDUCATION_V2_ENV = 'MOBILE_REGISTRATION_EDUCATION_V2_ENABLED'

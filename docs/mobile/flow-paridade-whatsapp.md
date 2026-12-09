@@ -303,6 +303,17 @@ porque outra sessão os edita.
 atrás de uma lista proibida (paciente, match, streak, onboarding, TDEE, BMR,
 MPP, consolidado, data ISO).
 
+**Conferido no servidor em 09/12/2026:** os únicos textos da conversa com
+palavra proibida são os cabeçalhos "Progresso consolidado no momento do
+registro" e "O bloco consolidado não se aplicava…" das seções históricas
+(`conversation-feedback-presentation-v2.ts` e
+`conversation-meal-feedback-presentation.ts`), e o card do iOS não os mostra:
+ele pega só a linha "Bloco 7.700:" e a de "Saldo total já consolidado:", e
+reconhece essa última pelo texto exato. "Saldo total já consolidado" e "dias
+consolidados" que a pessoa vê saem do próprio iOS
+(`RegistrationFeedbackV2/V3Presentation.swift`). Trocar o texto no servidor
+sozinho tiraria a linha do card; a troca é do iOS, junto com o servidor.
+
 ### W7 — Bom dia com o balanço de ontem e o bloco
 
 **Pedido:**
@@ -504,7 +515,7 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 
 ### C3 — Excluir item e registrar sem confirmar (serve ao W4)
 
-- **Excluir item:** é a edição ligada que já existe (`conversation-meal-edit-*`), salva com a lista sem o item. O servidor não ganha rota nova. O app ganha a lixeira ao lado do lápis.
+- **Excluir item:** a edição ligada que já existe (`conversation-meal-edit-*`) não exclui. O `save` troca UM registro (`record_id`) por 1 a 30 itens, e não existe "salvar sem o item". Existe `DELETE /api/mobile/v1/meal-records/{id}` com `item_ids` (a tela de Alimentação do iOS usa), mas ele apaga `meal_logs` fora do histórico de edição da conversa. A edição ligada chama `mutate_mobile_confirmed_meal` com `PATCH` e grava antes e depois para o desfazer (`20261104060639_conversation_meal_direct_edit_undo.sql`); um item apagado por fora pode quebrar esse desfazer e o card. Por isso a lixeira na conversa precisa de um tipo novo na edição ligada (`remove`, chamando a mesma função com `DELETE` e gravando a auditoria), e isso é migration: precisa do ok do Eduardo. É o mesmo tipo que tiraria "retirar um item" da C4 do lápis. (Conferido no código em 09/12/2026; a versão anterior deste item estava errada.)
 - **Excluir a refeição inteira:** a edição aceita de 1 a 30 itens (`conversation-meal-edit-contracts.ts:68`), então não zera a refeição. Hoje a refeição só some pelo desfazer do registro, dentro dos 5 minutos. Excluir depois disso é uma operação nova, sem migration se reaproveitar o mesmo armazenamento da edição; isso precisa ser confirmado no SQL.
 - **Sem confirmar:** depende do W3. Com estimativa no lugar do bloqueio, a proposta "Ainda não calculado" deixa de aparecer no caminho comum. Não muda contrato.
 
@@ -681,7 +692,7 @@ Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, 
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
-- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem e, possivelmente, excluir a refeição inteira precisam de migration. Todas dependem do ok do Eduardo nomeando o alvo.
+- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada) e, possivelmente, excluir a refeição inteira precisam de migration. Todas dependem do ok do Eduardo nomeando o alvo.
 - **W3:** é mudança de cálculo e depende da medição do Luan.
 - **iOS:** os textos técnicos (W6) e a foto presa em "Lendo anexo…" (W9) estão nos arquivos da sessão principal.
 - **Decisões do Roberto:** as 22 perguntas acima. A W10 depende da pergunta 6 (§2c).

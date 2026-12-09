@@ -111,8 +111,15 @@ funcionou:
     já existentes (fixações de compilação). Uma falha nova, a da leitura de
     imagem nas rotas de treino, foi corrigida em `0c5c4f1c`.
   - Recibos em `/private/tmp/performe-flow-paridade-w10/`.
-  - Ainda sem build de iPhone amarrado a ele: o app do Roberto continua no
-    deploy antigo e não muda.
+  - **Build 95** amarrado a ele, fonte `52d7557f`, assinatura conferida,
+    instalado no iPhone do Eduardo pelo cabo em 09/12. O código do iOS é o
+    mesmo do build 94, então a tela é a mesma: o build só troca o servidor.
+    Saiu do plist privado de chaves (`--previous-keys … --team K6942ZJTV6`).
+    Recibos do deploy copiados para `~/Library/Caches/performe-qa/bff-paridade-w10/`
+    (o `app-READY.json` foi refeito no formato que o script confere:
+    `health: PASS` e as sondas 401/401/gru1). Build em
+    `~/Library/Caches/performe-qa/build95-paridade/`. Não foi ao TestFlight:
+    o app do Roberto continua no deploy antigo.
 
 - Preview da **Onda A da paridade com o WhatsApp**:
   - Deploy **`dpl_DCANNzWXL2dkNb1dHYbwSRN3BQmc`** (`agentempp-mobile-bff-staging-ik42zxgnp-…`), fonte `63d6568a` (branch `claude/flow-paridade-whatsapp-5e4433`, que contém a Entrega 0 `9379786f`).

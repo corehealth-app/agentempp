@@ -27,11 +27,16 @@ import { createConversationIntakeSessionService } from './conversation-intake-se
 import { conversationMealCommandsEnabled } from './conversation-meal-command-routes'
 import { createConversationMealReadonlyRuntime } from './conversation-meal-readonly-runtime'
 import {
+  attachConversationTurnDraft,
+  CONVERSATION_TURN_DRAFTS_HEADER,
   CONVERSATION_TURNS_HEADER,
+  conversationTurnDraftsRequested,
   conversationTurnRepliesRequested,
 } from './conversation-turn-replies'
 import { conversationWorkoutCommandsEnabled } from './conversation-workout-command-routes'
 import { workoutHash, workoutUUID } from './conversation-workout-contracts'
+import { createSupabaseCurrentFlowDraftLookup } from './current-flow-draft-shortcut'
+import type { FlowDraftLookup } from './flow-chat-service'
 import { MobileApiError, mobileSuccess, readJsonBody } from './http'
 import { createMobileRoute, createMobileRouteWithContext, type MobileRouteRuntime } from './route'
 
@@ -59,6 +64,8 @@ export interface ConversationIntakeRoutePorts {
   readonly session?: (
     db: ServiceClient,
   ) => Pick<ReturnType<typeof createConversationIntakeSessionService>, 'read'>
+  /** The plan draft a conversation turn created, for clients that ask for it. */
+  readonly turnDrafts?: (db: ServiceClient, owner: string) => FlowDraftLookup
 }
 interface IntakeRouteContext {
   params: Promise<{ intakeId: string }>
@@ -73,6 +80,7 @@ function response(
   selectedMedia: ConversationIntakeMediaNegotiation = 'legacy',
   turns = false,
   earlierMealReceiptsSupported = false,
+  turnDrafts = false,
 ) {
   const waiting =
     result.status === 'pending' ||
@@ -83,6 +91,7 @@ function response(
     headers.Vary ?? 'Authorization',
     ...(selectedMedia === '1' ? ['X-Conversation-Media-Provenance'] : []),
     ...(turns ? [CONVERSATION_TURNS_HEADER] : []),
+    ...(turns ? [CONVERSATION_TURN_DRAFTS_HEADER] : []),
     ...(earlierMealReceiptsSupported ? [CONVERSATION_MEAL_DATES_HEADER] : []),
   ].join(', ')
   return mobileSuccess(result, requestId, waiting ? 202 : 200, {
@@ -94,6 +103,7 @@ function response(
         }
       : {}),
     ...(turns ? { [CONVERSATION_TURNS_HEADER]: '1' } : {}),
+    ...(turnDrafts ? { [CONVERSATION_TURN_DRAFTS_HEADER]: '1' } : {}),
     ...(earlierMealReceiptsSupported ? { [CONVERSATION_MEAL_DATES_HEADER]: '1' } : {}),
     Vary: vary,
   })
@@ -175,6 +185,23 @@ export function createConversationIntakeRoutes(
           'Conversation intake capability is unavailable',
         )
     }
+  const turnDrafts =
+    ports.turnDrafts?.bind(ports) ??
+    ((db: ServiceClient, owner: string) => createSupabaseCurrentFlowDraftLookup(db, owner))
+  async function respondWithDrafts(
+    context: { request: Request; supabase: ServiceClient; auth: MobileAuthContext },
+    turns: boolean,
+    result: Reply,
+    ...rest: Parameters<typeof response> extends [Reply, ...infer R] ? R : never
+  ) {
+    const drafts = conversationTurnDraftsRequested(context.request.headers, turns)
+    const owner = context.auth.userId
+    const projected = drafts
+      ? await attachConversationTurnDraft(result, owner, turnDrafts(context.supabase, owner))
+      : result
+    const [requestId, selected, selectedMedia, negotiatedTurns, earlier] = rest
+    return response(projected, requestId, selected, selectedMedia, negotiatedTurns, earlier, drafts)
+  }
   const routes = {
     SESSION: createMobileRoute(async (context) => {
       available()
@@ -208,7 +235,9 @@ export function createConversationIntakeRoutes(
         earlierMealReceiptsSupported =
           context.request.headers.get(CONVERSATION_MEAL_DATES_HEADER) === '1'
       available()
-      return response(
+      return respondWithDrafts(
+        context,
+        turns,
         await (earlierMealReceiptsSupported
           ? service(context.supabase, context.auth, original, turns, true).submit(
               bound,
@@ -250,7 +279,9 @@ export function createConversationIntakeRoutes(
         earlierMealReceiptsSupported =
           context.request.headers.get(CONVERSATION_MEAL_DATES_HEADER) === '1'
       available()
-      return response(
+      return respondWithDrafts(
+        context,
+        turns,
         await (earlierMealReceiptsSupported
           ? service(context.supabase, context.auth, original, turns, true).read(
               selected,

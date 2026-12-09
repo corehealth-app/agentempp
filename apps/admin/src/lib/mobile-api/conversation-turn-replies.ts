@@ -30,6 +30,8 @@ import {
   createSupabaseFlowChatStore,
   type FlowAgent,
   type FlowChatStore,
+  type FlowDraftLookup,
+  type FlowTurnDraft,
   scopedFlowProviderMessageId,
   scopedReplyProviderMessageId,
   sendFlowMessage,
@@ -85,6 +87,57 @@ async function withinFlowBudget<T>(work: Promise<T>, ms = CONVERSATION_FLOW_AGEN
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * C-draft (2026-12-09): a client that can show the plan-draft button asks for
+ * it with this header, on top of the turn replies. Only then the intake result
+ * carries `conversation.turn-reply.v2` with the draft this turn created and
+ * that is still open for review. Clients without it keep v1 byte for byte:
+ * the current iOS decoder rejects any other key in the reply.
+ */
+export const CONVERSATION_TURN_DRAFTS_HEADER = 'X-Conversation-Turn-Drafts'
+export function conversationTurnDraftsRequested(headers: Pick<Headers, 'get'>, turns: boolean) {
+  return turns && headers.get(CONVERSATION_TURN_DRAFTS_HEADER) === '1'
+}
+export interface ConversationTurnReplyV2 {
+  readonly schema: 'conversation.turn-reply.v2'
+  readonly text: string
+  readonly draft: FlowTurnDraft | null
+}
+
+/** The draft comes from the database, bound to this owner and this turn, and
+ * only while it can still be reviewed. Any lookup failure leaves it out. */
+export async function attachConversationTurnDraft<T extends object>(
+  result: T,
+  owner: string,
+  lookup: FlowDraftLookup,
+): Promise<T> {
+  const view = result as {
+    readonly status?: unknown
+    readonly intake?: ConversationIntakeBinding | null
+    readonly turn_reply?: { readonly text: string }
+  }
+  const current = view.turn_reply
+  if (view.status !== 'not_recorded' || !current || !view.intake) return result
+  const intake = view.intake
+  if (intake.owner_id !== owner) throw new Error('Flow owner changed')
+  let draft: FlowTurnDraft | null = null
+  try {
+    const found = await lookup.findForTurn(
+      owner,
+      scopedFlowProviderMessageId(owner, turnKey(intake)),
+    )
+    draft = found ? { id: workoutUUID.parse(found.id), domain: found.domain } : null
+  } catch {
+    draft = null
+  }
+  const upgraded: ConversationTurnReplyV2 = {
+    schema: 'conversation.turn-reply.v2',
+    text: textSchema.parse(current.text),
+    draft,
+  }
+  return Object.freeze({ ...result, turn_reply: Object.freeze(upgraded) })
 }
 
 const textSchema = workoutText(2000)

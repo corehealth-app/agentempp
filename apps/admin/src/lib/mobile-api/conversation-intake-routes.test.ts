@@ -113,11 +113,122 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
       const candidate = fixture()
       const selected = await candidate.routes.POST(make())
       expect(selected.headers.get('X-Conversation-Turns')).toBe('1')
-      expect(selected.headers.get('Vary')).toBe('Authorization, X-Conversation-Turns')
+      expect(selected.headers.get('Vary')).toBe(
+        'Authorization, X-Conversation-Turns, X-Conversation-Turn-Drafts',
+      )
+      expect(selected.headers.get('X-Conversation-Turn-Drafts')).toBeNull()
       expect(candidate.submit).toHaveBeenCalledWith(bound, 'legacy', 'legacy', true)
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+  describe('plan draft in the conversation reply (X-Conversation-Turn-Drafts)', () => {
+    const binding = {
+      owner_id: bound.ownerId,
+      intake_id: bound.intakeId,
+      input_hash: bound.inputHash,
+      epoch: writerEpoch,
+      admitted_at: '2026-12-09T13:00:00Z',
+    }
+    const draftId = '198c0000-0000-4000-8000-0000000000d1'
+    function answered() {
+      return {
+        schema: 'conversation.intake-result.v1',
+        status: 'not_recorded',
+        intake: binding,
+        source_hash: 'a'.repeat(64),
+        decision_hash: 'b'.repeat(64),
+        reason: 'question',
+        turn_reply: {
+          schema: 'conversation.turn-reply.v1',
+          text: "Sua sugestão está pronta em 'Revisar sugestão'.",
+        },
+      }
+    }
+    function withDrafts(findForTurn: (owner: string, turn: string) => Promise<unknown>) {
+      const h = fixture()
+      h.submit.mockResolvedValue(answered())
+      h.read.mockResolvedValue(answered())
+      const lookup = { findForTurn: vi.fn(findForTurn) }
+      const turnDrafts = vi.fn(() => lookup as never)
+      const routes = createConversationIntakeRoutes(
+        { service: h.service, session: h.session, enabled: h.enabled, turnDrafts },
+        h.runtime,
+      )
+      return { ...h, routes, lookup, turnDrafts }
+    }
+    async function call(
+      routes: ReturnType<typeof createConversationIntakeRoutes>,
+      method: 'POST' | 'GET',
+      extra: Record<string, string>,
+    ) {
+      const req = request(method, bound.input, extra)
+      return method === 'POST'
+        ? routes.POST(req)
+        : routes.GET(req, { params: Promise.resolve({ intakeId: bound.intakeId }) })
+    }
+
+    it.each([
+      'POST',
+      'GET',
+    ] as const)('carries the draft this turn created as turn-reply v2 on %s', async (method) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withDrafts(async () => ({ id: draftId, domain: 'nutrition' }))
+        const response = await call(h.routes, method, {
+          'X-Conversation-Turns': '1',
+          'X-Conversation-Turn-Drafts': '1',
+        })
+        const body = await response.json()
+        expect(response.headers.get('X-Conversation-Turn-Drafts')).toBe('1')
+        expect(body.data.turn_reply).toEqual({
+          schema: 'conversation.turn-reply.v2',
+          text: "Sua sugestão está pronta em 'Revisar sugestão'.",
+          draft: { id: draftId, domain: 'nutrition' },
+        })
+        expect(h.turnDrafts).toHaveBeenCalledWith(h.db, candidateAuth.userId)
+        expect(h.lookup.findForTurn).toHaveBeenCalledWith(
+          candidateAuth.userId,
+          `mobile_flow/${candidateAuth.userId}/intake/${writerEpoch}/${bound.intakeId}`,
+        )
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it('answers draft null when the lookup fails or finds nothing', async () => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        for (const find of [async () => null, async () => Promise.reject(new Error('down'))]) {
+          const h = withDrafts(find)
+          const body = await (
+            await call(h.routes, 'POST', {
+              'X-Conversation-Turns': '1',
+              'X-Conversation-Turn-Drafts': '1',
+            })
+          ).json()
+          expect(body.data.turn_reply.schema).toBe('conversation.turn-reply.v2')
+          expect(body.data.turn_reply.draft).toBeNull()
+        }
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it('keeps v1 byte for byte for clients that do not ask, or without turn replies', async () => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withDrafts(async () => ({ id: draftId, domain: 'training' }))
+        const v1 = await (await call(h.routes, 'POST', { 'X-Conversation-Turns': '1' })).json()
+        expect(v1.data.turn_reply).toEqual(answered().turn_reply)
+        const noTurns = await call(h.routes, 'POST', { 'X-Conversation-Turn-Drafts': '1' })
+        expect(noTurns.headers.get('X-Conversation-Turn-Drafts')).toBeNull()
+        expect((await noTurns.json()).data.turn_reply).toEqual(answered().turn_reply)
+        expect(h.lookup.findForTurn).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
   })
   it.each([
     'POST',

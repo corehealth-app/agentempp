@@ -64,6 +64,41 @@ O script:
 
 A pasta `--out` precisa ficar fora do repositório.
 
+## Como publicar o preview do BFF (refeito em 09/12/2026)
+
+O script de publicação do Codex não existe mais neste Mac. O caminho que
+funcionou:
+
+1. `npx vercel@latest login` com a conta **gestao-9664** (outra conta não
+   enxerga o time; a API responde `forbidden`).
+2. Pacote só com o que o servidor usa, a partir de um commit:
+   `git archive HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml
+   turbo.json tsconfig.base.json biome.json apps/admin apps/mobile-bff
+   apps/cli/package.json packages scripts/package.json eval/package.json`.
+   **Nunca a raiz inteira:** ela tem planilhas com dados de pacientes
+   versionadas. Grave o sha256 do pacote em `ATTEMPT.json`.
+3. Do diretório extraído, com `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` do BFF:
+   `vercel deploy --target preview --local-config apps/mobile-bff/vercel.json
+   --archive=tgz` mais as configurações que existem só no deploy (não no
+   projeto): `MOBILE_CONVERSATION_{PHOTOS,EARLIER_MEALS,MEAL_PLACEMENT,
+   MEDIA_PROTOCOL,PRIVATE_CATALOG,PROCESSING_BRIDGE,TURN_REPLIES}_ENABLED=true`,
+   `MOBILE_TRAINING_{EXECUTION,COMPLETION}_ENABLED=true`,
+   `MOBILE_FLOW_MEAL_GAP_PUSH_ENABLED=true`,
+   `MOBILE_FLOW_APNS_TOPIC=<bundle do app de avaliação>`,
+   `MOBILE_JOURNEY_SOCIAL_ENABLED=false`, `MOBILE_FLOW_INTAKE_PROFILE=1`,
+   `PERFORME_QA_OPENROUTER_OVERRIDE=1`. Os nomes foram conferidos contra o
+   deploy `dpl_BoEW…` pela API; os valores vêm do código (a API não os mostra).
+4. Conferir `x-vercel-id` com `gru1::gru1`, 401 sem token, e gravar
+   `app-DEPLOYMENT.json` e `app-READY.json` para o `--bff-*` do script.
+
+## Estado em 09/12/2026
+
+- Preview novo **`dpl_7VJVAR1TsqiSJYB4oXmBNvW7rwDw`**
+  (`agentempp-mobile-bff-staging-j4m3ouh3v-…`), fonte `9379786f` (Entrega 0
+  do plano de fluidez, com a observabilidade de visão), gru1, READY. Recibos
+  em `/private/tmp/performe-flow-fluidez-e0/`. Ainda sem build de iPhone
+  amarrado a ele.
+
 ## Estado em 08/12/2026
 
 - Último build encontrado: **93** (04/12), fonte `d4484c08`, amarrado ao

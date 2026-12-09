@@ -6,10 +6,13 @@ import {
 } from '@mpp/agent/chat-record-correction'
 import type { ServiceClient } from '@mpp/db'
 import { OpenRouterLLM } from '@mpp/providers'
+import { z } from 'zod'
 import type { MobileAuthContext } from './auth'
-import type {
-  CapturedConversationIntakeSource,
-  ConversationIntakeBinding,
+import {
+  bindConversationIntake,
+  type CapturedConversationIntakeSource,
+  type ConversationIntakeBinding,
+  conversationIntakeBindingSchema,
 } from './conversation-intake-contracts'
 import { conversationIntakeDiscourse } from './conversation-intake-router'
 import { workoutText, workoutUUID } from './conversation-workout-contracts'
@@ -156,14 +159,74 @@ export interface ConversationTurnReplyV3 {
   readonly draft: FlowTurnDraft | null
   readonly correction: ConversationCorrectionProposal | null
 }
+/** What the conversation shows for a voice note sent without a caption. */
+export const FLOW_AUDIO_NOTE_LABEL = 'Mensagem de áudio'
+
 /** The words the person sent in this turn, as the Flow stored them. For a
- * voice note without a caption that is the media label, not the transcript,
- * so a spoken correction gets `correction: null` (pending, see the parity doc). */
+ * voice note without a caption that is the media label, so `findSpokenText`
+ * reads the transcript of that note: the intake names the asset, and only an
+ * owned, processed audio note with no caption or context counts. */
 export interface FlowInboundTextLookup {
   findText(owner: string, providerMessageId: string): Promise<string | null>
+  findSpokenText?(intake: ConversationIntakeBinding): Promise<string | null>
 }
+const spokenIntakeRead = z
+  .object({
+    action: z.literal('available'),
+    intake: conversationIntakeBindingSchema.passthrough(),
+    source_input: z.unknown(),
+  })
+  .passthrough()
+const spokenAsset = z
+  .object({
+    kind: z.literal('audio_note'),
+    status: z.literal('processed'),
+    context_text: z.null(),
+    processing_result: z.object({ text: workoutText(2000) }).passthrough(),
+  })
+  .passthrough()
 export function createSupabaseFlowInboundTextLookup(db: ServiceClient): FlowInboundTextLookup {
   return Object.freeze({
+    async findSpokenText(intake: ConversationIntakeBinding) {
+      const rpc = db.rpc as unknown as (
+        this: ServiceClient,
+        name: string,
+        args: Record<string, string>,
+      ) => Promise<{ data: unknown; error: unknown }>
+      const { data, error } = await rpc.call(db, 'read_conversation_intake', {
+        p_user_id: intake.owner_id,
+        p_intake_id: intake.intake_id,
+        p_input_hash: intake.input_hash,
+        p_expected_epoch: intake.epoch,
+      })
+      if (error) throw new Error('Flow input unavailable')
+      const read = spokenIntakeRead.safeParse(data)
+      if (
+        !read.success ||
+        read.data.intake.owner_id !== intake.owner_id ||
+        read.data.intake.intake_id !== intake.intake_id ||
+        read.data.intake.input_hash !== intake.input_hash ||
+        read.data.intake.epoch !== intake.epoch
+      )
+        return null
+      const bound = bindConversationIntake(
+        intake.owner_id,
+        `cintake1:${intake.intake_id}`,
+        read.data.source_input,
+      )
+      if (bound.inputHash !== intake.input_hash) return null
+      const source = bound.input.source
+      if (source.channel !== 'media' || source.caption !== undefined) return null
+      const asset = await db
+        .from('media_assets')
+        .select('kind,status,context_text,processing_result')
+        .eq('user_id', intake.owner_id)
+        .eq('id', source.media_asset_id)
+        .maybeSingle()
+      if (asset.error) throw new Error('Flow input unavailable')
+      const spoken = spokenAsset.safeParse(asset.data)
+      return spoken.success ? spoken.data.processing_result.text : null
+    },
     async findText(owner: string, providerMessageId: string) {
       const { data, error } = await db
         .from('messages')
@@ -225,7 +288,16 @@ export async function attachConversationTurnDraft<T extends object>(
     if (view.reason === 'correction_request' && current.text === CHAT_RECORD_CORRECTION_REPLY) {
       try {
         const sent = await withinFlowBudget(
-          inbound.findText(owner, scopedFlowProviderMessageId(owner, turnKey(intake))),
+          (async () => {
+            const stored = await inbound.findText(
+              owner,
+              scopedFlowProviderMessageId(owner, turnKey(intake)),
+            )
+            // A voice note: the correction is in what the person said.
+            return stored === FLOW_AUDIO_NOTE_LABEL && inbound.findSpokenText
+              ? inbound.findSpokenText(intake)
+              : stored
+          })(),
           TURN_DRAFT_LOOKUP_BUDGET_MS,
         )
         const asked = typeof sent === 'string' ? parseChatRecordCorrection(sent) : null
@@ -312,7 +384,7 @@ function incoming(source: CapturedConversationIntakeSource) {
   const media = source.context.media
   const audio = media?.kind === 'audio_note'
   const caption = input.caption
-  const display = caption ?? (audio ? 'Mensagem de áudio' : 'Foto enviada')
+  const display = caption ?? (audio ? FLOW_AUDIO_NOTE_LABEL : 'Foto enviada')
   // Pass the same validated text and visual observations used by the router.
   // The shared chat store receives only the caption or a media label.
   const { sources } = conversationIntakeDiscourse(source)

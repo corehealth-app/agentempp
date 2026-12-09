@@ -316,12 +316,16 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
       findText: (owner: string, id: string) => Promise<string | null>,
       env: Record<string, string> = { MOBILE_CONVERSATION_CORRECTION_PROPOSALS: 'true' },
       result = corrected(),
+      spoken?: (intake: unknown) => Promise<string | null>,
     ) {
       const h = fixture()
       h.submit.mockResolvedValue(result)
       h.read.mockResolvedValue(result)
       const drafts = { findForTurn: vi.fn(async () => null) }
-      const inbound = { findText: vi.fn(findText) }
+      const inbound = {
+        findText: vi.fn(findText),
+        ...(spoken ? { findSpokenText: vi.fn(spoken) } : {}),
+      }
       const turnInbound = vi.fn(() => inbound)
       const routes = createConversationIntakeRoutes(
         {
@@ -416,6 +420,66 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
         const body = await (await call(h.routes, 'POST')).json()
         expect(body.data.turn_reply.schema).toBe('conversation.turn-reply.v3')
         expect(body.data.turn_reply.correction).toBeNull()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    // C4, correção falada: a mesma frase do 16/07 dita num áudio sem legenda.
+    // > RC C4 — o grupo não tem print de correção falada; esta é a frase
+    // > digitada do 16/07 como variante falada (pendência da audit 2026-12-09).
+    it.each([
+      'POST',
+      'GET',
+    ] as const)('a voice note "Digo, salame por calabresa" gets the swap from its transcript on %s', async (method) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withCorrections(
+          async () => 'Mensagem de áudio',
+          undefined,
+          undefined,
+          async () => 'Digo, salame por calabresa',
+        )
+        const body = await (await call(h.routes, method)).json()
+        expect(body.data.turn_reply.correction).toEqual({
+          schema: 'conversation.correction-proposal.v1',
+          kind: 'replace',
+          from: 'salame',
+          to: 'calabresa',
+          meal_type: null,
+        })
+        expect(h.inbound.findSpokenText).toHaveBeenCalledWith(binding)
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it.each([
+      ['the transcript is not a swap', async (): Promise<string | null> => 'comi uma maçã'],
+      ['there is no readable transcript', async (): Promise<string | null> => null],
+      [
+        'the transcript lookup fails',
+        (): Promise<string | null> => Promise.reject(new Error('down')),
+      ],
+    ] as const)('a voice note answers correction null when %s', async (_label, spoken) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withCorrections(async () => 'Mensagem de áudio', undefined, undefined, spoken)
+        const body = await (await call(h.routes, 'POST')).json()
+        expect(body.data.turn_reply.correction).toBeNull()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it('typed words never read the transcript', async () => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const spoken = async () => 'Digo, salame por calabresa'
+        const h = withCorrections(async () => 'apaga o lanche', undefined, undefined, spoken)
+        const body = await (await call(h.routes, 'POST')).json()
+        expect(body.data.turn_reply.correction).toBeNull()
+        expect(h.inbound.findSpokenText).not.toHaveBeenCalled()
       } finally {
         vi.unstubAllEnvs()
       }

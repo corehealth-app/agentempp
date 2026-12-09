@@ -282,6 +282,19 @@ export function resolveUnambiguousMealTypeByHour(
   return matches[0]?.meal_type ?? resolveGlobalMealTypeByHour(hour)
 }
 
+/**
+ * App conversation (W8, decisão de 10/07/2026, P09-074): o tipo nunca vira
+ * pergunta por causa do horário. Uma janela pessoal única decide; se duas
+ * janelas pessoais se sobrepõem, vale a janela fixa do horário. A pessoa troca
+ * pelo lápis se quiser.
+ */
+export function resolveConversationMealTypeByHour(
+  hour: number,
+  personal: PersonalMealWindows,
+): MealType {
+  return resolveUnambiguousMealTypeByHour(hour, personal) ?? resolveGlobalMealTypeByHour(hour)
+}
+
 function hourFallsInWindow(hour: number, start: number, end: number): boolean {
   if (start <= end) {
     // Janela normal: hour entre start e end inclusive.

@@ -61,6 +61,7 @@ export * from './pending-registration-store.js'
 export * from './pending-response-detector.js'
 export {
   getPersonalMealWindows,
+  resolveConversationMealTypeByHour,
   resolveGlobalMealTypeByHour,
   resolveUnambiguousMealTypeByHour,
 } from './personal-meal-windows.js'

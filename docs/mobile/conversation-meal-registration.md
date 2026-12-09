@@ -31,10 +31,12 @@ whole phrases. This composition does not execute the legacy agent or generator.
 
 An explicitly selected meal type always wins, even at another time of day.
 Otherwise the existing positive current-text detector can supply the type.
-Without either, the private result is `meal_type_required`: automatic personal
-routine classification needs its actual owned, frozen meal-window history;
-the nutrition history reader cannot supply it. No empty personal window is
-fabricated as authority for a clock fallback. This is an activation gate for
+Without either, the type comes from the hour: the owned, frozen personal
+meal-window history decides when exactly one window covers the hour, and the
+fixed civil window decides otherwise, overlap included (W8, 2026-12-09). The
+meal is saved and the person changes the type with the pencil. Only a report
+about an earlier day with no type, or an unavailable routine read, still ends
+in `meal_type_required` or unavailability. This is an activation gate for
 the free-form chat, not a claim that the complete approved UX is delivered.
 
 Nutrition-label metadata currently requires an explicit confirmation boundary;

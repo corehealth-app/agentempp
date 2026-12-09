@@ -495,11 +495,6 @@ describe('actual source-to-factual meal registration composition', () => {
       }
     }
     const result = await registration
-    if (ambiguous && !partial) {
-      expect(result).toMatchObject({ status: 'not_recorded', reason: 'meal_type_required' })
-      expect(d.writer.prepare).not.toHaveBeenCalled()
-      return
-    }
     expect(result, JSON.stringify(result)).toMatchObject({ status: 'saved', receipt })
     const resolved = d.writer.prepare.mock.calls[0]?.[0].resolved
     // Noon UTC is 09:00 at the account's civil time zone.
@@ -861,7 +856,7 @@ describe('actual source-to-factual meal registration composition', () => {
   it.each([
     { audio: false, historyTypes: [], expected: 'cafe' },
     { audio: false, historyTypes: ['almoco'], expected: 'almoco' },
-    { audio: false, historyTypes: ['almoco', 'lanche'], expected: null },
+    { audio: false, historyTypes: ['almoco', 'lanche'], expected: 'cafe' },
     { audio: true, historyTypes: ['almoco'], expected: 'almoco' },
   ])('uses the owned routine and local hour for an unlabelled meal (%j)', async ({
     audio,

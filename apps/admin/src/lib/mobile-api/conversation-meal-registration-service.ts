@@ -9,8 +9,7 @@ import {
   getPersonalMealWindows,
   isUnresolvedNutritionSource,
   type MealCalcResult,
-  resolveGlobalMealTypeByHour,
-  resolveUnambiguousMealTypeByHour,
+  resolveConversationMealTypeByHour,
 } from '@mpp/agent'
 import type { ServiceClient } from '@mpp/db'
 import type { MobileAuthContext } from './auth'
@@ -677,12 +676,10 @@ export async function registerPersistedConversationMeal(
       const windows = await routine
       if (!windows) return unavailable()
       const localHour = getLocalHour(timezone, admittedAt)
-      mealType = resolveUnambiguousMealTypeByHour(localHour, windows)
-      // The older linked-answer writer requires a complete meal. Keep the
-      // existing civil slot for partial photos so that known items are saved.
-      if (!mealType && result.material.photo_review?.length) {
-        mealType = resolveGlobalMealTypeByHour(localHour)
-      }
+      // Overlapping personal windows fall back to the fixed civil window for
+      // every source, so the meal is saved and the person corrects it with
+      // the pencil instead of answering a question (W8, P09-072/074).
+      mealType = resolveConversationMealTypeByHour(localHour, windows)
     }
     if (!mealType) return notRecorded(command, 'meal_type_required')
     const resolved = resolvedPayload(command, s, result.material, result.calc, mealType)

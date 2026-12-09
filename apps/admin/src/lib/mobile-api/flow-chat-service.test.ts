@@ -1,13 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { CHAT_RECORD_CORRECTION_REPLY } from '@mpp/agent/chat-record-correction'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { bindConversationIntake } from './conversation-intake-contracts'
-import { createConversationTurnReplies } from './conversation-turn-replies'
+import {
+  conversationFlowAgentRepliesEnabled,
+  createConversationTurnReplies,
+} from './conversation-turn-replies'
 import {
   createSupabaseFlowChatStore,
   createSupabaseFlowDraftLookup,
   type FlowAgent,
-  FlowMessageAlreadyStoredError,
   type FlowChatStore,
+  FlowMessageAlreadyStoredError,
   loadFlowHistory,
   type StoredFlowMessage,
   scopedFlowProviderMessageId,
@@ -161,10 +164,12 @@ describe('Flow chat service', () => {
     }
     expect((await sendFlowMessage(dependencies(), input)).draft).toBeNull()
     expect(
-      (await sendFlowMessage(
-        { ...dependencies(), drafts: { findForTurn: vi.fn(async () => null) } },
-        input,
-      )).draft,
+      (
+        await sendFlowMessage(
+          { ...dependencies(), drafts: { findForTurn: vi.fn(async () => null) } },
+          input,
+        )
+      ).draft,
     ).toBeNull()
     const failing = await sendFlowMessage(
       {
@@ -284,7 +289,11 @@ describe('Flow chat service', () => {
     expect(deps.store.transitionInbound).toHaveBeenCalledWith(
       userId,
       scopedFlowProviderMessageId(userId, 'mobile-flow-0002'),
-      expect.objectContaining({ from: 'failed', to: 'processing', requestId: 'request-flow-0002-retry' }),
+      expect.objectContaining({
+        from: 'failed',
+        to: 'processing',
+        requestId: 'request-flow-0002-retry',
+      }),
     )
     expect(deps.agent.reply).toHaveBeenCalledOnce()
     expect(result.message.role).toBe('assistant')
@@ -385,7 +394,12 @@ class FakeMessagesTable implements FlowChatStore {
     direction: 'in' | 'out',
   ) {
     await Promise.resolve()
-    if (this.rows.some((row) => row.provider === 'mobile_flow' && row.providerMessageId === input.providerMessageId)) {
+    if (
+      this.rows.some(
+        (row) =>
+          row.provider === 'mobile_flow' && row.providerMessageId === input.providerMessageId,
+      )
+    ) {
       // What the Supabase adapter surfaces for 23505 on this index.
       throw new FlowMessageAlreadyStoredError()
     }
@@ -407,7 +421,11 @@ class FakeMessagesTable implements FlowChatStore {
 
   private update(userId: string, providerMessageId: string, state: StoredFlowMessage['state']) {
     for (const row of this.rows) {
-      if (row.userId === userId && row.providerMessageId === providerMessageId && row.direction === 'in') {
+      if (
+        row.userId === userId &&
+        row.providerMessageId === providerMessageId &&
+        row.direction === 'in'
+      ) {
         row.state = state
       }
     }
@@ -428,7 +446,8 @@ class FakeMessagesTable implements FlowChatStore {
   findInbound = (user: string, id: string) => this.find(user, id, 'in')
   findAssistant = (user: string, id: string) => this.find(user, id, 'out')
   insertInbound = (input: Parameters<FlowChatStore['insertInbound']>[0]) => this.insert(input, 'in')
-  insertAssistant = (input: Parameters<FlowChatStore['insertAssistant']>[0]) => this.insert(input, 'out')
+  insertAssistant = (input: Parameters<FlowChatStore['insertAssistant']>[0]) =>
+    this.insert(input, 'out')
   transitionInbound = async (
     user: string,
     id: string,
@@ -436,12 +455,16 @@ class FakeMessagesTable implements FlowChatStore {
   ) => {
     await Promise.resolve()
     const row = this.rows.find(
-      (candidate) => candidate.userId === user && candidate.providerMessageId === id && candidate.direction === 'in',
+      (candidate) =>
+        candidate.userId === user &&
+        candidate.providerMessageId === id &&
+        candidate.direction === 'in',
     )
     if (!row || row.state !== change.from) return false
     // The same attempt binding as the adapter's conditional update.
     if ((row.attempt?.startedAt ?? null) !== change.expectedAttemptStartedAt) return false
-    if (change.expectedRequestId !== undefined && row.requestId !== change.expectedRequestId) return false
+    if (change.expectedRequestId !== undefined && row.requestId !== change.expectedRequestId)
+      return false
     row.state = change.to
     row.requestId = change.requestId
     row.attempt = change.attempt
@@ -455,7 +478,11 @@ const userA = '00000000-0000-4000-8000-00000000000a'
 const userB = '00000000-0000-4000-8000-00000000000b'
 
 it.each([
-  ['explicit_denial', 'Hoje não comi 100 g de arroz.', 'Entendi. Essa mensagem não gerou um registro.'],
+  [
+    'explicit_denial',
+    'Hoje não comi 100 g de arroz.',
+    'Entendi. Essa mensagem não gerou um registro.',
+  ],
   ['greeting_only', 'Oi.', 'Oi! Como posso ajudar?'],
   [
     // Roberto, 16/07/2026 11:05 (P10-001): a correção não soma ao dia.
@@ -510,6 +537,144 @@ it.each([
   expect(store.rows).toHaveLength(2)
 })
 
+describe('Onda A: a typed question in the conversation is answered by the Flow', () => {
+  function turn(messageText: string, intakeId = '00000000-0000-4000-8000-0000000000a0') {
+    const intake = bindConversationIntake(userA, `cintake1:${intakeId}`, {
+      intake_protocol: 'conversation.intake.v1',
+      intake_id: intakeId,
+      source: { channel: 'text', text: messageText },
+    })
+    const binding = {
+      owner_id: userA,
+      intake_id: intakeId,
+      input_hash: intake.inputHash,
+      epoch: '00000000-0000-4000-8000-0000000000a1',
+      admitted_at: '2026-12-09T13:00:00Z',
+    }
+    return {
+      binding,
+      source: {
+        intake,
+        binding,
+        sourceHash: 'a'.repeat(64),
+        context: {
+          schema: 'conversation.intake-source.v1' as const,
+          ...binding,
+          source_input: intake.input,
+          captured_at: binding.admitted_at,
+          time_zone: 'America/Sao_Paulo',
+          local_date: '2026-12-09',
+          media: null,
+        },
+      },
+    }
+  }
+
+  it('is OFF unless the server sets the switch to "true"', () => {
+    expect(conversationFlowAgentRepliesEnabled({})).toBe(false)
+    expect(
+      conversationFlowAgentRepliesEnabled({ MOBILE_CONVERSATION_FLOW_AGENT_REPLIES: '1' }),
+    ).toBe(false)
+    expect(
+      conversationFlowAgentRepliesEnabled({ MOBILE_CONVERSATION_FLOW_AGENT_REPLIES: 'true' }),
+    ).toBe(true)
+  })
+
+  it('sends the exact words to the Flow and keeps its reply (P06-052: cardápio pelo Flow)', async () => {
+    const { binding, source } = turn('Monta um cardápio pra semana pra mim?')
+    const store = new FakeMessagesTable()
+    const generate = vi.fn(async () => 'resposta curta')
+    const agent = flowAgent('flow')
+    const factory = vi.fn(() => agent)
+    const replies = createConversationTurnReplies(store, generate, factory)
+    const checkScope = vi.fn(async () => undefined)
+    const saved = await replies.answer(source, 'question', checkScope)
+    expect(saved.text).toBe(`flow:${userA}:Monta um cardápio pra semana pra mim?`)
+    expect(factory).toHaveBeenCalledWith(binding)
+    expect(generate).not.toHaveBeenCalled()
+    expect(checkScope).toHaveBeenCalledTimes(2)
+    expect(store.rows.find((row) => row.direction === 'out')?.content).toBe(saved.text)
+    expect(await replies.read(binding)).toEqual(saved)
+  })
+
+  it.each([
+    ['throws', async () => Promise.reject(new Error('provider down'))],
+    ['answers empty', async () => ({ text: '   ', metadata: {} })],
+    [
+      'answers too long for the conversation',
+      async () => ({ text: 'a'.repeat(2001), metadata: {} }),
+    ],
+  ])('falls back to the short reply when the Flow %s', async (_label, reply) => {
+    const { source } = turn('Quanto de proteína eu ainda preciso hoje?')
+    const store = new FakeMessagesTable()
+    const generate = vi.fn(async () => 'resposta curta')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const replies = createConversationTurnReplies(store, generate, () => ({
+        reply: vi.fn(reply),
+      }))
+      const saved = await replies.answer(source, 'question', async () => undefined)
+      expect(saved.text).toBe('resposta curta')
+      expect(generate).toHaveBeenCalledOnce()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('does not hide an owner change behind the fallback', async () => {
+    const { source } = turn('Qual foi meu último treino?')
+    const generate = vi.fn(async () => 'resposta curta')
+    const replies = createConversationTurnReplies(new FakeMessagesTable(), generate, () => ({
+      reply: vi.fn(async () => Promise.reject(new Error('Flow authenticated owner mismatch'))),
+    }))
+    await expect(replies.answer(source, 'question', async () => undefined)).rejects.toThrow()
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the short reply when the Flow runs past its budget', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { source } = turn('Me explica o bloco de 7.700?')
+      const generate = vi.fn(async () => 'resposta curta')
+      const replies = createConversationTurnReplies(new FakeMessagesTable(), generate, () => ({
+        reply: vi.fn(() => new Promise<never>(() => undefined)),
+      }))
+      const pending = replies.answer(source, 'question', async () => undefined)
+      await vi.advanceTimersByTimeAsync(70_000)
+      expect((await pending).text).toBe('resposta curta')
+    } finally {
+      warn.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('propagates a scope change from the Flow instead of paying for the short reply', async () => {
+    const { source } = turn('Qual a minha meta de proteína?')
+    const generate = vi.fn(async () => 'resposta curta')
+    const replies = createConversationTurnReplies(new FakeMessagesTable(), generate, () => ({
+      reply: vi.fn(async () =>
+        Promise.reject(new MobileApiError(409, 'conversation_scope_changed', 'changed')),
+      ),
+    }))
+    await expect(replies.answer(source, 'question', async () => undefined)).rejects.toThrow()
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'greeting_only',
+    'correction_request',
+    'explicit_denial',
+    'reported_meal_day_closed',
+  ])('keeps the fixed reply for %s without calling the Flow', async (reason) => {
+    const { source } = turn('Oi.')
+    const factory = vi.fn(() => flowAgent('flow'))
+    const replies = createConversationTurnReplies(new FakeMessagesTable(), vi.fn(), factory)
+    await replies.answer(source, reason, async () => undefined)
+    expect(factory).not.toHaveBeenCalled()
+  })
+})
+
 function flowAgent(prefix: string) {
   const reply = vi.fn(async (input: { userId: string; text: string }) => ({
     text: `${prefix}:${input.userId}:${input.text}`,
@@ -525,10 +690,18 @@ describe('Flow chat message identity per user', () => {
     const deps = { store, agent }
 
     const fromA = await sendFlowMessage(deps, {
-      userId: userA, text: 'Olá A', idempotencyKey: 'shared-key-0001', requestId: 'req-a', now,
+      userId: userA,
+      text: 'Olá A',
+      idempotencyKey: 'shared-key-0001',
+      requestId: 'req-a',
+      now,
     })
     const fromB = await sendFlowMessage(deps, {
-      userId: userB, text: 'Olá B', idempotencyKey: 'shared-key-0001', requestId: 'req-b', now,
+      userId: userB,
+      text: 'Olá B',
+      idempotencyKey: 'shared-key-0001',
+      requestId: 'req-b',
+      now,
     })
 
     expect(fromA.message.content).toBe(`reply:${userA}:Olá A`)
@@ -542,7 +715,13 @@ describe('Flow chat message identity per user', () => {
     const store = new FakeMessagesTable()
     const agent = flowAgent('reply')
     const deps = { store, agent }
-    const input = { userId: userA, text: 'Olá', idempotencyKey: 'replay-key-0001', requestId: 'req-1', now }
+    const input = {
+      userId: userA,
+      text: 'Olá',
+      idempotencyKey: 'replay-key-0001',
+      requestId: 'req-1',
+      now,
+    }
 
     const first = await sendFlowMessage(deps, input)
     const replay = await sendFlowMessage(deps, { ...input, requestId: 'req-2' })
@@ -557,12 +736,20 @@ describe('Flow chat message identity per user', () => {
     const agent = flowAgent('reply')
     const deps = { store, agent }
     await sendFlowMessage(deps, {
-      userId: userA, text: 'Primeira pergunta', idempotencyKey: 'conflict-key-01', requestId: 'req-1', now,
+      userId: userA,
+      text: 'Primeira pergunta',
+      idempotencyKey: 'conflict-key-01',
+      requestId: 'req-1',
+      now,
     })
 
     await expect(
       sendFlowMessage(deps, {
-        userId: userA, text: 'Outra pergunta', idempotencyKey: 'conflict-key-01', requestId: 'req-2', now,
+        userId: userA,
+        text: 'Outra pergunta',
+        idempotencyKey: 'conflict-key-01',
+        requestId: 'req-2',
+        now,
       }),
     ).rejects.toMatchObject({ status: 409, code: 'idempotency_key_conflict' })
     expect(agent.reply).toHaveBeenCalledOnce()
@@ -595,21 +782,39 @@ describe('Flow chat message identity per user', () => {
   it('replays a legacy (pre-scoping) conversation of the same user and leaves other users unaffected', async () => {
     const store = new FakeMessagesTable()
     store.seed({
-      userId: userA, direction: 'in', providerMessageId: 'legacy-key-0001', content: 'Olá antigo',
-      state: 'completed', requestId: 'req-old', createdAt: '2026-09-20T10:00:00.000Z',
+      userId: userA,
+      direction: 'in',
+      providerMessageId: 'legacy-key-0001',
+      content: 'Olá antigo',
+      state: 'completed',
+      requestId: 'req-old',
+      createdAt: '2026-09-20T10:00:00.000Z',
     })
     store.seed({
-      userId: userA, direction: 'out', providerMessageId: 'legacy-key-0001:assistant', content: 'Resposta antiga',
-      state: 'completed', requestId: 'req-old', createdAt: '2026-09-20T10:00:01.000Z',
+      userId: userA,
+      direction: 'out',
+      providerMessageId: 'legacy-key-0001:assistant',
+      content: 'Resposta antiga',
+      state: 'completed',
+      requestId: 'req-old',
+      createdAt: '2026-09-20T10:00:01.000Z',
     })
     const agent = flowAgent('reply')
     const deps = { store, agent }
 
     const replay = await sendFlowMessage(deps, {
-      userId: userA, text: 'Olá antigo', idempotencyKey: 'legacy-key-0001', requestId: 'req-new', now,
+      userId: userA,
+      text: 'Olá antigo',
+      idempotencyKey: 'legacy-key-0001',
+      requestId: 'req-new',
+      now,
     })
     const other = await sendFlowMessage(deps, {
-      userId: userB, text: 'Olá B', idempotencyKey: 'legacy-key-0001', requestId: 'req-b', now,
+      userId: userB,
+      text: 'Olá B',
+      idempotencyKey: 'legacy-key-0001',
+      requestId: 'req-b',
+      now,
     })
 
     expect(replay.message.content).toBe('Resposta antiga')
@@ -624,9 +829,16 @@ describe('Flow chat message identity per user', () => {
     const store = new FakeMessagesTable()
     const agent = flowAgent('reply')
 
-    await sendFlowMessage({ store, agent }, {
-      userId: userA, text: 'Olá', idempotencyKey: 'context-key-001', requestId: 'req-1', now,
-    })
+    await sendFlowMessage(
+      { store, agent },
+      {
+        userId: userA,
+        text: 'Olá',
+        idempotencyKey: 'context-key-001',
+        requestId: 'req-1',
+        now,
+      },
+    )
 
     const inbound = store.rows.find((row) => row.direction === 'in')
     expect(inbound).toBeDefined()
@@ -640,12 +852,19 @@ describe('Flow chat message identity per user', () => {
     const query = {
       insert: () => query,
       select: () => query,
-      single: async () => ({ data: null, error: { code: '23505', message: 'duplicate key value' } }),
+      single: async () => ({
+        data: null,
+        error: { code: '23505', message: 'duplicate key value' },
+      }),
     }
     const supabase = { from: () => query } as unknown as import('@mpp/db').ServiceClient
     const store = createSupabaseFlowChatStore(supabase)
     const input = {
-      userId: userA, content: 'Olá', providerMessageId: 'x', requestId: 'req', state: 'processing' as const,
+      userId: userA,
+      content: 'Olá',
+      providerMessageId: 'x',
+      requestId: 'req',
+      state: 'processing' as const,
       createdAt: now.toISOString(),
     }
 
@@ -666,10 +885,18 @@ describe('Flow chat reply identity cannot collide with another key of the same u
     const deps = { store, agent }
 
     const first = await sendFlowMessage(deps, {
-      userId: userA, text: 'Primeira', idempotencyKey: firstKey, requestId: 'req-1', now,
+      userId: userA,
+      text: 'Primeira',
+      idempotencyKey: firstKey,
+      requestId: 'req-1',
+      now,
     })
     const second = await sendFlowMessage(deps, {
-      userId: userA, text: 'Segunda', idempotencyKey: secondKey, requestId: 'req-2', now,
+      userId: userA,
+      text: 'Segunda',
+      idempotencyKey: secondKey,
+      requestId: 'req-2',
+      now,
     })
 
     expect(first.message.content).toBe(`reply:${userA}:Primeira`)
@@ -703,30 +930,56 @@ describe('Flow chat legacy turns never write a reply id another row can hold', (
     const store = new FakeMessagesTable()
     // User B's pre-fix inbound whose bare key happens to be "legacykey:assistant".
     store.seed({
-      userId: userB, direction: 'in', providerMessageId: 'legacykey:assistant', content: 'Olá B',
-      state: 'completed', requestId: 'req-b-old', createdAt: '2026-09-20T09:00:00.000Z',
+      userId: userB,
+      direction: 'in',
+      providerMessageId: 'legacykey:assistant',
+      content: 'Olá B',
+      state: 'completed',
+      requestId: 'req-b-old',
+      createdAt: '2026-09-20T09:00:00.000Z',
     })
     // User A's pre-fix inbound "legacykey" that failed without a reply.
     store.seed({
-      userId: userA, direction: 'in', providerMessageId: 'legacykey', content: 'Olá A',
-      state: 'failed', requestId: 'req-a-old', createdAt: '2026-09-20T09:00:01.000Z',
+      userId: userA,
+      direction: 'in',
+      providerMessageId: 'legacykey',
+      content: 'Olá A',
+      state: 'failed',
+      requestId: 'req-a-old',
+      createdAt: '2026-09-20T09:00:01.000Z',
     })
     const agent = flowAgent('reply')
 
-    const result = await sendFlowMessage({ store, agent }, {
-      userId: userA, text: 'Olá A', idempotencyKey: 'legacykey', requestId: 'req-a-new', now,
-    })
+    const result = await sendFlowMessage(
+      { store, agent },
+      {
+        userId: userA,
+        text: 'Olá A',
+        idempotencyKey: 'legacykey',
+        requestId: 'req-a-new',
+        now,
+      },
+    )
 
     expect(result.message.content).toBe(`reply:${userA}:Olá A`)
     expect(agent.reply).toHaveBeenCalledOnce()
     const reply = store.rows.find((row) => row.userId === userA && row.direction === 'out')
-    expect(reply?.providerMessageId).toBe(`${scopedFlowProviderMessageId(userA, 'legacykey')}/assistant`)
+    expect(reply?.providerMessageId).toBe(
+      `${scopedFlowProviderMessageId(userA, 'legacykey')}/assistant`,
+    )
     expect(store.rows.find((row) => row.providerMessageId === 'legacykey')?.state).toBe('completed')
 
     // A replay of the same legacy turn now finds that reply without calling Flow.
-    const replay = await sendFlowMessage({ store, agent }, {
-      userId: userA, text: 'Olá A', idempotencyKey: 'legacykey', requestId: 'req-a-replay', now,
-    })
+    const replay = await sendFlowMessage(
+      { store, agent },
+      {
+        userId: userA,
+        text: 'Olá A',
+        idempotencyKey: 'legacykey',
+        requestId: 'req-a-replay',
+        now,
+      },
+    )
     expect(replay.message.content).toBe(`reply:${userA}:Olá A`)
     expect(agent.reply).toHaveBeenCalledOnce()
   })

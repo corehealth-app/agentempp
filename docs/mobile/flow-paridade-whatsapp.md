@@ -335,11 +335,14 @@ do usuário) e P08-045/050 (não perguntar "qual refeição").
 - Se a janela de um texto for ambígua, o app não registra e pede o tipo
   (`meal_type_required`).
 
-**Muda:** no servidor, na ambiguidade, usar a janela global (como já faz para
-foto) e deixar a troca para o lápis.
+**Feito nesta branch (Onda A):** na sobreposição de janelas pessoais vale a
+janela fixa do horário, para texto, áudio e foto. A refeição é salva e a troca
+é pelo lápis (`resolveConversationMealTypeByHour`). Golden das 20:13 (P09-072)
+e das 23:19 (P09-075) em `audit-12-09-meal-type-by-hour.test.ts`.
 
-**Medir:** golden do "jantar 20:13" (P09-074) e do "lanche 23h" (P09-075), sem
-`meal_type_required`.
+> RC P09-072 — variante "uma única janela pessoal de lanche cobre 20h" NÃO
+> coberta: a rotina própria ainda decide. Relato de dia anterior sem tipo
+> continua perguntando (pendência da audit 2026-12-09).
 
 ### W9 — Foto
 
@@ -416,6 +419,16 @@ sugestão de refeição.
 - **W15, duplicidade:** cada envio do app é idempotente. Duas mensagens com o
   mesmo alimento gravam duas vezes, por design, e o W5 cobre o caso "corrige ou
   adiciona?".
+
+### Onda A no servidor — estado em 09/12/2026
+
+- **W8:** feito (ver acima).
+- **Perguntas da conversa respondidas pelo Flow:** ligação pronta e **desligada**. A chave `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES=true` no servidor faz a pergunta digitada ou falada na aba Flow ir para o mesmo Flow do chat antigo: memória, números oficiais e rascunhos de cardápio e de treino. As ferramentas são só de leitura e de rascunho, então não registra comida nem treino. O Flow tem 70 s; se demorar, falhar ou responder vazio, a pessoa recebe a resposta curta de hoje. Mudança de escopo, época ou dono interrompe a resposta, sem cair no reserva.
+- **Antes de ligar a chave no staging:**
+  - O rascunho criado pela conversa fica gravado, mas a resposta só leva texto (`conversation.turn-reply.v1`). O Flow diz "Revisar sugestão" e não há botão na conversa; o rascunho só aparece pela lista de rascunhos. Precisa de um campo de rascunho na resposta do turno e do botão no iOS (arquivos da sessão principal), ou de trocar a frase para apontar a aba Plano.
+  - Uma resposta do Flow que passe dos 70 s é abandonada, mas a função ainda pode terminar o rascunho em segundo plano.
+  - Pergunta por áudio fica no histórico como "Mensagem de áudio", não pela transcrição. Era assim antes.
+  - O histórico do Flow passa a juntar o chat antigo e a conversa.
 
 ## Contratos: o que muda entre servidor e app
 

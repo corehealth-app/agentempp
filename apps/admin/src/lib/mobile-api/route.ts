@@ -2,6 +2,7 @@ import type { ServiceClient } from '@mpp/db'
 import { ZodError } from 'zod'
 import { createServiceClient } from '../supabase/server'
 import { authenticatePatient, type MobileAuthContext } from './auth'
+import { runWithConversationFeedbackPresentation } from './conversation-feedback-presentation-selection'
 import { authorizeMobileEntitlement } from './entitlement-service'
 import { MobileApiError, mobileErrorResponse, validationError } from './http'
 import { createMobileAuthDependencies } from './supabase-auth'
@@ -93,7 +94,11 @@ async function runMobileRoute<RouteContext>(
           'The authenticated patient has changed',
         )
     }
-    return await handler({ auth, request, requestId, supabase }, routeContext)
+    // A client that asks for presentation "3" gets the Flow bubbles for every
+    // feedback this request renders; services keep negotiating "2".
+    return await runWithConversationFeedbackPresentation(request.headers, () =>
+      handler({ auth, request, requestId, supabase }, routeContext),
+    )
   } catch (error) {
     if (error instanceof MobileApiError) return mobileErrorResponse(error, requestId)
     if (error instanceof ZodError) return mobileErrorResponse(validationError(error), requestId)

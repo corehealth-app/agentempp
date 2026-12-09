@@ -1,3 +1,5 @@
+import { conversationFeedbackPresentationV3Selected } from './conversation-feedback-presentation-selection'
+
 /** Presentation compatibility only. No canonical writer/version, permission,
  * command bytes/hash, receipt or idempotency key is selected here. */
 export const CONVERSATION_FEEDBACK_PRESENTATION_HEADER = 'X-Conversation-Feedback-Presentation'
@@ -5,7 +7,10 @@ export type ConversationFeedbackPresentationNegotiation = 'legacy' | '2'
 export function negotiateConversationFeedbackPresentation(
   headers: Pick<Headers, 'get'>,
 ): ConversationFeedbackPresentationNegotiation {
-  return headers.get(CONVERSATION_FEEDBACK_PRESENTATION_HEADER) === '2' ? '2' : 'legacy'
+  // "3" selects the same sections path as "2"; the renderer then returns the
+  // v3 bubbles for this request (`conversation-feedback-presentation-v3.ts`).
+  const value = headers.get(CONVERSATION_FEEDBACK_PRESENTATION_HEADER)
+  return value === '2' || value === '3' ? '2' : 'legacy'
 }
 export function conversationFeedbackPresentationSchema(
   selected: ConversationFeedbackPresentationNegotiation,
@@ -24,7 +29,9 @@ export function conversationFeedbackPresentationResponseHeaders(
 ): Readonly<Record<string, string>> {
   if (selected === '2')
     return Object.freeze({
-      [CONVERSATION_FEEDBACK_PRESENTATION_HEADER]: '2',
+      [CONVERSATION_FEEDBACK_PRESENTATION_HEADER]: conversationFeedbackPresentationV3Selected()
+        ? '3'
+        : '2',
       Vary: CONVERSATION_FEEDBACK_PRESENTATION_HEADER,
     })
   return Object.freeze({})

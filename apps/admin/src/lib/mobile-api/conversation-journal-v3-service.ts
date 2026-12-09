@@ -11,7 +11,7 @@ import {
   parseConversationReadonlyIdentity,
   parseConversationReadonlyPatient,
 } from './conversation-current-scope'
-import type { ConversationFeedbackPresentationV2 } from './conversation-feedback-presentation-v2'
+import type { ConversationFeedbackPresentation } from './conversation-feedback-presentation-v2'
 import { createConversationFeedbackPublicComposition } from './conversation-feedback-public-composition'
 import { createConversationJournalCurrentScope } from './conversation-journal-current-scope'
 import {
@@ -116,7 +116,7 @@ export interface PublicConversationJournalV3Entry {
         }>
       | MealRecord
       | EditRecord
-    feedback: ConversationFeedbackPresentationV2 | ConversationMealFeedbackPresentation | null
+    feedback: ConversationFeedbackPresentation | ConversationMealFeedbackPresentation | null
     turn_reply?: ConversationTurnReply
   }>
 }

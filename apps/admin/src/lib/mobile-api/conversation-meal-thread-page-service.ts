@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { MobileAuthContext } from './auth'
 import { bindConversationCommand } from './conversation-command-contracts'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
-import type { ConversationFeedbackPresentationV2 } from './conversation-feedback-presentation-v2'
+import type { ConversationFeedbackPresentation } from './conversation-feedback-presentation-v2'
 import {
   type ConversationFeedbackPublicCompositionFactory,
   createConversationFeedbackPublicComposition,
@@ -83,7 +83,7 @@ type NegotiatedPublicEvent<T> = T extends { kind: 'report' | 'fulfillment' }
   ? Omit<T, 'feedback_ref'> & {
       readonly feedback:
         | ConversationMealFeedbackPresentation
-        | ConversationFeedbackPresentationV2
+        | ConversationFeedbackPresentation
         | null
     }
   : T
@@ -268,7 +268,7 @@ export function createConversationMealThreadPageService(
           }
           let feedback:
             | ConversationMealFeedbackPresentation
-            | ConversationFeedbackPresentationV2
+            | ConversationFeedbackPresentation
             | null = null
           if (e.kind === 'report' && e.receipt && (e.feedback_ref || selected === '2')) {
             const t = required(threads.get(e.thread_id)),
@@ -362,7 +362,11 @@ export function createConversationMealThreadPageService(
               feedback = null
             }
           }
-          if (!e.feedback_ref && feedback?.schema !== 'conversation.feedback-presentation.v2')
+          if (
+            !e.feedback_ref &&
+            feedback?.schema !== 'conversation.feedback-presentation.v2' &&
+            feedback?.schema !== 'conversation.feedback-presentation.v3'
+          )
             feedback = null
           const { feedback_ref: _ref, ...visible } = e
           return freezeConversationWriter({ ...visible, feedback })

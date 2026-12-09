@@ -1,5 +1,6 @@
 import type { ServiceClient } from '@mpp/db'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { conversationFeedbackPresentationV3Selected } from './conversation-feedback-presentation-selection'
 import { MobileApiError, mobileSuccess } from './http'
 import { createMobileRoute, type MobileRouteRuntime } from './route'
 
@@ -164,5 +165,25 @@ describe('mobile route wrapper', () => {
     expect(serializedLogs).not.toContain(capability)
     expect(serializedLogs).not.toContain('/api/')
     expect(serializedLogs).not.toContain('private auth lookup detail')
+  })
+})
+
+describe('C1 presentation selection at the route boundary', () => {
+  it.each([
+    ['3', true],
+    ['2', false],
+    [null, false],
+  ] as const)('header %s selects v3 = %s for the whole handler, awaits included', async (value, expected) => {
+    const route = createMobileRoute(async () => {
+      await Promise.resolve()
+      return Response.json({ v3: conversationFeedbackPresentationV3Selected() })
+    }, runtime())
+    const response = await route(
+      new Request('https://example.test/api/mobile/v1/conversation/journal', {
+        headers: value ? { 'X-Conversation-Feedback-Presentation': value } : {},
+      }),
+    )
+    expect(await response.json()).toEqual({ v3: expected })
+    expect(conversationFeedbackPresentationV3Selected()).toBe(false)
   })
 })

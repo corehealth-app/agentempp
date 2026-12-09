@@ -457,6 +457,39 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
   - teste que falha com data ISO, "consolidado", "No momento deste registro" ou "paciente" em qualquer seção;
   - teste de que `2` e `legacy` devolvem bytes iguais aos de hoje.
 
+**Estado em 09/12/2026 — servidor pronto, falta o iOS.**
+- **Onde está:**
+  - `conversation-feedback-presentation-v3.ts`: o desenho das três bolhas.
+  - `conversation-feedback-presentation-selection.ts`: guarda a escolha da requisição.
+  - `route.ts`: lê o cabeçalho uma vez, na entrada.
+- **Como funciona:**
+  - Os serviços continuam negociando "2", com as mesmas provas e o mesmo caminho.
+  - Só no fim de `readHistorical` a v2 já provada vira v3: mesmo `original`, mesma `current_policy`, mesma `provenance`.
+  - As rotas que negociam a apresentação (comando e resposta de refeição, intake, treino) devolvem `X-Conversation-Feedback-Presentation: 3`.
+  - O diário unificado (`version=3`) e a conclusão de treino pedem "2" fixo. Com o cabeçalho "3", eles também devolvem o corpo em v3, mas sem ecoar o cabeçalho. O leitor atual do diário no iOS só aceita v1 e v2, então o app só pode mandar "3" nessas rotas depois de ter o leitor v3.
+  - Quem manda "2", nada ou outro valor recebe os bytes de antes; os testes da v2 e as fixtures byte a byte passam sem mudança.
+- **A máscara clínica** é a mesma função da v2 (`maskHistoricalRegistrationFeedbackV3`). Texto e fatos saem do recibo já mascarado.
+- **Exercício:** a frase aprovada em 20/05, "acelera o processo, não libera comer mais", só sai em dia de recomposição sem restrição clínica e com o bloco visível. Sob pausa, em ganho de massa, em manutenção ou com o bloco escondido, sai a frase neutra da v2: "Esse gasto não aumenta a comida disponível" (CALCULO-MPP §2c).
+- **Comentário:** é o texto revisado do catálogo v1. A única frase que dizia "dias consolidados" é reescrita na v3 para "conta os dias já fechados". O recibo selado não muda.
+- **O dia de referência** é a data local da pessoa no momento da leitura (`viewer_date`; se o fuso gravado for inválido, usa UTC). Um registro de outro ano mostra o ano.
+- **Para o iOS:** o texto é congelado na leitura. Se o app guardar a página, deve redesenhar "hoje" e "ontem" a partir de `viewer_date` e `original.local_date`.
+- O texto nunca tem data ISO, "consolidado", "No momento deste registro" nem "paciente".
+- **Respostas provisórias nossas, não do Roberto:** a ordem registro → card → comentário e nada de emoji no texto. Se ele quiser emoji, o app pode desenhá-los a partir dos fatos, sem mudar o servidor.
+- **Testes:** `conversation-feedback-presentation-v3.test.ts` tem:
+  - o golden do card de 20/05;
+  - o padrão proibido testado em 8 cenários e nos 20 recibos reais do iOS;
+  - a frase do exercício nos casos de pausa, ganho de massa, manutenção e bloco escondido;
+  - as seis chaves `hide`;
+  - a pausa;
+  - a negociação.
+- **Revisão adversarial:** feita. Achou 1 HIGH (a frase do exercício saía sob pausa e fora da recomposição), 1 MEDIUM ("consolidados" no comentário real) e 4 LOW (eco do cabeçalho no diário, plural e casas decimais da quantidade, data de outro ano sem o ano, fuso inválido). Cinco foram corrigidos no código nesta mudança, cada um com teste; o eco do cabeçalho no diário ficou documentado acima.
+
+  A rota e o serviço também têm testes: v3 só com "3", e a mesma prova que a v2.
+- **Falta no iOS (Entrega 3, sessão principal):**
+  - mandar "3";
+  - um leitor `ConversationFeedbackPresentationV3Snapshot`;
+  - desenhar as três seções como balões, com o card a partir de `facts`.
+
 ### C2 — Comentário de educação feito por IA (serve ao W2; precisa de migration)
 
 - **Por que precisa de migration:** o comentário da IA tem de ser gravado uma vez. Reler o histórico não pode chamar a IA de novo nem mudar o texto. O recibo v3 é selado e não ganha campo novo.

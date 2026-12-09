@@ -3,6 +3,7 @@ import {
   parseFeedbackV3Registration,
   prepareRegistrationFeedbackV3,
 } from '@mpp/agent/registration-feedback-v3'
+import { getLocalDateString } from '@mpp/agent'
 import type { ServiceClient } from '@mpp/db'
 import { describe, expect, it, vi } from 'vitest'
 import linkedActual from '../../../../ios/BodyFlow/BodyFlowTests/Fixtures/ConversationLinkedActualHTTPFixtures.json'
@@ -10,6 +11,7 @@ import rootActual from '../../../../ios/BodyFlow/BodyFlowTests/Fixtures/FlowMeal
 import { replyFixture } from './__fixtures__/conversation-meal-reply'
 import { clinical } from './__fixtures__/feedback-v2-source'
 import { bindConversationCommand } from './conversation-command-contracts'
+import { runWithConversationFeedbackPresentation } from './conversation-feedback-presentation-selection'
 import {
   type ConversationFeedbackPresentationV2Proof,
   createConversationFeedbackPresentationV2Service,
@@ -24,9 +26,14 @@ import { projectCurrentClinicalPublicPolicy } from './current-clinical-read-mode
 import { readCurrentClinicalState } from './current-clinical-state'
 import workoutGolden from './testing/conversation-workout-pg-golden.json'
 
-function requireValue<T>(value: T | null | undefined): T {
+function requireValue<T>(
+  value: T | null | undefined,
+): Exclude<T, { schema: 'conversation.feedback-presentation.v3' }> {
   if (value === null || value === undefined) throw new Error('Missing genuine fixture value')
-  return value
+  // Without the header "3" the service returns v2; these tests pin v2 bytes.
+  if ((value as { schema?: unknown }).schema === 'conversation.feedback-presentation.v3')
+    throw new Error('Unexpected v3 presentation')
+  return value as Exclude<T, { schema: 'conversation.feedback-presentation.v3' }>
 }
 
 function fixture(kind: 'root' | 'linked' = 'root') {
@@ -513,4 +520,48 @@ it('requires actual workout source/prepared/effect proof and preserves original 
     effect: { ...a.effect, receipt: { ...a.effect.receipt, provenance: 'ui-v1' } },
   }
   expect(await service.readHistorical({ auth: who, proof: badProof })).toBe(null)
+})
+
+describe('C1: the same service returns the v3 bubbles only when the request asked for "3"', () => {
+  const three = new Headers({ 'X-Conversation-Feedback-Presentation': '3' })
+  it.each([
+    'root',
+    'linked',
+  ] as const)('%s: same receipt, policy and provenance as v2', async (kind) => {
+    const h = setup(kind)
+    const v2 = requireValue(await h.service.readHistorical({ auth: h.who, proof: h.proof }))
+    const v3 = await runWithConversationFeedbackPresentation(three, () =>
+      h.service.readHistorical({ auth: h.who, proof: h.proof }),
+    )
+    expect(v3).toMatchObject({
+      schema: 'conversation.feedback-presentation.v3',
+      format: 'bubbles',
+      original: v2.original,
+      current_policy: v2.current_policy,
+      provenance: v2.provenance,
+    })
+    const sections = (v3 as unknown as { sections: { key: string; text: string }[] }).sections
+    expect(sections.map((s) => s.key)).toEqual(['record', 'day', 'education'])
+    for (const section of sections) expect(section.text).not.toMatch(/\d{4}-\d{2}-\d{2}/u)
+    // A later read without the header is v2 again, byte for byte.
+    expect(await h.service.readHistorical({ auth: h.who, proof: h.proof })).toEqual(v2)
+  })
+  it('an invalid stored time zone still gives v3, dated in UTC', async () => {
+    const h = setup('root')
+    h.who.patient.timezone = 'Not/AZone'
+    const v3 = (await runWithConversationFeedbackPresentation(three, () =>
+      h.service.readHistorical({ auth: h.who, proof: h.proof }),
+    )) as unknown as { schema: string; viewer_date: string } | null
+    expect(v3?.schema).toBe('conversation.feedback-presentation.v3')
+    expect(v3?.viewer_date).toBe(getLocalDateString('UTC', new Date(h.state.observed_at)))
+  })
+  it('the viewer date is the patient local date at the observation, not UTC', async () => {
+    const h = setup('root')
+    const v3 = (await runWithConversationFeedbackPresentation(three, () =>
+      h.service.readHistorical({ auth: h.who, proof: h.proof }),
+    )) as unknown as { viewer_date: string }
+    expect(v3.viewer_date).toBe(
+      getLocalDateString(h.who.patient.timezone ?? 'UTC', new Date(h.state.observed_at)),
+    )
+  })
 })

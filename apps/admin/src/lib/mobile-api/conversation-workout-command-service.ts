@@ -12,7 +12,7 @@ import {
 } from './conversation-current-scope'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
 import type {
-  ConversationFeedbackPresentationV2,
+  ConversationFeedbackPresentation,
   ConversationFeedbackPresentationV2Proof,
 } from './conversation-feedback-presentation-v2'
 import {
@@ -77,7 +77,7 @@ function state(
 function saved(
   identity: ConversationWorkoutReadIdentity,
   effect: ConversationWorkoutEffect,
-  feedback: ConversationFeedbackPresentationV2 | null = null,
+  feedback: ConversationFeedbackPresentation | null = null,
 ) {
   const receipt = effect.receipt
   if (
@@ -111,10 +111,10 @@ function saved(
   })
 }
 function currentWorkoutPresentation(
-  value: ConversationFeedbackPresentationV2 | null,
+  value: ConversationFeedbackPresentation | null,
   state: CurrentClinicalSnapshot,
   effect: ConversationWorkoutEffect,
-): ConversationFeedbackPresentationV2 | null {
+): ConversationFeedbackPresentation | null {
   if (!value) return null
   const { observed_at: _latest, ...latest } = projectCurrentClinicalPublicPolicy(state),
     { observed_at: _shown, ...shown } = value.current_policy,
@@ -179,7 +179,7 @@ export function createConversationWorkoutCommandService(
     proof: Extract<ConversationFeedbackPresentationV2Proof, { kind: 'workout.report' }>,
     selected: ConversationFeedbackPresentationNegotiation,
     allowWrite: boolean,
-  ): Promise<ConversationFeedbackPresentationV2 | null> {
+  ): Promise<ConversationFeedbackPresentation | null> {
     if (!allowWrite && selected !== '2') return null
     try {
       const composition = feedback(auth, epoch),

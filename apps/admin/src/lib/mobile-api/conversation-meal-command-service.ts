@@ -18,7 +18,7 @@ import {
   createConversationCurrentScope,
 } from './conversation-current-scope'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
-import type { ConversationFeedbackPresentationV2 } from './conversation-feedback-presentation-v2'
+import type { ConversationFeedbackPresentation } from './conversation-feedback-presentation-v2'
 import {
   type ConversationFeedbackPublicCompositionFactory,
   createConversationFeedbackPublicComposition,
@@ -93,7 +93,7 @@ export interface ConversationMealCommandState {
 export type NegotiatedSavedConversationMealCommandResult = Omit<
   SavedConversationMealCommandResult,
   'feedback'
-> & { readonly feedback: ConversationFeedbackPresentationV2 | null }
+> & { readonly feedback: ConversationFeedbackPresentation | null }
 export type ConversationMealCommandReply =
   | SavedConversationMealCommandResult
   | NegotiatedSavedConversationMealCommandResult
@@ -298,7 +298,7 @@ export function createConversationMealCommandService(
       ),
       before = await scope.observe()
     let feedback: unknown = null,
-      v2: ConversationFeedbackPresentationV2 | null = null,
+      v2: ConversationFeedbackPresentation | null = null,
       final = before
     if (selected === '2') {
       try {

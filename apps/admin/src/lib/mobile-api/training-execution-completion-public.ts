@@ -2,7 +2,7 @@
  * Private frozen snapshots, source captures and prepared authority stay server
  * side. Optional feedback is composed separately through the existing service. */
 import { z } from 'zod'
-import type { ConversationFeedbackPresentationV2 } from './conversation-feedback-presentation-v2'
+import type { ConversationFeedbackPresentation } from './conversation-feedback-presentation-v2'
 import {
   workoutClock,
   workoutHash,
@@ -143,7 +143,7 @@ export function projectTrainingExecutionCompletion(
           },
     workout_state:
       workout === null ? null : value.workout_is_live ? ('present' as const) : ('removed' as const),
-    feedback: null as ConversationFeedbackPresentationV2 | null,
+    feedback: null as ConversationFeedbackPresentation | null,
     decision: null as TrainingExecutionCompletionDecision | null,
   })
 }

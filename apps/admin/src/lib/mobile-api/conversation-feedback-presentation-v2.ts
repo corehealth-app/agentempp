@@ -2,6 +2,7 @@
  * No route, writer, canonical seal, Today calculation or reward is reachable.
  * Integration supplies one immutable canonical receipt read; K owns its store. */
 import { isDeepStrictEqual } from 'node:util'
+import { getLocalDateString } from '@mpp/agent'
 import {
   type FeedbackV3Registration,
   type FeedbackV3Section,
@@ -23,6 +24,11 @@ import {
   type ConversationCurrentScopeDependencies,
   createConversationCurrentScope,
 } from './conversation-current-scope'
+import { conversationFeedbackPresentationV3Selected } from './conversation-feedback-presentation-selection'
+import {
+  type ConversationFeedbackPresentationV3,
+  conversationFeedbackPresentationV3,
+} from './conversation-feedback-presentation-v3'
 import { parseConversationMealContinuationFeedbackBinding } from './conversation-meal-continuation-read-contracts'
 import { isHistoricalMealFeedbackRestricted } from './conversation-meal-feedback-presentation'
 import {
@@ -109,6 +115,10 @@ export interface ConversationFeedbackPresentationV2 {
     readonly observed_at: string
   }
 }
+/** What readHistorical returns: v2, or v3 when the request asked for it. */
+export type ConversationFeedbackPresentation =
+  | ConversationFeedbackPresentationV2
+  | ConversationFeedbackPresentationV3
 function invalid(): never {
   throw new Error('Current historical v3 presentation unavailable')
 }
@@ -263,11 +273,12 @@ function parsedOriginal(raw: RegistrationFeedbackV3): RegistrationFeedbackV3 {
 }
 /** Render-only mask. This never becomes a canonical receipt or a new numerical
  * observation; factual consumption and original energy availability survive. */
-export function renderHistoricalRegistrationFeedbackV3Sections(
+/** The current clinical policy applied to the immutable receipt, for display
+ * only. Shared by the v2 sections and the v3 bubbles so both hide the same. */
+export function maskHistoricalRegistrationFeedbackV3(
   raw: RegistrationFeedbackV3,
   rawPolicy: ReturnType<typeof projectCurrentClinicalPublicPolicy>,
-  photoReview: readonly string[] = [],
-): readonly FeedbackV3Section[] {
+) {
   const saved = parsedOriginal(raw),
     policy = exact(policySchema, rawPolicy),
     display = structuredClone(saved),
@@ -314,6 +325,14 @@ export function renderHistoricalRegistrationFeedbackV3Sections(
     if (pause || policy.hide.block || policy.hide.objective) display.block = { status: 'protected' }
     else if (incomplete) display.block = { status: 'unavailable' }
   }
+  return { saved, display, limited }
+}
+export function renderHistoricalRegistrationFeedbackV3Sections(
+  raw: RegistrationFeedbackV3,
+  rawPolicy: ReturnType<typeof projectCurrentClinicalPublicPolicy>,
+  photoReview: readonly string[] = [],
+): readonly FeedbackV3Section[] {
+  const { saved, display, limited } = maskHistoricalRegistrationFeedbackV3(raw, rawPolicy)
   const en = saved.locale === 'en'
   return workoutSnapshot(
     renderRegistrationFeedbackV3(display).map((section) => {
@@ -480,7 +499,7 @@ export function createConversationFeedbackPresentationV2Service(
   return Object.freeze({
     async readHistorical(
       input: ConversationFeedbackPresentationV2Input,
-    ): Promise<ConversationFeedbackPresentationV2 | null> {
+    ): Promise<ConversationFeedbackPresentation | null> {
       try {
         const b = bind(input),
           scope = createConversationCurrentScope(
@@ -529,7 +548,7 @@ export function createConversationFeedbackPresentationV2Service(
         const saved = original(raw, b),
           policy = projectCurrentClinicalPublicPolicy(after)
         if (!policy.recording_allowed) return null
-        return parseConversationFeedbackPresentationV2(
+        const v2 = parseConversationFeedbackPresentationV2(
           {
             schema: 'conversation.feedback-presentation.v2',
             mode: 'historical',
@@ -549,6 +568,20 @@ export function createConversationFeedbackPresentationV2Service(
           },
           { auth: b.who, proof: b.proof, canonical: saved, photoReview },
         )
+        if (!conversationFeedbackPresentationV3Selected()) return v2
+        // The client asked for the bubbles (header "3"): same proved receipt,
+        // policy and provenance, relative to the person's local date now.
+        let viewerDate: string
+        try {
+          viewerDate = getLocalDateString(
+            b.who.patient.timezone ?? 'UTC',
+            new Date(after.observed_at),
+          )
+        } catch {
+          // An invalid stored zone must not cost the presentation v2 would give.
+          viewerDate = getLocalDateString('UTC', new Date(after.observed_at))
+        }
+        return conversationFeedbackPresentationV3(v2, saved, photoReview, viewerDate)
       } catch {
         return null
       }

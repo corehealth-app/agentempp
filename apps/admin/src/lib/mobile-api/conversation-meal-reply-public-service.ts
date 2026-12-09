@@ -5,7 +5,7 @@ import type { ServiceClient } from '@mpp/db'
 import { z } from 'zod'
 import type { MobileAuthContext } from './auth'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
-import type { ConversationFeedbackPresentationV2 } from './conversation-feedback-presentation-v2'
+import type { ConversationFeedbackPresentation } from './conversation-feedback-presentation-v2'
 import {
   type ConversationFeedbackPublicCompositionFactory,
   createConversationFeedbackPublicComposition,
@@ -227,7 +227,7 @@ export function createConversationMealReplyPublicService(
     if (bound && state.reply && !isDeepStrictEqual(state.reply.body, bound.reply.input))
       return changed('input_conflict')
     let feedback: unknown = null,
-      v2: ConversationFeedbackPresentationV2 | null = null
+      v2: ConversationFeedbackPresentation | null = null
     if (
       proof.kind === 'reply' &&
       state.reply?.state === 'saved' &&

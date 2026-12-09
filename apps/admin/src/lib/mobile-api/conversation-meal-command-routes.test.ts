@@ -79,7 +79,22 @@ describe('new authenticated conversation meal command routes', () => {
     expect(response.headers.get('X-Conversation-Protocol')).toBe('meal-command-v1')
     expect((method === 'POST' ? f.submit : f.read).mock.calls[0].at(-1)).toBe('2')
   })
-  it.each(['unknown', '3', '02', '2, 2'])('retains old root negotiation for %s', async (value) => {
+  it('C1: "3" takes the sections path and answers with the v3 header', async () => {
+    const f = fixture(),
+      response = await f.routes.POST(
+        request('POST', command.command, { 'X-Conversation-Feedback-Presentation': '3' }),
+      )
+    expect(response.headers.get('X-Conversation-Feedback-Presentation')).toBe('3')
+    expect(response.headers.get('Vary')).toBe('Authorization, X-Conversation-Feedback-Presentation')
+    expect(f.submit.mock.calls[0].at(-1)).toBe('2')
+  })
+  it.each([
+    'unknown',
+    '4',
+    '02',
+    '2, 2',
+    '3, 3',
+  ])('retains old root negotiation for %s', async (value) => {
     const f = fixture(),
       response = await f.routes.POST(
         request('POST', command.command, { 'X-Conversation-Feedback-Presentation': value }),

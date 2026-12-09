@@ -1,5 +1,6 @@
 /** Neutral routing data only. Neither decoding, model choice nor a sealed
  * selection establishes Auth or proves a performed/consumed domain fact. */
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { getLocalDateString } from '@mpp/agent'
 import { z } from 'zod'
@@ -128,8 +129,22 @@ const selectedCommandSchema = z
     input: z.unknown(),
   })
   .strict()
+type SelectedConversationCommand = Readonly<{
+  kind: 'meal.report' | 'workout.report'
+  owner_id: string
+  command_id: string
+  input_hash: string
+  epoch: string
+  admitted_at: string
+  input: ConversationMealCommand | ConversationWorkoutCommand
+}>
 export interface ConversationIntakeSelection {
-  readonly schema: 'conversation.intake-selection.v1' | 'conversation.intake-selection.v2'
+  readonly schema:
+    | 'conversation.intake-selection.v1'
+    | 'conversation.intake-selection.v2'
+    | 'conversation.intake-selection.v3'
+  /** W10: present only in v3, one workout command per activity; [0] is command. */
+  readonly commands?: readonly SelectedConversationCommand[]
   readonly media_projection?: ConversationIntakeMediaProjection
   readonly intake: ConversationIntakeBinding
   readonly source_hash: string
@@ -161,11 +176,31 @@ const executionSelectionSchema = z.union([
   selectionSchema,
   selectionSchema
     .extend({
+      schema: z.literal('conversation.intake-selection.v3'),
+      commands: z.array(selectedCommandSchema).min(2).max(4),
+    })
+    .strict(),
+  selectionSchema
+    .extend({
       schema: z.literal('conversation.intake-selection.v2'),
       media_projection: conversationIntakeMediaProjectionSchema,
     })
     .strict(),
 ])
+/** Twin of private.conversation_intake_activity_child_id: the id of the k-th
+ * activity's command, derived from owner, intake and the reserved child. */
+export function conversationIntakeActivityChildId(
+  owner: string,
+  intake: string,
+  reserved: string,
+  k: number,
+): string {
+  const d = createHash('sha256')
+    .update(`conversation.intake-activity.v1|${owner}|${intake}|${reserved}|${k}`, 'utf8')
+    .digest('hex')
+  const variant = '89ab'[Number.parseInt(d.slice(16, 18), 16) % 4]
+  return `${d.slice(0, 8)}-${d.slice(8, 12)}-4${d.slice(13, 16)}-${variant}${d.slice(17, 20)}-${d.slice(20, 32)}`
+}
 export function intakeSnapshot<T>(raw: T): T {
   return detachConversationContinuationReadJson(raw) as T
 }
@@ -301,7 +336,8 @@ export function parseConversationIntakeSelection(
   )
   if (bound.input.source.channel === 'text') {
     require(
-      value.schema === 'conversation.intake-selection.v1' &&
+      (value.schema === 'conversation.intake-selection.v1' ||
+        value.schema === 'conversation.intake-selection.v3') &&
         typed.command.source.channel === 'text' &&
         typed.command.source.text === bound.input.source.text,
     )
@@ -334,5 +370,37 @@ export function parseConversationIntakeSelection(
   }
   if (typed.command.kind === 'meal.report')
     require(typed.command.meal_type === bound.input.meal_type_hint)
-  return intakeSnapshot({ ...value, command: { ...c, input: typed.command } })
+  if (value.schema !== 'conversation.intake-selection.v3') {
+    require(!('activity' in typed.command))
+    return intakeSnapshot({ ...value, command: { ...c, input: typed.command } })
+  }
+  // W10: every activity is its own text workout command over the same words,
+  // with the derived id and its own {index,count}; [0] is the reserved child.
+  const n = value.commands.length
+  require(c.kind === 'workout.report' && isDeepStrictEqual(value.commands[0], c))
+  const commands = value.commands.map((k, index) => {
+    const own = bindConversationWorkoutCommand(k.owner_id, `cmsg1:${k.command_id}`, k.input),
+      cmd = own.command
+    require(
+      k.kind === 'workout.report' &&
+        k.owner_id === bound.ownerId &&
+        k.epoch === binding.epoch &&
+        own.commandId === k.command_id &&
+        own.inputHash === k.input_hash &&
+        cmd.source.channel === 'text' &&
+        bound.input.source.channel === 'text' &&
+        cmd.source.text === bound.input.source.text &&
+        'activity' in cmd &&
+        cmd.activity.index === index &&
+        cmd.activity.count === n &&
+        at(k.admitted_at) >= at(binding.admitted_at) &&
+        at(k.admitted_at) <= at(value.selected_at) &&
+        (index === 0
+          ? k.command_id !== bound.intakeId
+          : k.command_id ===
+            conversationIntakeActivityChildId(bound.ownerId, bound.intakeId, c.command_id, index)),
+    )
+    return { ...k, input: cmd }
+  })
+  return intakeSnapshot({ ...value, command: commands[0] ?? null, commands })
 }

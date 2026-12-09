@@ -24,6 +24,7 @@ mandar para ver o efeito: sem isso, ligar a chave não muda nada para ele.
 | `MOBILE_CONVERSATION_CORRECTION_PROPOSALS` | C4 troca pelo chat | não | `X-Conversation-Turns`, `X-Conversation-Turn-Drafts` e `X-Conversation-Turn-Corrections` com `1` | seguro: `correction` volta a `null`; o texto do lápis continua |
 | `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED` | C5 bom dia | não | chamar `GET /conversation/daily-opening` | seguro: responde `{ daily_opening: null }` |
 | `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` | perguntas respondidas pelo Flow | não | — | seguro: a pergunta volta à resposta anterior |
+| `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` | W10 várias atividades numa mensagem | **sim**: `20261210000000_conversation_workout_activities_v3.sql` e depois `20261210010000_conversation_workout_activities_wiring.sql` | `X-Conversation-Workout-Activities: 1` (o iOS ainda não manda) | mensagens novas voltam a um comando só; as já separadas continuam lidas por quem manda o cabeçalho. **Rollback do código não é limpo** (ver abaixo) |
 
 A pergunta "Adiciono ou corrijo?" (`@mpp/agent/meal-add-or-correct`) e a regra
 da troca (`chatRecordCorrectionEdit`) não têm chave: são regras que o app
@@ -60,6 +61,36 @@ aplica. Ficam sem efeito até o iOS usá-las.
 - Para medir o alcance antes de desligar (só leitura, com ok para ler o
   staging): contar os grupos cuja cabeça de edição é `remove` ou
   `undo_remove`, e os de placement.
+
+## Desligar a W10 e voltar o código
+
+- **A chave controla só a separação de mensagens novas.** A leitura de uma
+  mensagem já separada depende só do cabeçalho do cliente. Desligar a chave
+  não prende nada: quem manda o cabeçalho continua recebendo os N
+  resultados, e quem não manda recebe `held` com
+  `workout_activities_client_update_required`. Os treinos já gravados
+  continuam no dia e no diário.
+- Uma mensagem admitida com a marca e ainda não selada (o roteamento estava
+  em andamento quando a chave caiu) ainda é separada no selo. O cliente que a
+  enviou mandou o cabeçalho, então lê o resultado.
+- Sem a chave, o servidor nunca chama a admissão marcada
+  (`admit_conversation_intake_activities`), e o selo dá o mesmo resultado de
+  hoje.
+- **Voltar o código (rollback da Vercel) depois que existir alguma mensagem
+  separada quebra o diário desse paciente**: o código anterior não conhece a
+  seleção v3 nem o comando com `activity`, e a página do diário e a leitura
+  da mensagem respondem erro. Antes de voltar o código: desligar a chave e
+  publicar, como alvo de rollback, um build que leia a v3 sem separar
+  (este código com a chave desligada já faz isso).
+- **Limite de taxa:** cada atividade conta uma admissão no limite de 10 por
+  minuto, somando refeições e treinos. Se o limite estourar no meio da
+  separação, o selo inteiro é desfeito e a mensagem responde `held`; o
+  próximo envio do app recupera. A mesma mensagem sem a marca teria passado
+  com uma admissão.
+- **Catálogo:** o selo conta as atividades com o catálogo de treinos ativo na
+  hora; cada comando é provado depois, com o catálogo da sua captura. Se o
+  catálogo mudar entre os dois momentos, os N comandos viram a mesma
+  pergunta. Não trocar o catálogo com mensagens em andamento.
 
 ## O que nenhuma chave muda
 

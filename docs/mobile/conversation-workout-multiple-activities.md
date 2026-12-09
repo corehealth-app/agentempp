@@ -84,7 +84,51 @@ Regras:
     "1h e 30" sem unidade, ", e" antes de um nome. "corrida leve" pergunta
     por causa da regra de intensidade da v2.
 
-## Parte 2 — a ligação (desenho; não escrita)
+## Parte 2 — a ligação (escrita em 09/12/2026, migration NÃO aplicada)
+
+As 4 decisões abaixo foram aceitas pelo Eduardo como desenhadas ("Sim, com o
+desenho"). O que foi escrito:
+
+- `supabase/migrations/20261210010000_conversation_workout_activities_wiring.sql`:
+  a marca, a admissão marcada, a parte no comando, o preparo v3, o selo com N
+  comandos e o diário aceitando a seleção v3.
+- `supabase/tests/conversation_workout_activities_wiring.sql`: de ponta a ponta
+  com as RPCs reais, num banco local descartável. A frase do P08-067 grava
+  musculação 40 e bicicleta 18 pelo commit de sempre. O teste cobre o replay do
+  selo, a regravação sem duplicar, o diário v3 e v4, a mensagem sem a marca
+  (fica como hoje), uma atividade só, a refeição e as partes forjadas.
+- Servidor: `conversation-workout-activities-selection.ts` (cabeçalho e chave),
+  a seleção v3 em `conversation-intake-contracts.ts`, o motorista em
+  `conversation-intake-driver.ts` e a gramática em TypeScript em
+  `conversation-workout-authority.ts`. As 234 frases da revisão dão a mesma
+  resposta no TypeScript e no SQL
+  (`conversation-workout-activities.test.ts`).
+
+Diferenças do desenho abaixo, decididas ao escrever:
+
+- **A marca** fica numa tabela própria
+  (`private.conversation_intake_workout_activities`), não numa coluna nova de
+  `conversation_intake_ids`. A tabela de entradas fica como está.
+- **Cliente sem o cabeçalho** que lê uma mensagem já separada (outro aparelho,
+  app antigo) recebe `held` com `workout_activities_client_update_required`.
+  Nada é gravado por ele. A chave do servidor controla só a separação de
+  mensagens novas; desligá-la não prende as já separadas (revisão
+  adversarial, MEDIUM corrigido).
+- **Revisão adversarial (09/12):** sem CRITICAL nem HIGH. Fuzz de 4.994
+  frases sem divergência entre TS e SQL. Uma golden compara o relatório de
+  cada comando, TS × SQL, na captura real (9 comandos, as três frases do grupo
+  e uma de três atividades). O rollback do código, o limite de taxa e a troca
+  de catálogo ficaram documentados em `docs/runbook/flow-paridade-chaves.md`.
+- **O diário** mostra a mensagem com a primeira atividade, e as outras como
+  treinos próprios (eventos `workout`), cada uma com o seu resultado. O app
+  precisa juntar as atividades com `activity.index > 0` à mensagem, para não
+  repetir o balão do paciente. Isso é trabalho do iOS.
+- **A resposta** `conversation.intake-result.v3` traz `selection` sem
+  `command` e `results[]` com `{command, result}` em ordem. Só vai para quem
+  mandou o cabeçalho com a chave ligada.
+
+### Desenho original
+
 
 1. **Quem pede.** O app novo manda `X-Conversation-Workout-Activities: 1` ao
    criar a mensagem. A admissão grava isso na entrada
@@ -146,9 +190,15 @@ Regras:
 
 - **Parte 1:** é só funções, sem efeito. Pode ir para o staging junto com a
   parte 2, com o ok do Eduardo nomeando `xitugspwfxkcluxvrdeg`.
-- **Parte 2:** é migration no selo, na admissão e no preparo, mais o servidor
-  e o iOS. Não está escrita.
+- **Parte 2:** a migration `20261210010000` muda o selo, a admissão, o
+  preparo e o diário. Vai depois da parte 1, com o mesmo ok, e o servidor só
+  usa com a chave `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED=true`. O
+  iOS (cabeçalho, resultado v3, juntar as atividades no diário) é de outra
+  sessão.
 
-> RC P08-052, P08-067 e P09-017 — a gramática cobre as três frases exatas;
-> o registro de ponta a ponta (parte 2) NÃO coberto nesta mudança
-> (pendência da audit 2026-12-09).
+> RC P08-052, P08-067 e P09-017 — a gramática cobre as três frases exatas, em
+> SQL e em TypeScript. O registro de ponta a ponta está coberto no banco local
+> só com a frase do P08-067. P08-052 e P09-017 passam pela mesma gramática,
+> mas sem teste de ponta a ponta próprio. Nada foi aplicado no staging, e o
+> app (iOS) ainda não manda o cabeçalho: no app, as três frases continuam
+> virando pergunta (pendência da audit 2026-12-09).

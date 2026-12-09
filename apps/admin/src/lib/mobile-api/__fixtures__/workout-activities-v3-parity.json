@@ -1,0 +1,2645 @@
+{
+ "cases": [
+  {
+   "text": " | v2=",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": " | v3=",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação ajuda",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação amanhã",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "40 min de musculação deve ser suficiente",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "40 min de musculação e 20 min de esteira?",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "40 min de musculação e 30 min caminhando",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "caminhada"
+     }
+    ]
+   }
+  },
+  {
+   "text": "40 min de musculação hoje",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação hoje à noite",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação para hoje",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação seria bom",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação é pouco",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "40 min de musculação, 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "42 minutos de musculação e 20 min de bicicleta",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 42,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "45 min de musculação e 19 minutos andando de bicicleta",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 45,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 19,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Fiz 40 min de musculação e não fiz bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "adicione 40 min de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "caminhei 30 min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "caminhada"
+     }
+    ]
+   }
+  },
+  {
+   "text": "caminhei 30 min de manhã e 20 min à noite",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "caminhei 30 min e 20 min de corrida",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "caminhei 30 min e corri 20 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "corri 20 min e pedalei 18 min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "corrida"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "corri 20 min em ritmo leve",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "corri 30 min e caminhando 10 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "corri 30 min e caminhei 10 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "corri leve 20 min e fiz 10 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "eu faço 40 min de musculação",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 0 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1 h de musculação e 30 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1 h e meia de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1 hora de musculação e meia hora de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1 hora e 20 minutos de musculação e 20 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 80,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1,5 h de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1,5h de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 10 min de caminhada e 30 min de caminhada rápida",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 12h de musculação e 12h de bike e 5h de yoga",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1500 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1:30 de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h 30 de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h 30 min de musculação e 20 min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h de musculação e 1h de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h de musculação e 30 de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h de musculação e 30 min andando",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "caminhada"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h de musculação e 30 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h de musculação, 1h de bike, 1h de esteira, 1h de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "esteira"
+     },
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h e 20 min de musculação e 30 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 80,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h e 30 de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h e 30 de musculação e 20 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h e 30 min de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h e 30 min de musculação, 20 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h e 30 min e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h e 75 min de musculação",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h e 90 min de musculação",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h e meia de musculação e 20 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 1h20 de bike e 30 min de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 80,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h30 de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 1h30 e 20 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 2 h de musculação e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 120,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 2 horas e meia de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 m de musculação e 30 m de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de abdômen e 20 min de abdominal",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de alongamento e 10 min de flexibilidade",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de cardio e 20 min de aeróbico",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de corrida e 10 min de corrida leve",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de corrida e 10 min de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "corrida"
+     },
+     {
+      "intensity": null,
+      "duration_min": 10,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de corrida leve",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de corrida leve e 10 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação (30 min de esteira)",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação / 30 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação de manhã e 30 min de esteira à noite",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 1 hora de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 60,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 1,5 horas de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 1,5h de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 1.5h de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 1h30min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira (planejado)",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira = 50 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira e 10 min de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     },
+     {
+      "intensity": null,
+      "duration_min": 10,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira em casa",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira!",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira, e 10 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira, mas só 15",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min de esteira, total 50 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30 min esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e 30min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e aí 30 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação e depois 30 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação na academia e 30 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação, 30 min de esteira e 10 min de yoga e 5 min de alongamento",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     },
+     {
+      "intensity": null,
+      "duration_min": 10,
+      "workout_type": "yoga"
+     },
+     {
+      "intensity": null,
+      "duration_min": 5,
+      "workout_type": "alongamento"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação, 30 min de esteira.",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação, depois 30 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação, mas não fiz esteira",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 20 min de musculação; 30 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de outro e 10 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de pernas e 30 min de perna completa",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de yoga e 20 min de pilates e 20 min de alongamento e 20 min de remo",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "yoga"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "pilates"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "alongamento"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "remo"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min de yoga e 20 min de pilates e 20 min de alongamento e 20 min de remo e 20 min de zumba",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min de yoga e 30 min andando de bicicleta",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "yoga"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20 min. de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 min. de musculação e 30 min. de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 mins de musculação e 30 mins de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 20 minutos de musculação e 30 minutos de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 20min de musculação e 30min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 24h de musculação e 18 min de bike",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 25h de musculação e 18 min de bike",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 3 min de musculação e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 3,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 30 min andando de bike e 20 min de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 30 min de bike e 20 min correndo",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "corrida"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 30 min de caminhada e 20 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de caminhada e 20 min caminhando",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de caminhada e 20 min de caminhada rápida",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de caminhada rápida e 20 min de caminhada",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de esteira, 20 min de bike, 10 min de alongamento e 5 min de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "esteira"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 10,
+      "workout_type": "alongamento"
+     },
+     {
+      "intensity": null,
+      "duration_min": 5,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 30 min de esteira, 20 min de bike, 10 min de alongamento, 5 min de abdominal e 5 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de luta e 30 min de boxe",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de musculação e 20 min correndo",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "corrida"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 30 min de natação e 20 min de piscina",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de pilates e 20 min de pilates solo",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 30 min de spinning e 20 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 4 0 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 a 50 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 de musculação e 18 de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de bike e 18 min de bicicleta",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de bíceps e tríceps",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "biceps_triceps"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de cardio e 20 min de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de cardio e 20 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de costas e bíceps e 20 min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "costas_biceps"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de esteira e 20 min de corrida",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de futebol e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "futebol"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de luta e 18 min de jiu-jitsu",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculacao e 18 min de bike com meu pai",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculacao e 18 min de bike e fiz 30 min de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação + 18 de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação + 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação com 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação depois 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 1 hora e meia de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bicicleta ergométrica",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike e",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike e 10 min de yoga e 5 min de pilates e",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike e 5 min de alongamento",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 5,
+      "workout_type": "alongamento"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike hoje",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike leve",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": "leve",
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike no máximo",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike ontem",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike se der",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike, acho",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike, mais ou menos",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike, só isso",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 18 min de bike?",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 1h30 de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 2 horas de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 120,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de natação e 10 min de nadando",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de patinete",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de peito",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de peito e tríceps",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de treino",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 20 min de treino a",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e 2000 min de yoga",
+   "expected": {
+    "field": "duration_min",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e amanhã vou de bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e bike 18 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e ela fez 18 min de bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e meia hora de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e não fiz 18 min de bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e também 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e uma hora de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação e vou fazer 18 min de bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação intensa e 18 min de bike leve",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação mais 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação ou 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação ou 40 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação ou bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação pedalando 18 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação ~ 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação ~ e 20 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação, 18 min de bike e 20 min de yoga",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "yoga"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação, 18 min de bike e sonhei com yoga 10 min",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação, 18 min de bike, 10 min de yoga, 10 min de pilates, 10 min de remo",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação, bike 18 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação, e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de musculação.",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de ombro e trapézio",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "ombro_trapezio"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de peito e 18 min de triceps",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de peito e tríceps e 20 min de corrida",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "peito_triceps"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "corrida"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de peito e tríceps e 20 min de esteira",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "peito_triceps"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "esteira"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 40 min de peito, 18 min de triceps",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de pernas e 18 min de peito e tríceps",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min de treino a e 20 min de bíceps e tríceps",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 min e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 minutos de musculação e 18 de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40 minutos de musculação e 18 minutos de bike pedalando",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40-50 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 40/50 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 45 min de musculação, 18 de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 5 min de musculação e 1 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 5,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 1,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 50 min de musculação e esteira, 20 de esteira",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz 90 min de musculação e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 90,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz 90 min e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz bíceps e tríceps 40 min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "biceps_triceps"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz cerca de 40 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz corrida leve 20 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz corrida leve 20 min e 10 min de yoga",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz meia hora de musculação",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 30,
+      "workout_type": "musculacao"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz musculação 1h e 15 min e bike 20 min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 75,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz musculação 40 min e bike 20 min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 20,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz musculação 40 min, bike 18 min e 10 min de alongamento",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     },
+     {
+      "intensity": null,
+      "duration_min": 10,
+      "workout_type": "alongamento"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz musculação 40min e bike 18min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz musculação e bike, 40 e 18 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz musculação por 40 min e bike por 18 min",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "fiz uma hora de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "fiz uns 40 min de musculação e uns 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "legenda so bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "musculação 20 min e esteira 30 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "musculação 40 min",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "musculação e bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "nadei 20 min e 10 min nadando",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "ontem fiz 40 min de musculação e hoje 18 min de bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "pode registrar 40 min de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "quero 40 min de musculação",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "registra 40 min de musculação e 18 min de bike",
+   "expected": {
+    "field": "activity",
+    "status": "question"
+   }
+  },
+  {
+   "text": "se eu fizer 40 min de musculação e 18 min de bike",
+   "expected": {
+    "status": "not_reported"
+   }
+  },
+  {
+   "text": "treinei 40 min de musculação e 18 min de bike",
+   "expected": {
+    "status": "ready",
+    "activities": [
+     {
+      "intensity": null,
+      "duration_min": 40,
+      "workout_type": "musculacao"
+     },
+     {
+      "intensity": null,
+      "duration_min": 18,
+      "workout_type": "bicicleta"
+     }
+    ]
+   }
+  },
+  {
+   "text": "vou fazer 40 min de musculação",
+   "expected": {
+    "status": "not_reported"
+   }
+  }
+ ],
+ "catalogue": [
+  {
+   "slug": "abdomen",
+   "display_name": "Abdômen"
+  },
+  {
+   "slug": "abdominal",
+   "display_name": "Abdominal (alias)"
+  },
+  {
+   "slug": "aerobico",
+   "display_name": "Aeróbico (alias)"
+  },
+  {
+   "slug": "alongamento",
+   "display_name": "Alongamento"
+  },
+  {
+   "slug": "basquete",
+   "display_name": "Basquete"
+  },
+  {
+   "slug": "beach_tennis",
+   "display_name": "Beach tennis"
+  },
+  {
+   "slug": "biceps_triceps",
+   "display_name": "Bíceps e tríceps"
+  },
+  {
+   "slug": "bicicleta",
+   "display_name": "Bicicleta"
+  },
+  {
+   "slug": "bjj",
+   "display_name": "BJJ (alias)"
+  },
+  {
+   "slug": "boxe",
+   "display_name": "Boxe (alias)"
+  },
+  {
+   "slug": "calistenia",
+   "display_name": "Calistenia"
+  },
+  {
+   "slug": "caminhada",
+   "display_name": "Caminhada"
+  },
+  {
+   "slug": "caminhada_rapida",
+   "display_name": "Caminhada rápida"
+  },
+  {
+   "slug": "cardio",
+   "display_name": "Cardio (genérico)"
+  },
+  {
+   "slug": "corrida",
+   "display_name": "Corrida"
+  },
+  {
+   "slug": "corrida_intensa",
+   "display_name": "Corrida intensa"
+  },
+  {
+   "slug": "corrida_leve",
+   "display_name": "Corrida leve"
+  },
+  {
+   "slug": "costas",
+   "display_name": "Costas (alias)"
+  },
+  {
+   "slug": "costas_biceps",
+   "display_name": "Costas e bíceps"
+  },
+  {
+   "slug": "crossfit",
+   "display_name": "CrossFit / Funcional"
+  },
+  {
+   "slug": "crossfit_wod",
+   "display_name": "CrossFit WOD (alias)"
+  },
+  {
+   "slug": "danca",
+   "display_name": "Dança"
+  },
+  {
+   "slug": "eliptico",
+   "display_name": "Elíptico"
+  },
+  {
+   "slug": "escada",
+   "display_name": "Escada / Stair"
+  },
+  {
+   "slug": "escalada",
+   "display_name": "Escalada"
+  },
+  {
+   "slug": "esteira",
+   "display_name": "Esteira"
+  },
+  {
+   "slug": "flex",
+   "display_name": "Flexibilidade (alias)"
+  },
+  {
+   "slug": "full_body",
+   "display_name": "Full body"
+  },
+  {
+   "slug": "funcional",
+   "display_name": "Treino funcional (alias)"
+  },
+  {
+   "slug": "futebol",
+   "display_name": "Futebol"
+  },
+  {
+   "slug": "gluteos",
+   "display_name": "Glúteos"
+  },
+  {
+   "slug": "handstand",
+   "display_name": "Handstand / parada de mão"
+  },
+  {
+   "slug": "hiit",
+   "display_name": "HIIT"
+  },
+  {
+   "slug": "jiu_jitsu",
+   "display_name": "Jiu-jitsu (alias)"
+  },
+  {
+   "slug": "jumping_jacks",
+   "display_name": "Polichinelos"
+  },
+  {
+   "slug": "luta",
+   "display_name": "Luta / Jiu-jitsu / Boxe"
+  },
+  {
+   "slug": "mobility",
+   "display_name": "Mobility / mobilidade"
+  },
+  {
+   "slug": "muay_thai",
+   "display_name": "Muay Thai"
+  },
+  {
+   "slug": "musculacao",
+   "display_name": "Musculação (genérico)"
+  },
+  {
+   "slug": "natacao",
+   "display_name": "Natação"
+  },
+  {
+   "slug": "ombro_trapezio",
+   "display_name": "Ombro e trapézio"
+  },
+  {
+   "slug": "ombros",
+   "display_name": "Ombros (alias)"
+  },
+  {
+   "slug": "outro",
+   "display_name": "Outro"
+  },
+  {
+   "slug": "peito",
+   "display_name": "Peito (alias)"
+  },
+  {
+   "slug": "peito_triceps",
+   "display_name": "Peito e tríceps"
+  },
+  {
+   "slug": "perna_completa",
+   "display_name": "Perna completa"
+  },
+  {
+   "slug": "pernas",
+   "display_name": "Pernas (alias)"
+  },
+  {
+   "slug": "pilates",
+   "display_name": "Pilates"
+  },
+  {
+   "slug": "pilates_solo",
+   "display_name": "Pilates solo (alias)"
+  },
+  {
+   "slug": "remo",
+   "display_name": "Remo / Remoergômetro"
+  },
+  {
+   "slug": "spinning",
+   "display_name": "Spinning"
+  },
+  {
+   "slug": "tenis",
+   "display_name": "Tênis"
+  },
+  {
+   "slug": "treino_a",
+   "display_name": "Treino A"
+  },
+  {
+   "slug": "treino_b",
+   "display_name": "Treino B"
+  },
+  {
+   "slug": "treino_c",
+   "display_name": "Treino C"
+  },
+  {
+   "slug": "volei",
+   "display_name": "Vôlei"
+  },
+  {
+   "slug": "yoga",
+   "display_name": "Yoga"
+  },
+  {
+   "slug": "zumba",
+   "display_name": "Zumba"
+  }
+ ]
+}

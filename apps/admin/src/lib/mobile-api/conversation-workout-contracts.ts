@@ -62,8 +62,24 @@ export const conversationWorkoutCommandSchema = z
     ]),
   })
   .strict()
+/** W10: one activity of a text message that named several. Only the intake
+ * seal creates it (never a client), and SQL proves the same split. */
+export const conversationWorkoutActivitySchema = z
+  .object({ index: z.number().int().min(0).max(3), count: z.number().int().min(2).max(4) })
+  .strict()
+  .refine((part) => part.index < part.count)
+export const conversationWorkoutActivityCommandSchema = z
+  .object({
+    command_protocol: z.literal('conversation.command.v1'),
+    command_id: workoutUUID,
+    kind: z.literal('workout.report'),
+    source: z.object({ channel: z.literal('text'), text: workoutText(2000) }).strict(),
+    activity: conversationWorkoutActivitySchema,
+  })
+  .strict()
 export const conversationWorkoutExecutionCommandSchema = z.union([
   conversationWorkoutCommandSchema,
+  conversationWorkoutActivityCommandSchema,
   z
     .object({
       command_protocol: z.literal('conversation.command.v1'),
@@ -138,7 +154,10 @@ const legacyContextSchema = z
     command_id: workoutUUID,
     input_hash: workoutHash,
     epoch: workoutUUID,
-    source_input: conversationWorkoutCommandSchema,
+    source_input: z.union([
+      conversationWorkoutCommandSchema,
+      conversationWorkoutActivityCommandSchema,
+    ]),
     admitted_at: workoutClock,
     captured_at: workoutClock,
     clinical: z.unknown(),

@@ -29,12 +29,14 @@ import {
   createConversationIntakeRecoveryStore,
 } from './conversation-intake-recovery-store'
 import {
+  type ConversationIntakeRPCName,
   type ConversationIntakeRPCPort,
   createConversationIntakeStore,
 } from './conversation-intake-store'
 import { conversationMealCommandsEnabled } from './conversation-meal-command-routes'
 import { createConversationMealCommandService } from './conversation-meal-command-service'
 import { createSupabaseConversationTurnReplies } from './conversation-turn-replies'
+import { conversationIntakeAdmissionName } from './conversation-workout-activities-selection'
 import { conversationWorkoutCommandsEnabled } from './conversation-workout-command-routes'
 import { createConversationWorkoutCommandService } from './conversation-workout-command-service'
 import { workoutHash, workoutSnapshot, workoutUUID } from './conversation-workout-contracts'
@@ -244,7 +246,18 @@ export function createConversationIntakeRuntime(
   const rpc = db.rpc.bind(db) as unknown as ConversationIntakeRPCPort['rpc'],
     recoveryRPC = db.rpc.bind(db) as unknown as ConversationIntakeRecoveryRPCPort['rpc'],
     intakePort = createVersionedConversationIntakePort(
-      { rpc },
+      {
+        // W10: the marked admission only for a text intake of a client that
+        // asked for several activities; media keeps the versioned admission.
+        rpc: (name, args) =>
+          rpc(
+            conversationIntakeAdmissionName(
+              name,
+              (args as { p_input?: { source?: { channel?: unknown } } }).p_input,
+            ) as ConversationIntakeRPCName,
+            args,
+          ),
+      },
       {
         enabled: trustedPrivateCatalogEnabled,
         beforeAdmission: () => {

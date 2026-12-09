@@ -3,6 +3,7 @@ import { ZodError } from 'zod'
 import { createServiceClient } from '../supabase/server'
 import { authenticatePatient, type MobileAuthContext } from './auth'
 import { runWithConversationFeedbackPresentation } from './conversation-feedback-presentation-selection'
+import { runWithConversationWorkoutActivities } from './conversation-workout-activities-selection'
 import { authorizeMobileEntitlement } from './entitlement-service'
 import { MobileApiError, mobileErrorResponse, validationError } from './http'
 import { createMobileAuthDependencies } from './supabase-auth'
@@ -97,7 +98,9 @@ async function runMobileRoute<RouteContext>(
     // A client that asks for presentation "3" gets the Flow bubbles for every
     // feedback this request renders; services keep negotiating "2".
     return await runWithConversationFeedbackPresentation(request.headers, () =>
-      handler({ auth, request, requestId, supabase }, routeContext),
+      runWithConversationWorkoutActivities(request.headers, () =>
+        handler({ auth, request, requestId, supabase }, routeContext),
+      ),
     )
   } catch (error) {
     if (error instanceof MobileApiError) return mobileErrorResponse(error, requestId)

@@ -1,0 +1,131 @@
+{
+ "owner": "d1050000-0000-4000-8000-000000000001",
+ "intake": {
+  "source": {
+   "text": "fiz 40 min de musculação e 18 min de bike",
+   "channel": "text"
+  },
+  "intake_id": "d1050000-0000-4000-8000-000000000010",
+  "intake_protocol": "conversation.intake.v1"
+ },
+ "child_ids": [
+  [
+   "d1050000-0000-4000-8000-000000000001",
+   "d1050000-0000-4000-8000-000000000010",
+   "501c823e-1acc-46ad-8c69-6efb254d2e4d",
+   1,
+   "0bea1c03-b28c-4797-8462-5e684708891c"
+  ],
+  [
+   "b8e05752-85e2-4bf6-a399-20a300d0944d",
+   "f8283e94-c7f5-4900-aa2f-820e07c20321",
+   "816105bf-a9b2-4ecf-91df-2ff00956bb49",
+   2,
+   "fb2c91dd-e7d0-4f4e-aa5e-38925b03ddaf"
+  ],
+  [
+   "d06b5038-6eff-49fe-b80a-3fc40de30d09",
+   "c3541e0f-d84d-4fc3-a306-c0403942c5a0",
+   "a545ad7c-96ae-4608-928e-d13851b73b62",
+   3,
+   "b29ee413-d00d-483c-a667-ad933b153096"
+  ],
+  [
+   "f6369da9-66be-43a6-95ed-8ccad175c88e",
+   "2a2ce473-9378-4c2d-a96a-c6b7be62d2a6",
+   "7aa72dfd-101c-4d35-9459-dc6fc5f926f5",
+   1,
+   "f213918e-ec80-41ef-8c27-bb95658eaf83"
+  ],
+  [
+   "427983a2-1b9f-4423-b992-c9a52f870473",
+   "39078f61-445e-419c-9935-0dc84f591635",
+   "757279a9-4ad9-45db-a0ba-13a275afb263",
+   3,
+   "80a82dc0-764f-48a7-bb88-60419c54ef1f"
+  ]
+ ],
+ "selection": {
+  "intake": {
+   "epoch": "f32d9c3f-2fc3-414e-8ce9-73f994b8de50",
+   "owner_id": "d1050000-0000-4000-8000-000000000001",
+   "intake_id": "d1050000-0000-4000-8000-000000000010",
+   "input_hash": "1e0876604f5920e9725ce86ecf482da17755e18f4d114c886caddc4dccb7e20a",
+   "admitted_at": "2026-12-09T21:31:10.994681Z"
+  },
+  "schema": "conversation.intake-selection.v3",
+  "command": {
+   "kind": "workout.report",
+   "epoch": "f32d9c3f-2fc3-414e-8ce9-73f994b8de50",
+   "input": {
+    "kind": "workout.report",
+    "source": {
+     "text": "fiz 40 min de musculação e 18 min de bike",
+     "channel": "text"
+    },
+    "activity": {
+     "count": 2,
+     "index": 0
+    },
+    "command_id": "b91f0565-ac7c-4c39-843d-584d5d9d1068",
+    "command_protocol": "conversation.command.v1"
+   },
+   "owner_id": "d1050000-0000-4000-8000-000000000001",
+   "command_id": "b91f0565-ac7c-4c39-843d-584d5d9d1068",
+   "input_hash": "25186c59f6db6517ba7b225f23005fe2da78e103efd0ba5c60c3cb5b5760832b",
+   "admitted_at": "2026-12-09T21:31:11.070680Z"
+  },
+  "commands": [
+   {
+    "kind": "workout.report",
+    "epoch": "f32d9c3f-2fc3-414e-8ce9-73f994b8de50",
+    "input": {
+     "kind": "workout.report",
+     "source": {
+      "text": "fiz 40 min de musculação e 18 min de bike",
+      "channel": "text"
+     },
+     "activity": {
+      "count": 2,
+      "index": 0
+     },
+     "command_id": "b91f0565-ac7c-4c39-843d-584d5d9d1068",
+     "command_protocol": "conversation.command.v1"
+    },
+    "owner_id": "d1050000-0000-4000-8000-000000000001",
+    "command_id": "b91f0565-ac7c-4c39-843d-584d5d9d1068",
+    "input_hash": "25186c59f6db6517ba7b225f23005fe2da78e103efd0ba5c60c3cb5b5760832b",
+    "admitted_at": "2026-12-09T21:31:11.070680Z"
+   },
+   {
+    "kind": "workout.report",
+    "epoch": "f32d9c3f-2fc3-414e-8ce9-73f994b8de50",
+    "input": {
+     "kind": "workout.report",
+     "source": {
+      "text": "fiz 40 min de musculação e 18 min de bike",
+      "channel": "text"
+     },
+     "activity": {
+      "count": 2,
+      "index": 1
+     },
+     "command_id": "b70fe61a-09f4-483b-a289-29b64b8cd8c3",
+     "command_protocol": "conversation.command.v1"
+    },
+    "owner_id": "d1050000-0000-4000-8000-000000000001",
+    "command_id": "b70fe61a-09f4-483b-a289-29b64b8cd8c3",
+    "input_hash": "cdc5f3f7db3fc390c39f1d5ac42858065188da404af5cb3112244b726e1df0e6",
+    "admitted_at": "2026-12-09T21:31:11.072210Z"
+   }
+  ],
+  "decision": {
+   "kind": "workout.report",
+   "reason": "performed_activity",
+   "schema": "conversation.intake-routing.v1"
+  },
+  "selected_at": "2026-12-09T21:31:11.089240Z",
+  "source_hash": "746e0e21e01415d95d3057cbc99434c0921a99564c120b93265f1b87661a6bd3",
+  "decision_hash": "45fa270e311da3872895adcb18bac775e743741b90fedd9ab54028a7dfc77b94"
+ }
+}

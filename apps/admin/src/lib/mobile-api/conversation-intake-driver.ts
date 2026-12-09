@@ -1,6 +1,7 @@
 /** Private neutral orchestration. Only the durable SQL selection chooses the
  * genuine typed service; routing output, a selection or a read is not an ACK.
  * HTTP negotiation and trusted capability are supplied by the outer runtime. */
+
 import { isDeepStrictEqual } from 'node:util'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
 import {
@@ -29,6 +30,7 @@ import {
   type createConversationTurnReplies,
   projectConversationTurnReply,
 } from './conversation-turn-replies'
+import { conversationWorkoutActivitiesSelected } from './conversation-workout-activities-selection'
 import type { createConversationWorkoutCommandService } from './conversation-workout-command-service'
 import { workoutHash, workoutSnapshot, workoutUUID } from './conversation-workout-contracts'
 import { projectCurrentClinicalPublicPolicy } from './current-clinical-read-model'
@@ -394,6 +396,35 @@ export function createConversationIntakeDriver(
         })
       }
       if (!c || c.kind !== d.kind) throw failure('conversation_intake_changed')
+      if (selection.schema === 'conversation.intake-selection.v3') {
+        // W10: one message, several activities. Only a client that reads
+        // several results (the header) gets them; any other keeps it held.
+        // The server key gates new splits, never reading the ones made.
+        const commands = selection.commands ?? []
+        if (!conversationWorkoutActivitiesSelected() || commands.length < 2)
+          return pending('workout_activities_client_update_required', selection.intake, 'held')
+        // Each command is idempotent by its own id: written in order, a later
+        // one that fails leaves the earlier ones saved (partial, by design).
+        const results = []
+        for (const k of commands) {
+          const raw = await call(() => domains.workout[method](k, negotiation))
+          if (!latest) throw failure('conversation_intake_scope_changed')
+          const { input: _private, ...child } = k
+          results.push({ command: child, result: childReply(raw, k, latest) })
+        }
+        return workoutSnapshot({
+          schema: 'conversation.intake-result.v3' as const,
+          status: 'selected' as const,
+          intake: selection.intake,
+          selection: {
+            kind: c.kind,
+            source_hash: selection.source_hash,
+            decision_hash: selection.decision_hash,
+            selected_at: selection.selected_at,
+          },
+          results,
+        })
+      }
       const domain = c.kind === 'meal.report' ? domains.meal : domains.workout
       const raw = await call(() =>
         earlierMeal && method === 'submit'

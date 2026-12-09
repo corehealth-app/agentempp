@@ -137,6 +137,173 @@ function performedClause(original: string): PerformedClause | null {
   }
 }
 
+/** W10: the TypeScript twin of private.conversation_workout_activities_v3
+ * (migration 20261210000000). Both must give the same list or the same
+ * question; the golden phrases are tested on both sides. */
+type CatalogueRow = { slug: string; display_name: string }
+type ActivitiesResult =
+  | { status: 'ready'; activities: Activity[] }
+  | { status: 'question'; field: 'activity' | 'duration_min' }
+const word = '(?![\\p{L}\\d_])'
+const activityVerb = '(?:caminhei|corri|pedalei|nadei|fiz|realizei|pratiquei|treinei)'
+const FAMILIES: Record<string, string> = {}
+for (const [family, slugs] of Object.entries({
+  generico: ['cardio', 'aerobico'],
+  forca: [
+    'musculacao',
+    'peito',
+    'peito_triceps',
+    'biceps_triceps',
+    'costas',
+    'costas_biceps',
+    'ombros',
+    'ombro_trapezio',
+    'pernas',
+    'perna_completa',
+    'gluteos',
+    'abdomen',
+    'abdominal',
+    'full_body',
+    'treino_a',
+    'treino_b',
+    'treino_c',
+    'calistenia',
+    'funcional',
+    'crossfit',
+    'crossfit_wod',
+    'hiit',
+    'handstand',
+  ],
+  bicicleta: ['bicicleta', 'spinning'],
+  a_pe: ['caminhada', 'caminhada_rapida', 'corrida', 'corrida_leve', 'corrida_intensa', 'esteira'],
+  luta: ['luta', 'boxe', 'bjj', 'jiu_jitsu', 'muay_thai'],
+  pilates: ['pilates', 'pilates_solo'],
+  alongamento: ['alongamento', 'flex', 'mobility'],
+}))
+  for (const slug of slugs) FAMILIES[slug] = family
+export function performedActivitiesV3(
+  normalized: string,
+  catalogue: readonly CatalogueRow[],
+): ActivitiesResult {
+  const ask = (field: 'activity' | 'duration_min' = 'activity'): ActivitiesResult => ({
+    status: 'question',
+    field,
+  })
+  const dur = durationPattern
+  let body = normalized.replace(/[.!]$/u, '').trim()
+  if (body.startsWith('hoje ')) body = body.slice(5)
+  if (body.endsWith(' hoje')) body = body.slice(0, -5)
+  body = body.replace(/^eu /u, '')
+  body = body
+    .replace(
+      new RegExp(`(${dur}) +(?:andando|passeando) +de +(?:bicicleta|bike)${word}`, 'gu'),
+      '$1 de bicicleta',
+    )
+    .replace(new RegExp(`(${dur}) +pedalando${word}`, 'gu'), '$1 de bicicleta')
+    .replace(new RegExp(`(${dur}) +(?:caminhando|andando)${word}`, 'gu'), '$1 de caminhada')
+    .replace(new RegExp(`(${dur}) +correndo${word}`, 'gu'), '$1 de corrida')
+    .replace(new RegExp(`(${dur}) +nadando${word}`, 'gu'), '$1 de natacao')
+    .replace(new RegExp(`(?<![\\p{L}\\d_])bike${word}`, 'gu'), 'bicicleta')
+  if (body.includes('~')) return ask()
+  body = body.replace(
+    /(\d{1,2}(?:[.,]\d{1,2})? *(?:horas?|h)) e (\d{1,2} *(?:minutos?|min))/gu,
+    '$1 ~ $2',
+  )
+  const starts = new RegExp(`^(?:${dur}|${activityVerb})(?: |$)`, 'u'),
+    startsAfterE = new RegExp(`^(?:e +)?(?:${dur}|${activityVerb})(?: |$)`, 'u'),
+    endsInDuration = new RegExp(`${dur}$`, 'u'),
+    verbed = new RegExp(`^${activityVerb}(?: |$)`, 'u').test(body),
+    pieces: string[] = []
+  let current = ''
+  for (const token of body.split(/(?=, )|(?=,(?![ 0-9]))|(?= e )/u)) {
+    const split =
+      current !== '' &&
+      ((token.startsWith(', ') && startsAfterE.test(token.slice(2))) ||
+        (/^,(?! )/u.test(token) && starts.test(token.slice(1))) ||
+        (token.startsWith(' e ') &&
+          (starts.test(token.slice(3)) || endsInDuration.test(current))) ||
+        (token.startsWith(', ') && endsInDuration.test(current)))
+    if (split) {
+      pieces.push(current.trim())
+      current = token.replace(/^(?:, *(?:e +)?|,| e +)/u, '')
+    } else current += token
+  }
+  pieces.push(current.trim())
+  if (pieces.length > 4) return ask()
+  const startsWithVerb = new RegExp(`^${activityVerb}(?: |$)`, 'u'),
+    listItem = new RegExp(`^${dur} de `, 'u'),
+    out: Activity[] = [],
+    seen: string[] = []
+  let total = 0
+  for (const [i, raw] of pieces.entries()) {
+    let piece = raw.replaceAll(' ~ ', ' e ')
+    if (piece === '') return ask()
+    if (i > 0 && verbed && !startsWithVerb.test(piece)) piece = `fiz ${piece}`
+    else if (i === 0 && !verbed) {
+      if (!listItem.test(piece) || pieces.length < 2) return ask()
+      piece = `fiz ${piece}`
+    } else if (i > 0 && !verbed) {
+      if (!listItem.test(piece) && !startsWithVerb.test(piece)) return ask()
+      if (!startsWithVerb.test(piece)) piece = `fiz ${piece}`
+    }
+    const clause = performedClause(piece)
+    if (!clause) return ask()
+    const name = clause.name,
+      rows = catalogue.filter(
+        (row) =>
+          normalize(row.slug.replace(/_/gu, ' ')) === name || normalize(row.display_name) === name,
+      )
+    if (
+      clause.intensityLabel &&
+      catalogue.some((row) =>
+        [clause.intensityLabel, clause.intensity].some(
+          (label) =>
+            normalize(row.slug.replace(/_/gu, ' ')) === `${name} ${label}` ||
+            normalize(row.display_name) === `${name} ${label}`,
+        ),
+      )
+    )
+      return ask()
+    const selected = rows[0]
+    if (rows.length !== 1 || !selected || selected.slug === 'outro') return ask()
+    const family = FAMILIES[selected.slug] ?? selected.slug
+    if (seen.includes(family) || (family === 'generico' && pieces.length > 1)) return ask()
+    seen.push(family)
+    const minutes = clause.duration
+    if (minutes === null) return ask('duration_min')
+    total += minutes
+    if (minutes < 1 || minutes > 1440 || total > 1440) return ask('duration_min')
+    out.push({ workout_type: selected.slug, duration_min: minutes, intensity: clause.intensity })
+  }
+  return { status: 'ready', activities: out }
+}
+
+function activityPartReport(
+  source: CapturedConversationWorkoutSource,
+  part: { index: number; count: number },
+) {
+  const evidence: { unit: string; text: string }[] = []
+  let list: Activity[] | null = null
+  if (!source.sources.length) return question(source, 'activity')
+  for (const unit of source.sources) {
+    const text = normalize(unit.text)
+    if (forbidden.test(text))
+      return workoutSnapshot({
+        ...binding(source),
+        status: 'not_reported' as const,
+        reason: 'non_performed_or_conflicting_source' as const,
+      })
+    const got = performedActivitiesV3(text, source.context.catalogue)
+    if (got.status !== 'ready') return question(source, got.field)
+    if (list && !isDeepStrictEqual(list, got.activities)) return question(source, 'activity')
+    list = got.activities
+    evidence.push({ unit: unit.unit, text: unit.text })
+  }
+  const activity = list?.[part.index]
+  if (!list || list.length !== part.count || !activity) return question(source, 'activity')
+  return workoutSnapshot({ ...binding(source), status: 'ready' as const, activity, evidence })
+}
+
 function spokenPerformedClause(original: string): PerformedClause | null {
   // Same-day context belongs in the evidence. The writer still dates the log
   // using admission and requires the entire remaining clause to match.
@@ -169,6 +336,9 @@ function resolvePerformedReport(
 ) {
   const source = pinned(original),
     evidence: { unit: string; text: string }[] = []
+  // W10: a command made for one activity of a longer message proves only it.
+  if ('activity' in source.command.command)
+    return activityPartReport(source, source.command.command.activity)
   let activity: Activity | null = null,
     missingDuration = false
   if (!source.sources.length) return question(source, 'activity')

@@ -5,6 +5,7 @@ import { bindConversationCommand } from './conversation-command-contracts'
 import {
   bindConversationIntake,
   type ConversationIntakeRoutingDecision,
+  conversationIntakeActivityChildId,
   parseConversationIntakeRoutingDecision,
 } from './conversation-intake-contracts'
 import {
@@ -15,6 +16,7 @@ import type { createConversationIntakeRecoveryStore } from './conversation-intak
 import { createOpenRouterConversationIntakeRouter } from './conversation-intake-router'
 import { createConversationIntakeStore } from './conversation-intake-store'
 import { projectSavedConversationMealCommandResult } from './conversation-meal-command-result'
+import { runWithConversationWorkoutActivities } from './conversation-workout-activities-selection'
 import { bindConversationWorkoutCommand, workoutDigest } from './conversation-workout-contracts'
 import { MobileApiError } from './http'
 
@@ -825,5 +827,131 @@ describe('durable neutral intake orchestration over genuine typed service bounda
       code: 'conversation_intake_changed',
     })
     expect(f.domains.workout.read).not.toHaveBeenCalled()
+  })
+})
+
+describe('W10 — uma mensagem, várias atividades (seleção v3)', () => {
+  const text = 'fiz 40 min de musculação e 18 min de bike'
+  function v3(f: ReturnType<typeof setup>) {
+    const base = f.selection(),
+      first = base.command
+    if (!first) throw new Error('Missing fixture child')
+    const commands = [0, 1].map((index) => {
+      const commandId =
+        index === 0
+          ? first.command_id
+          : conversationIntakeActivityChildId(f.owner, id, first.command_id, index)
+      const child = bindConversationWorkoutCommand(f.owner, `cmsg1:${commandId}`, {
+        command_protocol: 'conversation.command.v1',
+        command_id: commandId,
+        kind: 'workout.report',
+        source: { channel: 'text', text },
+        activity: { index, count: 2 },
+      })
+      return { ...first, command_id: commandId, input_hash: child.inputHash, input: child.command }
+    })
+    return {
+      ...base,
+      schema: 'conversation.intake-selection.v3',
+      command: commands[0],
+      commands,
+    } as unknown as ReturnType<typeof f.selection>
+  }
+  function answering(f: ReturnType<typeof setup>) {
+    const reply = async (c: { command_id: string; input_hash: string }) =>
+      ({
+        schema: 'conversation.workout-command-state.v1',
+        status: 'pending',
+        owner_id: f.owner,
+        command_id: c.command_id,
+        input_hash: c.input_hash,
+        epoch: f.epoch,
+        reason: 'reconciliation_required',
+      }) as const
+    f.domains.workout.submit.mockImplementation(reply)
+    f.domains.workout.read.mockImplementation(reply)
+  }
+  const on = { MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED: 'true' },
+    header = new Headers({ 'X-Conversation-Workout-Activities': '1' })
+
+  it('grava cada atividade em ordem e devolve um resultado por atividade', async () => {
+    const f = setup(text),
+      selection = v3(f)
+    f.setState({ selection })
+    answering(f)
+    const got = await runWithConversationWorkoutActivities(
+      header,
+      () => f.driver.submit(f.command, f.epoch),
+      on,
+    )
+    expect(got).toMatchObject({ schema: 'conversation.intake-result.v3', status: 'selected' })
+    const ids = (selection as unknown as { commands: { command_id: string }[] }).commands.map(
+      (k) => k.command_id,
+    )
+    expect(f.domains.workout.submit.mock.calls.map(([k]) => k.command_id)).toEqual(ids)
+    expect(
+      (got as { results: { command: { command_id: string } }[] }).results.map(
+        (r) => r.command.command_id,
+      ),
+    ).toEqual(ids)
+    expect(JSON.stringify(got)).not.toContain('"input"')
+  })
+
+  it('a leitura percorre os mesmos comandos', async () => {
+    const f = setup(text)
+    f.setState({ selection: v3(f) })
+    answering(f)
+    await runWithConversationWorkoutActivities(header, () => f.driver.read(f.lookup), on)
+    expect(f.domains.workout.read).toHaveBeenCalledTimes(2)
+    expect(f.domains.workout.submit).not.toHaveBeenCalled()
+  })
+
+  it('um cliente que não pediu fica com a mensagem segura, sem gravar nada', async () => {
+    const f = setup(text)
+    f.setState({ selection: v3(f) })
+    answering(f)
+    expect(
+      await runWithConversationWorkoutActivities(
+        new Headers(),
+        () => f.driver.submit(f.command, f.epoch),
+        on,
+      ),
+    ).toMatchObject({ status: 'held', reason: 'workout_activities_client_update_required' })
+    expect(f.domains.workout.submit).not.toHaveBeenCalled()
+  })
+
+  it('desligar a chave não prende as mensagens já separadas', async () => {
+    const f = setup(text)
+    f.setState({ selection: v3(f) })
+    answering(f)
+    expect(
+      await runWithConversationWorkoutActivities(
+        header,
+        () => f.driver.submit(f.command, f.epoch),
+        {},
+      ),
+    ).toMatchObject({ schema: 'conversation.intake-result.v3', status: 'selected' })
+    expect(f.domains.workout.submit).toHaveBeenCalledTimes(2)
+  })
+
+  it('um segundo comando que falha não desfaz o primeiro e não esconde o erro', async () => {
+    const f = setup(text)
+    f.setState({ selection: v3(f) })
+    answering(f)
+    f.domains.workout.submit
+      .mockImplementationOnce(async (c) => ({
+        schema: 'conversation.workout-command-state.v1',
+        status: 'pending',
+        owner_id: f.owner,
+        command_id: c.command_id,
+        input_hash: c.input_hash,
+        epoch: f.epoch,
+        reason: 'reconciliation_required',
+      }))
+      .mockRejectedValueOnce(new MobileApiError(409, 'conversation_workout_changed', 'x'))
+    await expect(
+      runWithConversationWorkoutActivities(header, () => f.driver.submit(f.command, f.epoch), on),
+    ).rejects.toMatchObject({ code: 'conversation_workout_changed' })
+    expect(f.domains.workout.submit).toHaveBeenCalledTimes(2)
   })
 })

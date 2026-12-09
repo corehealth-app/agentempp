@@ -1,5 +1,6 @@
 /** Authenticated neutral transport. Server configuration selects capability;
  * request JSON cannot choose a typed writer, owner, epoch or factual result. */
+
 import type { ServiceClient } from '@mpp/db'
 import { z } from 'zod'
 import { createServiceClient } from '../supabase/server'
@@ -37,6 +38,11 @@ import {
   createSupabaseFlowInboundTextLookup,
   type FlowInboundTextLookup,
 } from './conversation-turn-replies'
+import {
+  CONVERSATION_WORKOUT_ACTIVITIES_ENV,
+  CONVERSATION_WORKOUT_ACTIVITIES_HEADER,
+  conversationWorkoutActivitiesSelected,
+} from './conversation-workout-activities-selection'
 import { conversationWorkoutCommandsEnabled } from './conversation-workout-command-routes'
 import { workoutHash, workoutUUID } from './conversation-workout-contracts'
 import { createSupabaseCurrentFlowDraftLookup } from './current-flow-draft-shortcut'
@@ -93,7 +99,11 @@ function response(
   const waiting =
     result.status === 'pending' ||
     result.status === 'held' ||
-    (result.status === 'selected' && result.result.status === 'pending')
+    (result.status === 'selected' &&
+      ('results' in result
+        ? result.results.some((r) => r.result.status === 'pending')
+        : result.result.status === 'pending'))
+  const activities = conversationWorkoutActivitiesSelected()
   const headers = conversationFeedbackPresentationMobileHeaders(selected)
   const vary = [
     headers.Vary ?? 'Authorization',
@@ -102,6 +112,11 @@ function response(
     ...(turns ? [CONVERSATION_TURN_DRAFTS_HEADER] : []),
     ...(turns ? [CONVERSATION_TURN_CORRECTIONS_HEADER] : []),
     ...(earlierMealReceiptsSupported ? [CONVERSATION_MEAL_DATES_HEADER] : []),
+    // The answer varies on this header once the server split anything: with
+    // the key on, or for a client that sent it (a key turned off keeps reads).
+    ...(activities || process.env[CONVERSATION_WORKOUT_ACTIVITIES_ENV] === 'true'
+      ? [CONVERSATION_WORKOUT_ACTIVITIES_HEADER]
+      : []),
   ].join(', ')
   return mobileSuccess(result, requestId, waiting ? 202 : 200, {
     'X-Conversation-Protocol': 'intake-v1',
@@ -115,6 +130,7 @@ function response(
     ...(turnDrafts ? { [CONVERSATION_TURN_DRAFTS_HEADER]: '1' } : {}),
     ...(turnCorrections ? { [CONVERSATION_TURN_CORRECTIONS_HEADER]: '1' } : {}),
     ...(earlierMealReceiptsSupported ? { [CONVERSATION_MEAL_DATES_HEADER]: '1' } : {}),
+    ...(activities ? { [CONVERSATION_WORKOUT_ACTIVITIES_HEADER]: '1' } : {}),
     Vary: vary,
   })
 }

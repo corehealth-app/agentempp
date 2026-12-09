@@ -415,8 +415,11 @@ sugestão de refeição.
   um comando de treino próprio. A gramática (parte 1,
   `20261210000000_conversation_workout_activities_v3.sql`, não aplicada; 41
   verificações locais, revisão adversarial sem HIGH) já separa as três frases do grupo. A ligação com a
-  entrada da conversa (parte 2) está desenhada, não escrita, e tem 4 decisões
-  para o Eduardo.
+  entrada da conversa (parte 2,
+  `20261210010000_conversation_workout_activities_wiring.sql`, não aplicada)
+  foi escrita com as 4 decisões aceitas pelo Eduardo. No banco local, o
+  P08-067 grava musculação 40 e bicicleta 18. Falta aplicar no staging (com ok)
+  e o iOS mandar o cabeçalho e mostrar N registros.
 - **Cálculo com pendência já declarada no doc** (W13): o bloco de 14 dias para
   ganho de massa e manutenção (§2d, P06-100, P07-019, P08-079), o corte de IMC
   "menor que 25" (P05-038/039) e o déficit por fome, em que "muita fome = 400"

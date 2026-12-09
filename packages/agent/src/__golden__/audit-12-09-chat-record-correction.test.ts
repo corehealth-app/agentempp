@@ -10,7 +10,7 @@
  *     novamente os outros quatro itens do jantar" (P10-001/002).
  *   - 07/05/2026 10:29, Roberto, print 00003582: "Não é achocolatado quente, é
  *     leite com whey" — a correção somou ao dia (P06-093).
- *   - 25/06/2026 20:24, Luciana (P09-038) e 10/07/2026 14:53, Roberto
+ *   - 25/06/2026 20:24, sócia do Roberto (P09-038) e 10/07/2026 14:53, Roberto
  *     (P09-076): "não, um pão francês" respondendo à pergunta do agente, e
  *     "escrevi que tinha sido grelhado". No app essas respostas curtas também
  *     respondem às perguntas de foto do próprio roteador ("Qual prato era o

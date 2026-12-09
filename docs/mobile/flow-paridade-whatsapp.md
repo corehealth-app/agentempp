@@ -16,23 +16,34 @@ o estado no app de cada item, fica fora do git, porque traz nomes e prints de
 pacientes: `~/Library/Caches/performe-qa/whatsapp-inventario/` (`parte-NN.md`
 e `parte-NN-estado.md`).
 
+**Como ler este documento:**
+- números do inventário;
+- o que já foi corrigido;
+- **estrutura do app** (onde cada coisa fica);
+- **plano por item** (W1–W15);
+- **contratos** entre servidor e app (C1–C5);
+- **o que fica fora da conversa**;
+- **sequência única** junto com o plano de fluidez (Ondas A–G);
+- **perguntas ao Roberto**;
+- pendências.
+
 ## Números do inventário
 
 São **913 itens**: 404 bugs, 191 regras, 151 pedidos, 86 decisões, 50
 elogios, 30 "já corrigido" e 1 outro. 647 itens são do agente do WhatsApp, 51
 do app, 56 do cadastro e o restante da conversa geral ou do painel.
 
-Estado de cada item no app em 09/12/2026:
+Estado de cada item no app em 09/12/2026. A primeira passada foi corrigida por uma conferência no código de 25 itens incertos, dos quais 23 mudaram de estado.
 
 | Estado | Itens | O que quer dizer |
 |---|---:|---|
-| já certo no app | 292 | O Flow já faz como pedido. |
+| já certo no app | 301 | O Flow já faz como pedido. |
 | corrigido nesta branch | 4 | P10-001, P10-002, P06-093 e P10-039, com golden da frase exata. |
-| erro no app | 55 | Ainda erra. 31 são de leitura de foto (W9, congelada para o Luan), 17 de estimar em vez de bloquear (W3), 3 de cálculo com pendência já no doc (W13), 2 da agenda de reavaliação (W14), 1 de texto técnico no iOS (W6) e 1 de "Flow indisponível" (W12). |
-| diferença do WhatsApp | 204 | Por contrato ou decisão. Por código: W2 35, W7 33, W3 26, W11 24, W5 22, W1 21, W9 15, W4 8, W14 6, W13 4, W6 3, W10 3, W12 2, W8 1, W15 1. |
-| confirmar com o cliente | 34 | Sobretudo cálculo pendente (bloco de 14 dias, déficit por fome, déficit só depois do fechamento, §2c) e escopo (o Flow monta dieta, treino e lista de compras?). |
+| erro no app | 53 | Ainda erra. 31 são de leitura de foto (W9, congelada para o Luan), 15 de estimar em vez de bloquear (W3), 3 de cálculo com pendência já no doc (W13), 2 da agenda de reavaliação (W14), 1 de texto técnico no iOS (W6) e 1 de "Flow indisponível" (W12). |
+| diferença do WhatsApp | 213 | Por contrato ou decisão. Por código: W2 35, W7 33, W11 25, W3 24, W5 22, W1 21, W9 15, W14 12, W4 8, W10 7, W13 4, W6 3, W12 2, W8 1, W15 1. |
+| confirmar com o cliente | 18 | Cálculo pendente (déficit só depois do fechamento, bloco de 14 dias, descida gradual do déficit, §2c), pontuação e unidades. Viraram as perguntas do fim. |
 | não se aplica | 157 | Só valia para o transporte WhatsApp ou para o painel, é comercial, ou foi substituído por decisão posterior. |
-| fora da conversa | 167 | Cadastro, perfil, painel e assinatura. |
+| fora da conversa | 167 | Cadastro, protocolo, fotos do corpo, reavaliação, conta. O plano deles está na seção própria. |
 
 Dos 50 elogios, 14 já valem no app e 26 são diferenças: o app ainda não faz o
 que o Roberto elogiou no WhatsApp (card depois de cada registro, comentário que
@@ -87,6 +98,35 @@ Branch `claude/flow-paridade-whatsapp-5e4433`, sem push.
 > digitada NÃO coberta nesta PR (o grupo só tem o áudio; pendência da audit
 > 2026-12-09).
 
+## Estrutura do app: onde cada coisa do WhatsApp fica
+
+**Como está hoje** (iOS, layout conversacional, conta real):
+
+| Lugar | O que tem | Arquivo |
+|---|---|---|
+| Aba **Flow** | Conversa: texto, foto e áudio; resultado do registro numa bolha compacta; perguntas; lápis do item; lembrete de refeição no fim | `Features/FlowChat/FlowConversationView.swift` |
+| Aba **Alimentação** | Dia/Semana, "Realizado" (totais e refeições) e "Planejado". Só leitura | `Features/Nutrition/NutritionWindowContentView.swift` |
+| Aba **Treino** | "Realizado" (só leitura) e "Plano" (execução por séries) | `Features/Training/TrainingWindowRootView.swift` |
+| Aba **Jornada** | Reavaliação, ranking/XP, gráficos, peso e % de gordura, Bloco 7.700 | `Features/Progress/ProgressRootView.swift` |
+| Menu **Mais** | Resumo do dia (legado), Registrar (peso, hidratação), planos, biblioteca, "Conversas anteriores" (chat livre, só leitura) e Histórico (único lugar onde se exclui um item) | `App/AppShellView.swift:727-758` |
+| **Perfil** | Objetivo, persona do coach, lembretes, tutorial, assinatura | `ProfileRootView` |
+
+**O que isso significa para o pedido do Roberto** ("a aba como se fosse um chat do WhatsApp", 29/10 a 03/11):
+
+- **A aba existe:** é a aba Flow, e as respostas a perguntas (`turn_reply`) já caem na mesma linha do tempo dos registros. A diferença está no que a aba mostra e em como mostra:
+  1. **O registro esconde o que ele quer ver.** A bolha compacta mostra o total e duas frases do comentário. Os itens um a um ficam fechados em "Ver detalhes" (`ConversationFeedbackPresentationView(compact: true)`). No WhatsApp, os itens com kcal/P/C/G eram a primeira coisa. → A C1 manda três seções, e o app as mostra abertas, como três balões.
+  2. **O chat livre está separado e só leitura.** O `POST /flow/chat`, com memória da conversa e política de linguagem do Flow, só aparece em Mais → "Conversas anteriores", sem envio. Na aba Flow, uma pergunta vira uma resposta curta e isolada do roteador, sem histórico.
+     → Plano: perguntas e conversa livre (`not_reported` com motivo `question`) passam a ser respondidas pelo `processAuthenticatedMessage` (`mobile_flow`), com o histórico da conversa nova. Assim a aba Flow é um chat só, como o WhatsApp. Isso é servidor (`conversation-turn-replies.ts`) e não muda o contrato do app (`turn_reply` continua texto).
+  3. **Três estilos visuais na mesma conversa:** bolha compacta, card de fundo secundário (`savedCard` e `linkedCard`) e linhas soltas. A Entrega 3 já os troca por uma transcrição única.
+  4. **Excluir item só existe em Mais → Histórico.** → O W4 põe a lixeira ao lado do lápis no próprio registro da conversa.
+  5. **Treino registrado não se edita em lugar nenhum.** → Plano: lápis no treino da conversa (duração, intensidade, tipo) com a mesma ideia da edição de refeição. Hoje "apaga o treino" pelo chat cai na resposta de correção, que fala do lápis da refeição.
+  6. **20 textos técnicos** na conversa: "Relato original preservado", "Consultar status do original", "Um relato protegido precisa da sua revisão", "Escrever relato independente", "Relato histórico com anexo" e outros. → A Entrega 1 (FlowCopy) já cobre esses textos; a lista completa está no anexo do inventário.
+- **Organização das abas** (Entrega 4 do plano de fluidez: o menu "Mais" some):
+  - O peso, hoje só em Mais → Registrar, vai para a Jornada ou para o próprio Flow ("pesei 82,4 kg" registra; está nos pedidos do grupo).
+  - O Histórico com exclusão vira desnecessário quando a conversa tem lixeira; a Alimentação ganha o mesmo lápis/lixeira por refeição.
+  - "Resumo do dia" legado: o card do W1 e a faixa de números o substituem.
+- **Bom dia (C5):** não há aviso de bom dia. Os lembretes de refeição são push opt-in, configurados em Perfil → Lembretes. O bom dia entra como primeiro balão do dia na aba Flow, com push opcional.
+
 ## Plano — em ordem de impacto para o Roberto
 
 Cada item diz onde muda (motor `packages/agent`, respostas do servidor
@@ -108,17 +148,19 @@ exercício, mas o texto tem data ISO ("No momento deste registro (2026-11-05):",
 registro:") e não segue a ordem nem o visual do card do WhatsApp.
 
 **Muda:**
-- Servidor: versão nova das seções (v4), com os textos do card do WhatsApp sem
-  emoji. Por exemplo: "Consumido 1.407 de 1.843 kcal (76%)", "Restam 436 kcal
-  para a meta, só alimentação", "Exercício 467 kcal: acelera o processo, não
-  libera comer mais", "Proteína 102 de 149 g (69%)", "Bloco 7.700: 3.120 de
-  7.700 kcal (41%)". Sem data ISO; o dia é "hoje", "ontem" ou "terça, 5 de nov.".
-- App: leitor da v4 e cada seção como um balão do Flow, na ordem registro →
-  dia/bloco → comentário. O app hoje guarda o texto do servidor byte a byte, o
-  que facilita a troca, mas o leitor precisa de versão nova e de um build.
-- Motor: nada; os números vêm de `loadOfficialDailyState`.
+- Servidor: a apresentação `conversation.feedback-presentation.v3`, pedida
+  pelo app novo e sem migration (contrato C1). Ela traz três seções na ordem do
+  WhatsApp: registro com os itens, card do dia e comentário. Cada seção leva
+  fatos e texto. Por exemplo: "Consumido 1.407 de 1.843 kcal (76%)", "Restam
+  436 kcal para a meta, só alimentação", "Exercício 467 kcal: acelera o
+  processo, não libera comer mais", "Proteína 102 de 149 g (69%)", "Bloco
+  7.700: 3.120 de 7.700 kcal (41%)". Sem data ISO; o dia é "hoje", "ontem" ou
+  "terça, 5 de nov.".
+- App: o leitor da v3 e o card da Entrega 3, com os itens abertos e não mais
+  escondidos em "Ver detalhes", em três balões do Flow.
+- Motor: nada; os números são os mesmos do recibo v3 já gravado.
 
-**Medir:** um golden da v4 com o card de 20/05 (consumido 1.407, meta 1.843,
+**Medir:** um golden da apresentação v3 com o card de 20/05 (consumido 1.407, meta 1.843,
 exercício 467) e um teste que falha se aparecer `\d{4}-\d{2}-\d{2}` ou
 "consolidado" em qualquer seção. No simulador, gravar o registro de "arroz 100 g
 e frango 120 g" e conferir que saem 3 balões.
@@ -350,8 +392,8 @@ sugestão de refeição.
   trata cada envio como relato novo. Plano: no servidor, juntar texto e foto do
   mesmo prato enviados em até 2 minutos num relato só, com a quantidade escrita
   prevalecendo (decisão de 16/05). Medir com o golden das 2 fatias.
-- **Duas atividades na mesma mensagem** (P08-052, P08-067: "40 min de
-  musculação e 18 min de bike"). No WhatsApp a bike sumia. No app a mensagem
+- **Duas atividades na mesma mensagem** (P08-052, P08-067, P06-103, P09-017:
+  "40 min de musculação e 18 min de bike"). No WhatsApp a bike sumia. No app a mensagem
   fica como pergunta, porque a gramática de treino trata atividade mista como
   não pronta (`conversation-workout-report-parity.md`). Aceitar várias
   atividades exige migration, e fica no plano.
@@ -361,9 +403,8 @@ sugestão de refeição.
   foi a frase do Roberto (P07-125). Tudo depende da confirmação dele.
 - **Agenda de reavaliação desligada por padrão** (P07-101, P08-055): §3a do
   doc de cálculo.
-- **Escopo a decidir** (P03-013, P04-020/072/073, P07-049, P08-089–091): se o
-  Flow monta dieta, treino e lista de compras. Hoje o plano alimentar vem da
-  equipe.
+- **Dieta e treino pelo Flow já existem, mas a pessoa não alcança.** O chat livre (`mobile_flow`) monta rascunho de cardápio semanal com lista de compras e rascunho de treino para revisar no Plano (`flow-capabilities.ts:46-69`). Só que na conversa nova esse chat está só leitura (Mais → "Conversas anteriores"). A Onda A (perguntas respondidas pelo Flow com memória) devolve isso à aba Flow. O formato (perguntar hábitos antes? usar fotos?) é pergunta ao Roberto.
+- **Rótulo invertido no doc de cálculo** (P07-125): o código usa muita fome 400, moderada 500, pouca fome 600 (`calc-config.ts:242-246`), como o Roberto ditou. O `docs/CALCULO-MPP.md` §1 dizia "leve 400 / médio 500 / alto 600". O texto foi corrigido nesta branch; o código não mudou.
 
 ### W12 a W15
 
@@ -376,13 +417,145 @@ sugestão de refeição.
   mesmo alimento gravam duas vezes, por design, e o W5 cobre o caso "corrige ou
   adiciona?".
 
+## Contratos: o que muda entre servidor e app
+
+Hoje o registro tem duas camadas:
+- **o recibo selado** `registration.feedback.v3`, gravado uma vez, com os fatos: itens, totais, dia, bloco e o modelo de educação;
+- **a apresentação** `conversation.feedback-presentation.v2`, que o servidor monta desses fatos a cada leitura, aplicando a política clínica atual (esconder meta, bloco ou saldo).
+
+O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presentation` (`conversation-feedback-presentation-negotiation.ts`), e o iOS mostra o texto de cada seção como veio (`Text(verbatim:)`). Por isso dá para mudar o formato sem tocar nos números gravados, e os builds antigos continuam recebendo a v2.
+
+### C1 — Apresentação v3 "como no WhatsApp" (serve ao W1; sem migration)
+
+- **Negociação:** o app novo manda `X-Conversation-Feedback-Presentation: 3`. Recebe `conversation.feedback-presentation.v3`. Quem manda `2` ou nada continua igual.
+- **Fonte:** o mesmo recibo `registration.feedback.v3`. Os fatos e a máscara da política clínica não mudam (o bloco de `renderHistoricalRegistrationFeedbackV3Sections` que esconde meta, saldo e bloco é reaproveitado).
+- **Seções:** passam de seis para três, cada uma virando um balão do Flow, na ordem que o Roberto pediu por último (14/07 e 03/11). Cada seção leva os **fatos estruturados**, já filtrados pela política clínica, e o **texto pronto**.
+  - **Fatos:** o app desenha o card a partir deles, como a Entrega 3 quer (`FlowMealCardView`, sem ler texto por prefixo).
+  - **Texto:** serve ao VoiceOver e a quem ainda não tem o card nativo.
+  1. `record`: "Registrei seu almoço:", depois um item por linha, por exemplo "Arroz branco, 100 g: 128 kcal · P 2,5 g · C 28 g · G 0,2 g", e o total da refeição. Fatos: `items[{name, quantity, kcal, protein_g, carbs_g, fat_g, nutrition_source}]` e `totals`. A foto revisada parcialmente mantém o aviso, em segunda pessoa.
+  2. `day`: o card. "Consumido 1.407 de 1.843 kcal (76%)", "Restam 436 kcal para a meta, só alimentação" (ou "Excedente de X kcal"), "Proteína 102 de 149 g (69%)", "Exercício 467 kcal: acelera o processo, não libera comer mais", "Bloco 7.700: 3.120 de 7.700 kcal (41%)". Os fatos são os mesmos números do dia v3, e cada linha some quando a política a esconde, como hoje.
+  3. `education`: o comentário, da C2; antes da C2, o texto fixo atual.
+- **Datas:** o dia aparece relativo ao dia em que a pessoa lê: "hoje", "ontem", ou "sexta, 5 de dez." quando é mais antigo. A data fica nos campos estruturados, nunca no texto.
+- **Emojis:** decisão em aberto (ver as perguntas). A política de linguagem do Flow não fala de emoji; o card do WhatsApp aprovado os tinha.
+- **iOS:** um leitor `ConversationFeedbackPresentationV3Snapshot`, irmão do atual, e a conversa desenha cada seção como balão do Flow. Entra na Entrega 3 (transcrição única), que já troca o card de refeição.
+- **Testes:**
+  - golden da v3 com o card de 20/05;
+  - teste que falha com data ISO, "consolidado", "No momento deste registro" ou "paciente" em qualquer seção;
+  - teste de que `2` e `legacy` devolvem bytes iguais aos de hoje.
+
+### C2 — Comentário de educação feito por IA (serve ao W2; precisa de migration)
+
+- **Por que precisa de migration:** o comentário da IA tem de ser gravado uma vez. Reler o histórico não pode chamar a IA de novo nem mudar o texto. O recibo v3 é selado e não ganha campo novo.
+- **Tabela nova, privada** (`registration_education_v2`): chave canônica do recibo `(user_id, origin, registration_id)`, texto, `catalog_version: 'registration.education.v2'`, `source: 'model' | 'reviewed_template'`, modelo, versão do prompt e resultado dos guardas. Primeiro a gravar vence, como os recibos.
+- **Geração:** depois do commit do registro, com prazo de 8 s.
+  - Usa um gerador novo do motor, baseado em `educational-comment.ts` mas sem "Dr. Roberto/Método MPP": a política do Flow proíbe os dois.
+  - Entram as frases curadas do Roberto, os guardas de alimento inexistente e de moralização, a variação entre refeições e o tom de exercício sempre positivo.
+  - Se falhar, passar do prazo ou o guarda recusar, grava o texto fixo atual com `source: 'reviewed_template'`.
+- **Leitura:** a apresentação v3 usa o texto gravado. Sem registro gravado (refeições antigas), usa o fixo.
+- **iOS:** nada além da C1. Na v3 o comentário é texto de seção como os outros; a validação byte a byte do catálogo v1 fica só no leitor v2.
+- **Autorização:** migration no staging só com o ok do Eduardo nomeando o alvo.
+
+### C3 — Excluir item e registrar sem confirmar (serve ao W4)
+
+- **Excluir item:** é a edição ligada que já existe (`conversation-meal-edit-*`), salva com a lista sem o item. O servidor não ganha rota nova. O app ganha a lixeira ao lado do lápis.
+- **Excluir a refeição inteira:** a edição aceita de 1 a 30 itens (`conversation-meal-edit-contracts.ts:68`), então não zera a refeição. Hoje a refeição só some pelo desfazer do registro, dentro dos 5 minutos. Excluir depois disso é uma operação nova, sem migration se reaproveitar o mesmo armazenamento da edição; isso precisa ser confirmado no SQL.
+- **Sem confirmar:** depende do W3. Com estimativa no lugar do bloqueio, a proposta "Ainda não calculado" deixa de aparecer no caminho comum. Não muda contrato.
+
+### C4 — Correção pelo chat aplicada ao item (serve ao W5)
+
+- O roteador já devolve `correction_request` (esta branch).
+- O passo seguinte é uma resposta `conversation.correction-proposal.v1`: a refeição do dia, o item escolhido, o antes e o depois.
+- O app mostra isso como um balão com "Aplicar". O toque chama a mesma edição ligada.
+- Na dúvida entre adicionar e corrigir, o balão pergunta "Adiciono ou corrijo?", o modelo aprovado em 18/05.
+
+### C5 — Bom dia do Flow (serve ao W7)
+
+- **Servidor:** um texto `conversation.daily-opening.v1`, montado do snapshot fechado de ontem (nunca recalculado) e de `user_progress`: balanço de ontem, bloco (7.700 kcal ≈ 1 kg) e uma frase de incentivo curada. Uma vez por dia, gravado para não repetir. Dia sem registro não credita (§3).
+- **App:** o primeiro balão da conversa do dia. A notificação é opcional, como o lembrete de refeição (opt-in).
+
+## Fora da conversa: cadastro, protocolo, fotos, reavaliação, conta
+
+Os 167 itens que não são da conversa caem em 11 grupos. A maior parte já está no app e travada por teste no `docs/CALCULO-MPP.md` (§8 e §10). O que falta é confirmar, medir e decidir.
+
+| Grupo | Itens | Já atende | Muda | Decisão pendente |
+|---|---:|---|---|---|
+| Cadastro: telas, perguntas e conta | 49 | Formulário sem IA, com botões, níveis com frequência e resumo antes de salvar | Conferir as perguntas de água e de organização alimentar: o Roberto disse que saíram (P04-039, P07-041), mas o app ainda as exige (`OnboardingFlowModel.swift:17-35`). Textos técnicos (Entrega 1) | Manter ou tirar essas duas perguntas |
+| Protocolo, faixas e metas (regra E) | 57 | Quase tudo no servidor (`decideSignupEligibility`), travado por teste | Confirmar se a tela de objetivo já usa a conferência de elegibilidade | Regra E (§10j/k): margens de borda; primeira meta de IMC em 5 ou 10 pontos |
+| Fotos do corpo e % de gordura | 19 | Média única das 3 fotos, consentimento, exige as 3 | Medir a leitura (Luan); confirmar se está ligado no build (§10s diz desligado, o grupo diz liberado no 1.0(7)) | Média das 3 leituras ou o menor valor da faixa (P08-014, P06-075) |
+| Peso, medidas, projeção da meta | 4 | Peso e Bloco 7.700 | Projeção da data da meta (servidor, app e doc) | Base da projeção e onde mostrar |
+| Reavaliação 14/15 dias | 20 | Formulário, 3 fotos novas, atividade confirmada | Ligar a agenda quinzenal no staging (§3a) e o runtime `.currentV1`; reproduzir "pede as fotos de novo" (P09-060) | Fome só na recomposição (P09-023; o cadastro exige para todos) |
+| Treino prescrito, dieta e plano | 7 | Aba Plano lê e importa; o Flow monta rascunhos (ver acima) | Levar o chat livre para a aba Flow (Onda A) | Como o Flow deve montar (perguntar hábitos antes?) |
+| Lembretes | 2 | Lembretes locais, push opt-in, água | Nada | — |
+| Apple Saúde | 4 | Não existe | Projeto novo, se aprovado | Em backlog desde 05/10: mudou? |
+| Conta, assinatura e ajuda | 5 | Assinatura e recuperação de senha no código | Conferir o e-mail de recuperação de ponta a ponta; "reportar problema" não existe | Incluir "reportar problema"? |
+| Gamificação e painel | 0 | — | — | — |
+
+O detalhe por grupo, com os IDs e como medir, está em `~/Library/Caches/performe-qa/whatsapp-inventario/_FORA-DO-FLOW-PLANO.md`.
+
+## Sequência única: o plano de fluidez e a paridade juntos
+
+O plano de fluidez (Entregas 0 a 5) cuida de velocidade, visual e navegação. A paridade (W1 a W15) cuida do que o Flow diz e faz. As ondas abaixo juntam as duas, na ordem em que uma destrava a outra. Cada onda termina num build que o Roberto consegue usar, ou numa mudança só de servidor que ele já sente no build atual.
+
+| Onda | O que entra | Onde | Destrava | Depende de |
+|---|---|---|---|---|
+| **A — Servidor, sem build** | Correções desta branch (aviso em 2ª pessoa, correção que não soma) · W8 (tipo de refeição sem perguntar: janela global também no texto) · **perguntas na aba Flow respondidas pelo Flow com memória** (`not_reported/question` → `processAuthenticatedMessage`, `mobile_flow`) · ganhos de servidor da Entrega 1 | servidor | o Roberto sente no build atual: menos "não registrado", respostas que lembram a conversa | ok do Eduardo para o deploy de preview |
+| **B — Build 1: linguagem e datas** | Entrega 1 do app (FlowCopy, datas legíveis, envio não cancela ao trocar de aba) com os **20 textos técnicos** levantados (W6) · cadastro: conferir as perguntas de água e de organização alimentar | iOS | conversa sem jargão | sessão principal (arquivos `Features/FlowChat`) |
+| **C — Fluidez** | Entregas 2 e 2B (grupo A) | iOS + servidor | foto em 7–10 s, texto em 4–6 s | — |
+| **D — Build 2: a conversa do WhatsApp** | Entrega 3 (transcrição única, card nativo, faixa "Hoje") **feita sobre a C1** (apresentação v3: registro → card → educação, itens abertos, sem data ISO) · **C3**: lixeira por item no registro da conversa (W4) · lápis no treino registrado | servidor + iOS | o pedido de 03/11: depois de cada registro, itens, % do dia, bloco e comentário | protótipo aprovado (Entrega 0); respostas do Roberto sobre emojis e ordem dos balões |
+| **E — Comentário educativo por IA** | **C2** (W2): gerador do Flow com as regras do Roberto, gravado uma vez, texto fixo como reserva | servidor (migration) | o "deixar a IA livre" de 30/10 | Onda D (o leitor v3 mostra o texto); ok do Eduardo para a migration no staging |
+| **F — Estimar em vez de bloquear** | **W3** com a Entrega 5: alimento não reconhecido e porção faltante viram estimativa ajustável · registrar sem confirmação no caminho comum (W4) | motor + servidor + cálculo (doc) | o fim de "Este envio não registrou consumo" | medição do Luan; regra no `docs/CALCULO-MPP.md` com teste |
+| **G — Conversa completa** | **C4** correção aplicada ao item ("Adiciono ou corrijo?") · **C5** bom dia com o balanço de ontem e o bloco · foto e texto do mesmo prato num relato só · duas atividades numa mensagem (migration) · Entrega 4 (menu "Mais" some; peso e histórico na Jornada; Alimentação com lápis/lixeira) | servidor + iOS | paridade com o WhatsApp em correção, bom dia e foto | Ondas D e F; ok para as migrations |
+
+**O que não espera nenhuma onda** (decisões e conferências que podem andar já):
+- as perguntas ao Roberto (seção seguinte);
+- ligar a agenda de reavaliação de 14 dias no staging (interruptor, não cálculo; ok do Eduardo);
+- conferir se as fotos do corpo e a reavaliação estão ligadas no build atual (os documentos divergem);
+- conferir o e-mail de recuperação de senha de ponta a ponta antes de dizer ao Roberto que funciona.
+
+## Perguntas ao Roberto
+
+Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, com data. O texto completo, com o que o app faz hoje e os IDs, está em `_CONFERENCIA-E-PERGUNTAS.md`, no inventário.
+
+**Conversa (destravam as Ondas D e G)**
+1. No card depois de cada registro, manter os emojis do WhatsApp (🔥 🎯 💪 🏃🏻 📊) ou usar ícones do app?
+2. Ordem dos balões depois do registro. Você pediu duas ordens diferentes: (A) registro → card → comentário → frase de incentivo (14/07); (B) registro → comentário → incentivo → card (junho). Qual vale?
+3. O aviso de bloco fechado e o bom dia aparecem (A) só quando a pessoa abre o app ou (B) também como notificação do celular?
+4. "40 min de musculação e 20 min de bike" numa mensagem: registrar as duas (A) ou perguntar uma por vez (B)?
+
+**Cálculo**
+5. O déficit do dia aparece (A) só depois de o dia fechar ou (B) parcial, marcado como parcial?
+6. Meta 1.841, comeu 1.996, exercício 504: o app mostra déficit de 849 (500 − 155 + 504, a sua conta de 21/05). Está certo (A), ou o certo é 349 (B)?
+7. Bloco de manutenção e ganho de massa: (A) também 7.700 kcal ou (B) 14 dias de saldo, com qual número?
+8. Déficit pela fome (muita 400, moderada 500, pouca 600), como hoje (A), ou proporcional ao peso (B)?
+9. Quem passa da recomposição para a manutenção desce o déficit aos poucos (A semanal, B quinzenal) ou passa direto (C)?
+10. Prazo até a meta sem gordura corporal informada: estimar pelo IMC (A) ou só com gordura (B)?
+11. Peso-alvo escolhido pela pessoa: a reavaliação pede só o peso (A) ou peso e gordura (B)?
+12. Pontos só por comportamento (registrar, treinar, bater proteína), nunca por peso ou calorias (A)?
+13. Lista curta dos valores de alimentos que você viu errados (Nutella, Rap10 e outros), com o valor certo.
+14. Cardápio semanal: cada dia pode variar até 15% da meta (A) ou deve ficar no máximo na meta (B)?
+
+**Cadastro e reavaliação**
+15. Gordura pelas 3 fotos: usar a média das 3 leituras (A, como hoje) ou o menor valor da faixa (B)?
+16. A pergunta de fome fica só para a recomposição (A) ou para todos (B, como hoje)?
+17. As perguntas de água e de "costuma seguir plano alimentar" saem do cadastro (A) ou ficam (B)?
+18. Integração com o Apple Saúde/relógio: continua em backlog (A) ou entra agora (B)?
+
+**Escopo e unidades**
+19. O Flow monta rascunho de cardápio e de treino para revisar: está bom assim (A), deve perguntar hábitos antes (B), ou usar também as fotos do corpo (C)?
+20. O app é só kg e cm (A) ou aceita também libras e polegadas (B)?
+21. "1 xícara de arroz": mostrar só gramas (A) ou a medida digitada junto das gramas (B)?
+22. Três prints circulados sem texto (16/04 "Hoje zerado"; 00000922; 00001140): o que estava errado em cada um?
+
 ## Pendências explícitas
 
-- **W1, W2, W4, W5 e W7:** exigem um contrato novo entre o servidor e o iOS, e
-  um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
+- **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
+- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem e, possivelmente, excluir a refeição inteira precisam de migration. Todas dependem do ok do Eduardo nomeando o alvo.
 - **W3:** é mudança de cálculo e depende da medição do Luan.
-- **W6, parte do iOS:** os arquivos estão com outra sessão (Entrega 1).
-- **W9:** depende do Luan e da outra sessão.
-- **W10:** depende da confirmação do Roberto sobre o §2c.
-- **Segurança:** o export do grupo tem chaves de API, um telefone e um link de
-  formulário colados na conversa. Convém trocar as chaves que aparecem lá.
+- **iOS:** os textos técnicos (W6) e a foto presa em "Lendo anexo…" (W9) estão nos arquivos da sessão principal.
+- **Decisões do Roberto:** as 22 perguntas acima. A W10 depende da pergunta 6 (§2c).
+- **Conferências que pedem teste rodando:**
+  - P09-016: "8 guiozas assados na air fryer" às 21h no roteador;
+  - a lista de compras do cardápio na tela;
+  - o "xícara" na foto de arroz e feijão;
+  - as fotos do corpo e a reavaliação ligadas no build atual.
+- **Segurança:** o export do grupo tem chaves de API, um telefone e um link de formulário colados na conversa. Convém trocar as chaves que aparecem lá.

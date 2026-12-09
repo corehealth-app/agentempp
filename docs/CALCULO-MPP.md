@@ -12,7 +12,7 @@
 ## 1. Meta calórica diária (`calories_target`)
 
 - **Recomposição:** `meta = BMR × 1.2 − design_deficit`.
-  - `design_deficit` (fome do paciente): leve 400 / médio 500 / alto 600.
+  - `design_deficit` (fome do paciente): muita fome 400 / moderada 500 / pouca fome 600 (`deficit_by_hunger` em `packages/core/src/calc-config.ts`; rótulo corrigido em 09/12/2026, o valor não mudou).
   - O TDEE é **apenas informativo** na recomp — NÃO é a meta.
 - **Ganho de massa:** `meta = BMR × fator de atividade × 1,05`
   (`calc.ganho_massa_surplus_multiplier`, padrão 1,05).

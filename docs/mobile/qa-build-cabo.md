@@ -93,6 +93,13 @@ funcionou:
 
 ## Estado em 09/12/2026
 
+- Preview da **Onda A da paridade com o WhatsApp**:
+  - Deploy **`dpl_DCANNzWXL2dkNb1dHYbwSRN3BQmc`** (`agentempp-mobile-bff-staging-ik42zxgnp-…`), fonte `63d6568a` (branch `claude/flow-paridade-whatsapp-5e4433`, que contém a Entrega 0 `9379786f`).
+  - Resultado: gru1::gru1, READY, 401 sem token.
+  - Configurações iguais às do preview da Entrega 0. `MOBILE_FLOW_APNS_TOPIC` vem do bundle do build 93. `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` **não** foi definida, então o Flow completo na conversa segue desligado.
+  - Recibos em `/private/tmp/performe-flow-paridade-ondaA/`.
+  - Ainda sem build de iPhone amarrado a ele.
+
 - Preview novo **`dpl_7VJVAR1TsqiSJYB4oXmBNvW7rwDw`**
   (`agentempp-mobile-bff-staging-j4m3ouh3v-…`), fonte `9379786f` (Entrega 0
   do plano de fluidez, com a observabilidade de visão), gru1, READY. Recibos

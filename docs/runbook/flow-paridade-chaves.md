@@ -33,7 +33,8 @@ aplica. Ficam sem efeito até o iOS usá-las.
 ## Ordem para ligar no staging
 
 1. Publicar o preview do BFF com o código da branch, com todas as chaves
-   desligadas. Conferir que o app atual (build 1.0 (4)) continua igual: o
+   desligadas. **Feito em 09/12/2026:** `dpl_E9MVpLBKQKyDaLZ6Qq3AMhT93LB7`,
+   fonte `0c5c4f1c` (ver `docs/mobile/qa-build-cabo.md`). Conferir que o app atual (build 1.0 (4)) continua igual: o
    registro de refeição, o diário e o chat.
 2. Ligar uma chave por vez, na ordem C5, C4, C2 e C3 (C3 por último, porque é a
    única cujo desligamento quebra grupos).

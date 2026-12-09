@@ -93,6 +93,27 @@ funcionou:
 
 ## Estado em 09/12/2026
 
+- Preview da **paridade com o WhatsApp, servidor completo** (C2, C4, C5,
+  várias atividades e W11), publicado com o ok do Eduardo:
+  - Deploy **`dpl_E9MVpLBKQKyDaLZ6Qq3AMhT93LB7`**
+    (`agentempp-mobile-bff-staging-ewi1waxs6-…`), fonte `0c5c4f1c` (branch
+    `claude/flow-paridade-whatsapp-5e4433`).
+  - Resultado: READY, `gru1::gru1`, 401 sem token nas rotas da conversa, do
+    bom dia e da janela de nutrição.
+  - Mesmas configurações do preview da Onda A. **Nenhuma chave nova ligada**:
+    `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED`,
+    `MOBILE_CONVERSATION_CORRECTION_PROPOSALS`,
+    `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED`,
+    `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED`,
+    `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` e
+    `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` ficaram sem valor.
+  - Antes do deploy, os testes do BFF com compilação nova: 8 falhas, todas
+    já existentes (fixações de compilação). Uma falha nova, a da leitura de
+    imagem nas rotas de treino, foi corrigida em `0c5c4f1c`.
+  - Recibos em `/private/tmp/performe-flow-paridade-w10/`.
+  - Ainda sem build de iPhone amarrado a ele: o app do Roberto continua no
+    deploy antigo e não muda.
+
 - Preview da **Onda A da paridade com o WhatsApp**:
   - Deploy **`dpl_DCANNzWXL2dkNb1dHYbwSRN3BQmc`** (`agentempp-mobile-bff-staging-ik42zxgnp-…`), fonte `63d6568a` (branch `claude/flow-paridade-whatsapp-5e4433`, que contém a Entrega 0 `9379786f`).
   - Resultado: gru1::gru1, READY, 401 sem token.

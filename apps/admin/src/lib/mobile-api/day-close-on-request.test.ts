@@ -545,7 +545,7 @@ describe('where the hook is called from', () => {
     })
   }
 
-  it('only Today, Progress, guarded Flow status and the dormant clinical effect import it', () => {
+  it('only Today, Progress, guarded Flow status, the daily opening and the dormant clinical effect import it', () => {
     const importers = sourceFiles(sourceRoot)
       .filter((path) => !/\.test\.tsx?$/.test(path))
       .filter((path) => readFileSync(path, 'utf8').includes('day-close-on-request'))
@@ -554,6 +554,9 @@ describe('where the hook is called from', () => {
     expect(importers).toEqual([
       'app/api/mobile/v1/progress/route.ts',
       'lib/mobile-api/clinical-close-days-effect.ts',
+      // C5 (09/12/2026): closes before reading yesterday, as Today does; behind
+      // its own MOBILE_CONVERSATION_DAILY_OPENING_ENABLED and the three locks.
+      'lib/mobile-api/conversation-daily-opening-route.ts',
       'lib/mobile-api/flow-agent-factory.ts',
       'lib/mobile-api/today-handler.ts',
     ])

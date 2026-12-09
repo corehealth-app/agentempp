@@ -520,6 +520,56 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 - **Servidor:** um texto `conversation.daily-opening.v1`, montado do snapshot fechado de ontem (nunca recalculado) e de `user_progress`: balanço de ontem, bloco (7.700 kcal ≈ 1 kg) e uma frase de incentivo curada. Uma vez por dia, gravado para não repetir. Dia sem registro não credita (§3).
 - **App:** o primeiro balão da conversa do dia. A notificação é opcional, como o lembrete de refeição (opt-in).
 
+**Estado em 09/12/2026: servidor pronto e desligado; falta o iOS.**
+
+- **Rota:** `GET /api/mobile/v1/conversation/daily-opening`, também publicada pelo BFF. Fica atrás de `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED=true`. Desligada, responde `{ daily_opening: null }` e não lê nada.
+- **Resposta:** `{ daily_opening: conversation.daily-opening.v1 | null }`, com `text` (as linhas do balão) e `facts`:
+  - `yesterday`: `local_date`, `verdict` e `kcal`;
+  - `today`: as metas;
+  - `block`: `current_kcal`, `percentage`, `completed_blocks`, `completed_yesterday`;
+  - `incentive_id`.
+
+  Uma falha nunca bloqueia a conversa: a rota responde `null`.
+- **Montagem:** `packages/agent/src/daily-opening.ts` é puro. Saudação pela hora local, a linha de ontem, as metas de hoje, o convite para a primeira refeição, o anúncio do bloco completado, o progresso no bloco de 7.700 e uma frase de incentivo curada, que varia por dia. A regra de cada caso de ontem está no `docs/CALCULO-MPP.md` §2b, "Bom dia do Flow".
+- **Ordem no servidor:**
+  1. Fecha os dias abertos como o `GET /today` faz (fechamento sob demanda do staging, §3a).
+  2. Lê o snapshot fechado de ontem, o `user_progress`, o perfil, o evento `bloco7700.block_completed` e as metas de hoje.
+  3. Grava uma mensagem do Flow por dia local em `messages`: `provider_message_id` = `mobile_flow/<pessoa>/daily-opening/<data>/assistant`, `agent_stage 'daily_opening'`, com os dados de montagem no `raw_payload`.
+- **Quando não grava:**
+  - ontem ainda aberto: antes das 5h responde `null`, depois responde sem gravar, para que o fechamento ainda apareça no mesmo dia;
+  - o protocolo mudou desde o fechamento de ontem: o número de ontem fica de fora.
+- **Política clínica:**
+  - pausa, avaliação incompleta e cada `hide` escondem o número correspondente;
+  - sob pausa sobram só a saudação e o convite;
+  - uma releitura com a política mais restrita que a da gravação remonta o texto com menos.
+- **Testes:**
+  - golden `audit-12-09-daily-opening.test.ts`, 19 casos: P07-095 com 897, bloco 5.100/7.700, P07-057, Erika, dia incompleto, sub-registro completo (+500) e não completo (0), treino sem gasto, recomposição sem meta, Paulo 542, 19/05 do §2b, P06-010, P06-024, bloco completado, pausa, ganho de massa, saudação;
+  - serviço e rota: 22 casos.
+- **Revisão adversarial:** achou 3 HIGH, 3 MEDIUM e 3 LOW.
+  - **HIGH, corrigidos:**
+    - gravava "ontem aberto" depois das 5h e congelava o dia: agora fecha antes e nunca grava com ontem aberto;
+    - a releitura ignorava uma pausa ligada depois: agora remonta;
+    - a regra do excedente acima de 100 kcal contradizia o §2b: é a regra do bom dia do WhatsApp, agora escrita no §2b e travada com o 19/05.
+  - **MEDIUM:**
+    - treino sem gasto não é mais "sem registro";
+    - o sub-registro de dia completo diz o +500;
+    - com a troca de protocolo o número não sai.
+  - **LOW:**
+    - a espera das 5h usa o veredito real;
+    - meta nula na recomposição não vira número;
+    - `request_id` gravado.
+- **Pendências desta entrega:**
+  - **Histórico do modelo:** a mensagem gravada entra no histórico do Flow com os números. Se a pausa for ligada depois no mesmo dia, o modelo ainda lê esses números no histórico; a resposta da rota já os esconde.
+  - **Registros de 0 kcal:** uma refeição ou um treino de 0 kcal sem outro registro aparece como "não teve registro". O fechamento conta como atividade.
+  - **Troca do nível de déficit:** se o nível muda (500 para 600) no mesmo protocolo depois do fechamento, o déficit real dito usa o nível novo. O snapshot não guarda o crédito do dia (§3).
+  - **Hora da gravação:** a mensagem é gravada na hora em que a pessoa abre o app. Se ela já conversou antes, o balão aparece depois dessas mensagens no histórico. O iOS deve mostrá-lo no começo do dia.
+  - **Certificados do bundle do BFF:** 7 testes de `apps/mobile-bff/src/source-surface.test.ts` já falhavam antes da C1 (build de `f59707cf`), por divergência de módulos compilados vindos de commits anteriores. A C1 e a C5 não acrescentaram falha: só ajustei as contagens da rota nova e o hash da fonte de `conversation-workout-command-service.ts`, que a C1 mudou. Regravar os certificados de módulo precisa de revisão própria.
+- **Falta no iOS:**
+  - chamar a rota ao abrir a conversa;
+  - mostrar o texto como o primeiro balão do Flow no dia;
+  - a notificação opcional;
+  - ligar a chave no preview só com o ok do Eduardo.
+
 ## Fora da conversa: cadastro, protocolo, fotos, reavaliação, conta
 
 Os 167 itens que não são da conversa caem em 11 grupos. A maior parte já está no app e travada por teste no `docs/CALCULO-MPP.md` (§8 e §10). O que falta é confirmar, medir e decidir.

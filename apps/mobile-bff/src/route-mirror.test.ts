@@ -40,6 +40,8 @@ const addedIntakeRoutes = new Map([
   ['conversation/intakes/session/route.ts', ['GET', 'dynamic', 'runtime']],
 ])
 const mealReminderRoute = 'conversation/meal-reminders/[noticeId]/route.ts'
+// C5 (09/12/2026): additive daily opening GET, outside every older certificate.
+const dailyOpeningRoute = 'conversation/daily-opening/route.ts'
 const nutritionWindowRoute = 'nutrition/window/route.ts'
 const trainingWindowRoute = 'training/window/route.ts'
 const executionRouteFiles = new Set([
@@ -111,6 +113,7 @@ function sourceRecords(
       (path) => includeReminder || relative(sourceRoot, path).split(sep).join('/') !== mealReminderRoute,
     )
     .filter((path) => !journeySocialTransports.has(relative(sourceRoot, path).split(sep).join('/')))
+    .filter((path) => relative(sourceRoot, path).split(sep).join('/') !== dailyOpeningRoute)
     .filter(
       (path) =>
         includeCompletion ||
@@ -139,6 +142,7 @@ function wrapperRecords(
       (path) => includeReminder || relative(wrapperRoot, path).split(sep).join('/') !== mealReminderRoute,
     )
     .filter((path) => !journeySocialTransports.has(relative(wrapperRoot, path).split(sep).join('/')))
+    .filter((path) => relative(wrapperRoot, path).split(sep).join('/') !== dailyOpeningRoute)
     .filter(
       (path) =>
         includeCompletion ||

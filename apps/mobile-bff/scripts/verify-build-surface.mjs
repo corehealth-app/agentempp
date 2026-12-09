@@ -11,6 +11,8 @@ const expectedRouteCount = 94
 const expectedRouteHash = '4ff0c3610291b53b1a8245597f673be4443dcace0b6aae86a819e63a3629c3ab'
 const linkedOriginRoute = '/api/mobile/v1/conversation/meal-commands/[commandId]/origin'
 const flowMealReminderRoute = '/api/mobile/v1/conversation/meal-reminders/[noticeId]'
+// C5 (09/12/2026): additive daily opening GET, stripped before the older certificates.
+const flowDailyOpeningRoute = '/api/mobile/v1/conversation/daily-opening'
 const intakeTransports = new Set([
   '/api/mobile/v1/conversation/intakes',
   '/api/mobile/v1/conversation/intakes/[intakeId]',
@@ -531,8 +533,14 @@ function verifyBuildSurface() {
       !current.routePaths.includes(flowMealReminderRoute)
     )
       fail('FLOW_MEAL_REMINDER_ROUTE')
-    const previousRoutes = current.routePaths.filter((path) => path !== flowMealReminderRoute)
-    const previousMobile = current.mobileRoutePaths.filter((path) => path !== flowMealReminderRoute)
+    if (
+      !current.mobileRoutePaths.includes(flowDailyOpeningRoute) ||
+      !current.routePaths.includes(flowDailyOpeningRoute)
+    )
+      fail('FLOW_DAILY_OPENING_ROUTE')
+    const added = new Set([flowMealReminderRoute, flowDailyOpeningRoute])
+    const previousRoutes = current.routePaths.filter((path) => !added.has(path))
+    const previousMobile = current.mobileRoutePaths.filter((path) => !added.has(path))
     surface = withoutJourneySocialBuild(
       { ...current, routePaths: previousRoutes, mobileRoutePaths: previousMobile },
       sha256,

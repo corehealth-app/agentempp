@@ -54,7 +54,15 @@ const historyFeedbackRoutes = [
   '/api/mobile/v1/meal-records/[id]/route',
   '/api/mobile/v1/workouts/[id]/strength-clarification/route',
 ]
-const catalogRoutes = ['/api/mobile/v1/flow/chat/route', ...reviewRoutes].sort()
+// C5 (09/12/2026): the daily opening ends with one approved incentive phrase,
+// so it traces the same nine byte-exact catalogs as the Flow chat.
+const dailyOpeningAppPath = '/api/mobile/v1/conversation/daily-opening/route'
+const dailyOpeningBuildPath = '/api/mobile/v1/conversation/daily-opening'
+const catalogRoutes = [
+  '/api/mobile/v1/flow/chat/route',
+  dailyOpeningAppPath,
+  ...reviewRoutes,
+].sort()
 const conversationReplyAdditions = [
   'conversation/commands/[commandId]/replies/[replyId]/route.ts',
   'conversation/commands/[commandId]/replies/route.ts',
@@ -643,7 +651,8 @@ function restoreWorkoutFacadeLinkR140(body: string): string {
     ],
     [
       'conversation-workout-command-service.ts',
-      '8c4110812c403632bdf874dbd602bc302a42977bcf5ac80a1b1f1bd70eae3734',
+      // C1 (976fb6c0, 09/12/2026): only widens the presentation type to v2 | v3.
+      '090077056c2c09dc3e43d07b852ed0490cfbad71e0c3572c93247dca7ef401ab',
     ],
   ])
     expect(
@@ -1903,21 +1912,32 @@ describe('authoritative Mobile API source surface', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
-  test('adds the one reminder route and preserves the exact prior export streams', () => {
+  test('adds the reminder and daily opening routes and preserves the exact prior export streams', () => {
     const records = sourceRecords()
     const hash = hashRecords(records)
 
     console.info(`SOURCE_ROUTE_EXPORT_COUNT=${records.length}`)
     console.info(`SOURCE_ROUTE_EXPORT_STREAM_SHA256=${hash}`)
 
+    // C5 (09/12/2026): the daily opening route is the only addition after 94.
+    const opening = 'conversation/daily-opening/route.ts'
+    expect(records).toHaveLength(95)
+    expect(records.find((record) => record.path === opening)?.exports).toEqual([
+      'GET',
+      'dynamic',
+      'runtime',
+    ])
+    const prior94 = records.filter((record) => record.path !== opening)
+    expect(hashRecords(prior94)).toBe(
+      'cb481e1a6ad9837f78febb7a4acef2e245b784edcb781a69eec8cc1abb7ec145',
+    )
     const reminder = 'conversation/meal-reminders/[noticeId]/route.ts'
-    expect(records).toHaveLength(94)
-    expect(records.find((record) => record.path === reminder)?.exports).toEqual([
+    expect(prior94.find((record) => record.path === reminder)?.exports).toEqual([
       'GET',
       'POST',
       'runtime',
     ])
-    const prior93 = records.filter((record) => record.path !== reminder)
+    const prior93 = prior94.filter((record) => record.path !== reminder)
     expect(hashRecords(prior93)).toBe(
       '379b260d910f1364041880fb6aab30c458c9a8b511760735a9396aa8a058b5cf',
     )
@@ -2225,9 +2245,11 @@ describe('authoritative Mobile API source surface', () => {
     const currentSurface = inspectBuildSurface(buildRoot)
     const reminder = '/api/mobile/v1/conversation/meal-reminders/[noticeId]'
     expect(currentSurface.mobileRoutePaths).toContain(reminder)
+    expect(currentSurface.mobileRoutePaths).toContain(dailyOpeningBuildPath)
     const paths = currentSurface.routePaths.filter(
       (path) =>
         path !== reminder &&
+        path !== dailyOpeningBuildPath &&
         !executionRouteFiles.has(path.replace('/api/mobile/v1/', '') + '/route.ts') &&
         !completionBuildPaths.has(path) &&
         !journeySocialBuildPaths.has(path),
@@ -2235,6 +2257,7 @@ describe('authoritative Mobile API source surface', () => {
     const mobile = currentSurface.mobileRoutePaths.filter(
       (path) =>
         path !== reminder &&
+        path !== dailyOpeningBuildPath &&
         !executionRouteFiles.has(path.replace('/api/mobile/v1/', '') + '/route.ts') &&
         !completionBuildPaths.has(path) &&
         !journeySocialBuildPaths.has(path),
@@ -3161,7 +3184,8 @@ describe('authoritative Mobile API source surface', () => {
   }) => {
     const appPaths = mutate(currentAppPathsManifest())
 
-    expect(Object.keys(appPaths)).toHaveLength(95)
+    // 95 + the C5 daily opening.
+    expect(Object.keys(appPaths)).toHaveLength(96)
     expect(() => withSyntheticBuild(appPaths, inspectBuildSurface, omittedTargets)).toThrow(
       expectedError,
     )
@@ -3304,13 +3328,15 @@ describe('authoritative Mobile API source surface', () => {
     const currentMobileRoutes = allBuildRoutes.filter((route) =>
       route.startsWith('/api/mobile/v1/'),
     )
-    expect(currentMobileRoutes).toHaveLength(94)
+    // 94 + the C5 daily opening.
+    expect(currentMobileRoutes).toHaveLength(95)
     expect(
       currentMobileRoutes
         .filter((route) => route.startsWith('/api/mobile/v1/conversation/'))
         .sort(),
     ).toEqual(
       [
+        dailyOpeningAppPath,
         '/api/mobile/v1/conversation/meal-commands/[commandId]/origin/route',
         '/api/mobile/v1/conversation/meal-reminders/[noticeId]/route',
         ...conversationWorkoutAppPaths,
@@ -5024,14 +5050,17 @@ describe('authoritative Mobile API source surface', () => {
 describe('current96 execution build extension', () => {
   test('builds all three required execution routes and scans their entire transitive graph', () => {
     const surface = inspectBuildSurface(buildRoot)
-    expect(surface.mobileRoutePaths).toHaveLength(107)
-    expect(surface.routePaths).toHaveLength(108)
+    // 107/108 + the C5 daily opening.
+    expect(surface.mobileRoutePaths).toHaveLength(108)
+    expect(surface.routePaths).toHaveLength(109)
     const reminder = '/api/mobile/v1/conversation/meal-reminders/[noticeId]'
     expect(surface.mobileRoutePaths).toContain(reminder)
+    expect(surface.mobileRoutePaths).toContain(dailyOpeningBuildPath)
     expect(
       surface.mobileRoutePaths.filter(
         (path) =>
           path !== reminder &&
+          path !== dailyOpeningBuildPath &&
           !completionBuildPaths.has(path) &&
           !journeySocialBuildPaths.has(path),
       ),

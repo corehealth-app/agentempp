@@ -281,6 +281,29 @@ daily_balance = consumido − meta − exercício
   de troca de protocolo").
 - Roberto confirmou: déficit do dia = `design_deficit − excedente_comida + exercício`.
   Ex. 19/05: `500 − 233 + 565 = 832`.
+- **Bom dia do Flow (C5, 09/12/2026, `packages/agent/src/daily-opening.ts`).**
+  Lê o snapshot FECHADO de ontem e o `user_progress`; não recalcula nada. O
+  que diz de ontem, na ordem do §3:
+  - dia aberto, ou recomposição sem meta: nada sobre ontem (e não grava a
+    mensagem do dia enquanto ontem estiver aberto);
+  - sem registro (0 kcal, 0 treino e gasto de treino conhecido): "não teve
+    registro"; treino de gasto desconhecido: "não entrou no bloco";
+  - fora da recomposição: só "consumiu X de Y kcal" (comida, sem exercício);
+  - `incomplete_no_response`: "não entrou no bloco";
+  - sub-registro: dia `complete` diz que o bloco contou só o `design_deficit`;
+    outro status, que o dia não entrou;
+  - **excedente de comida > 100 kcal: diz o número da COMIDA** (`consumido −
+    meta`) e, havendo treino, cita o treino em frase separada, sem somar. É a
+    regra do bom dia do WhatsApp (`engagement-sender.ts`, audit 06-18, bug do
+    Paulo: o card mostrou +542 e o bom dia disse +460). Vale também no 19/05:
+    o bom dia diz "passou 233 kcal da meta. O treino de 565 kcal acelera o
+    bloco, mas não libera comer mais", e o bloco credita os 832;
+  - demais dias: o déficit real `design_deficit − daily_balance` (Roberto
+    22/05: 897, não 397). Abaixo de −50 diz que desconta do bloco; entre −50 e
+    50, manutenção.
+  - O progresso do bloco vem do `user_progress.deficit_block`, nunca do
+    número de ontem (P06-010). Travado em
+    `packages/agent/src/__golden__/audit-12-09-daily-opening.test.ts`.
 - ⚠️ `daily_snapshots.daily_balance` é **COLUNA GERADA** (`= consumido − meta −
   exercício`). NÃO dá pra setar via UPDATE/PATCH (erro 428C9). Ao corrigir
   `calories_consumed`, o banco recalcula o `daily_balance` sozinho.
@@ -880,8 +903,10 @@ compara, para o mesmo dia sem opção Flow, os doze parâmetros da RPC, os campo
 linha do dia, o `user_progress` final e os eventos.
 
 Dois caminhos, e só eles:
-- **API do app**, em `GET /today`, `GET /progress` e no status do dia inteiro
-  reconhecido pelo Flow autenticado (C7, §10q), antes da leitura, **só
+- **API do app**, em `GET /today`, `GET /progress`, no status do dia inteiro
+  reconhecido pelo Flow autenticado (C7, §10q) e no bom dia do Flow
+  (`GET /conversation/daily-opening`, C5, que ainda depende da própria chave
+  `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED`), antes da leitura, **só
   com o interruptor ligado** (`docs/mobile/api-v1.md`, "Fechamento do dia sob
   demanda"). Desligado por padrão: sem a variável, nenhuma consulta é feita.
   Nunca em produção: o ref do projeto de produção é recusado em código.

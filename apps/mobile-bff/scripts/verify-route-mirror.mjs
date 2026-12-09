@@ -170,6 +170,19 @@ const executionTransports = new Map([
   ['training/execution/[sessionId]/route.ts', ['GET', 'dynamic', 'runtime']],
   ['training/execution/commands/route.ts', ['POST', 'dynamic', 'runtime']],
 ])
+// C5 (09/12/2026): the Flow's daily opening, one additive GET.
+const dailyOpeningRoute = 'conversation/daily-opening/route.ts'
+function withoutFlowDailyOpening(records, label) {
+  const route = records.find((record) => record.path === dailyOpeningRoute)
+  if (JSON.stringify(route?.exports) !== JSON.stringify(['GET', 'dynamic', 'runtime']))
+    fail(`${label}_FLOW_DAILY_OPENING_EXPORTS`)
+  if (
+    label === 'WRAPPER' &&
+    route?.sourcePath !== `@/app/api/mobile/v1/${dailyOpeningRoute.slice(0, -3)}`
+  )
+    fail(`${label}_FLOW_DAILY_OPENING_SOURCE`)
+  return records.filter((record) => record.path !== dailyOpeningRoute)
+}
 const mealReminderRoute = 'conversation/meal-reminders/[noticeId]/route.ts'
 function withoutFlowMealReminder(records, label) {
   const route = records.find((record) => record.path === mealReminderRoute)
@@ -183,12 +196,12 @@ function withoutFlowMealReminder(records, label) {
   return records.filter((record) => record.path !== mealReminderRoute)
 }
 const completeSources = withoutJourneySocialRecords(
-    withoutFlowMealReminder(sourceRecords(), 'SOURCE'),
+    withoutFlowMealReminder(withoutFlowDailyOpening(sourceRecords(), 'SOURCE'), 'SOURCE'),
     'SOURCE',
     fail,
   ),
   completeWrappers = withoutJourneySocialRecords(
-    withoutFlowMealReminder(wrapperRecords(), 'WRAPPER'),
+    withoutFlowMealReminder(withoutFlowDailyOpening(wrapperRecords(), 'WRAPPER'), 'WRAPPER'),
     'WRAPPER',
     fail,
   )

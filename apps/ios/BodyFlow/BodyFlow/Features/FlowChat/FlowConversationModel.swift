@@ -680,6 +680,9 @@ final class FlowConversationModel {
     historyPageSize: Int = 10, historyVersion: FlowConversationHistoryVersion = .v1,
     neutralIntakeEnabled: Bool = false, expectedLease: SessionLease? = nil
   ) async throws -> FlowConversationModel {
+    let timeline = FlowTimeline.begin(.open)
+    var opened = false
+    defer { FlowTimeline.end(timeline, outcome: opened ? "ok" : "falha") }
     guard (1...25).contains(historyPageSize) else { throw ConversationOutboxError.invalidCommand }
     if linkedReplies {
       guard historyVersion == .v2 || historyVersion == .v3 else { throw ConversationOutboxError.invalidCommand }
@@ -787,6 +790,7 @@ final class FlowConversationModel {
           model.mealQuestionOrigins = .init(repository: origins, lifecycle: lifecycle)
         }
       }
+      opened = true
       return model
     } catch {
       await model.close()
@@ -1021,6 +1025,8 @@ final class FlowConversationModel {
   func loadHistory(reset: Bool = true) async {
     if historyVersion == .v3 {
       guard !isClosed, let lease, let context, hasCurrentScope else { return }
+      let timeline = FlowTimeline.begin(.history)
+      defer { FlowTimeline.end(timeline, outcome: reset ? "primeira_pagina" : "pagina_anterior") }
       await unifiedHistory.load(context: context, lease: lease, limit: historyPageSize, reset: reset) { [weak self] identity in
         self?.hasCurrentScope == true && self?.context?.identity == identity
       }

@@ -16,6 +16,9 @@ struct AppRootView: View {
     @State private var onboardingRetryTask: Task<Void, Never>?
     @State private var readerRetryTask: Task<Void, Never>?
     @State private var appearance: BodyFlowAppearanceStore
+    #if DEBUG
+    @State private var flowScenarioLaunch: FlowConversationScenarioLaunch
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
 
@@ -49,6 +52,10 @@ struct AppRootView: View {
         #endif
         _appearance = State(initialValue: BodyFlowAppearanceStore.make(
             isDemo: configuration.mode == .demo || usesUITestAppearance))
+        #if DEBUG
+        _flowScenarioLaunch = State(
+            initialValue: FlowConversationScenarioLaunch(mode: configuration.mode))
+        #endif
     }
 
     var body: some View {
@@ -259,23 +266,54 @@ struct AppRootView: View {
                 if let owner = authenticatedShellCoordinator.renderableOwner(
                     for: userID
                 ) {
-                    AppShellView(
-                        userID: userID,
-                        dependencies: dependencies,
-                        sessionOwner: owner,
-                        accountEmail: dependencies.presentsRealAccountIdentity
-                            ? model.currentSession?.email : nil,
-                        signOut: accountSignOut,
-                        mealRecordContext: mealRecordDriver.readyContext,
-                        mealRecordRecoveryAvailability: mealRecordDriver.recoveryAvailability(for: owner),
-                        recoverMealRecord: mealRecordRecoveryAction(for: owner)
-                    )
-                    .id(ObjectIdentifier(owner))
+                    #if DEBUG
+                    if flowScenarioLaunch.isOpening {
+                        authenticatedSessionLoading
+                            .task { await flowScenarioLaunch.open() }
+                    } else if let failure = flowScenarioLaunch.failure {
+                        Text(verbatim: "Cenário da conversa não abriu: \(failure)")
+                            .padding()
+                            .accessibilityIdentifier("screen.flow-scenario.failure")
+                    } else {
+                        authenticatedShell(userID: userID, owner: owner)
+                    }
+                    #else
+                    authenticatedShell(userID: userID, owner: owner)
+                    #endif
                 } else {
                     authenticatedSessionLoading
                 }
             }
         }
+    }
+
+    private func authenticatedShell(userID: String, owner: Prompt14SessionOwner) -> some View {
+        AppShellView(
+            userID: userID,
+            dependencies: dependencies,
+            sessionOwner: owner,
+            accountEmail: dependencies.presentsRealAccountIdentity
+                ? model.currentSession?.email : nil,
+            signOut: accountSignOut,
+            mealRecordContext: mealRecordDriver.readyContext,
+            mealRecordRecoveryAvailability: mealRecordDriver.recoveryAvailability(for: owner),
+            recoverMealRecord: mealRecordRecoveryAction(for: owner),
+            conversationModel: flowScenarioConversation?.model,
+            conversationCapture: flowScenarioConversation?.capture
+        )
+        .id(ObjectIdentifier(owner))
+    }
+
+    /// A Debug demonstration launch that named a conversation scenario; nil
+    /// everywhere else, which keeps the shell's own conversation source.
+    private var flowScenarioConversation: (
+        model: FlowConversationModel, capture: FlowConversationCaptureCapability
+    )? {
+        #if DEBUG
+        flowScenarioLaunch.host.map { ($0.model, $0.capture) }
+        #else
+        nil
+        #endif
     }
 
     private var splashLandscapeAccessibilityTestLabel: String? {

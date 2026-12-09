@@ -351,6 +351,8 @@ final class FlowNeutralIntakeModel {
         return
       }
     }
+    let timeline = FlowTimeline.begin(preparedCapture == nil ? .sendText : .sendPhoto)
+    defer { FlowTimeline.end(timeline, outcome: failure.map { "\($0)" } ?? "ok") }
     await run(
       respondingTo: prepared?.input.intakeID ?? preparedCapture?.attachment.commandID,
       isNewSubmission: true
@@ -415,6 +417,7 @@ final class FlowNeutralIntakeModel {
         let asset = try await media.uploadIntake(
           capture.attachment.staged,
           captureID: capture.attachment.id, context: current, expectedAssetID: durable.assetID)
+        FlowTimeline.mark(timeline, .photoUploaded)
         guard self.isVisible, self.parentIdentity == capture.attachment.identity else {
           throw ConversationOutboxError.invalidServerObservation
         }
@@ -441,6 +444,7 @@ final class FlowNeutralIntakeModel {
       let publish = self.publisher(id)
       let id = try await self.controller.enqueue(
         input: original.input, expectedContext: original.identity, publish: publish)
+      FlowTimeline.mark(timeline, .bubble)
       guard id == original.input.intakeID, self.parentIdentity == original.identity else {
         throw ConversationOutboxError.invalidTransition
       }
@@ -464,6 +468,7 @@ final class FlowNeutralIntakeModel {
       self.durableOriginal = nil
       guard try await self.process(original.input, identity: original.identity) else { return }
       try await self.controller.send(intakeID: id, publish: publish)
+      FlowTimeline.mark(timeline, .response)
     }
   }
   func sendQueued(intakeID: UUID) async {

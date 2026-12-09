@@ -274,5 +274,10 @@ export function createConversationIntakeRoutes(
       )
     }, readonlyRuntime),
   }
-  return Object.freeze({ ...routes, POST: profilePhotoIntake(profile, routes.POST) })
+  return Object.freeze({
+    ...routes,
+    POST: profilePhotoIntake(profile, routes.POST),
+    GET: profilePhotoIntake(profile, routes.GET),
+    SESSION: profilePhotoIntake(profile, routes.SESSION),
+  })
 }

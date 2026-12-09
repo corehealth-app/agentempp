@@ -523,6 +523,35 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 - **iOS:** nada além da C1. Na v3 o comentário é texto de seção como os outros; a validação byte a byte do catálogo v1 fica só no leitor v2.
 - **Autorização:** migration no staging só com o ok do Eduardo nomeando o alvo.
 
+**Estado em 09/12/2026: gerador, migration e servidor prontos no repositório; migration NÃO aplicada; chave desligada.**
+
+- **Gerador** (`packages/agent/src/flow-registration-education.ts`, commit e3290922 e revisão do mesmo dia): pedido sem persona e sem método.
+  - Guardas, em ordem: vazio, tamanho (700), formatação (lista, emoji, mais de 2 parágrafos, caractere de controle), método ou persona, moralização, frase pronta ("refeição prática"), "aquele item".
+  - Na refeição: alimento citado que não está nela (léxico de ~80 alimentos comuns; "sem bacon" é permitido) e comentário que não nomeia nenhum alimento.
+  - No treino: pedir mais carga, tempo ou "da próxima", em português e inglês. "Aumentar a massa muscular" passa.
+  - Os nomes digitados pela pessoa vão ao modelo entre aspas, numa linha, sem controles e com até 80 caracteres, marcados como dados.
+  - Golden `audit-12-09-flow-registration-education.test.ts` (24): os textos reprovados no grupo (P08-074, P08-076, P08-077, P09-054, P09-055, P09-063) são recusados com a frase exata; P09-057 e a farofa passam.
+- **Migration** `20261209230000_registration_education_v2.sql` (commit 14b01c0c; teste SQL 20/20 no Postgres local): tabela privada imutável, ligada ao recibo v3 com cascade; `record_` (primeiro vence; texto do modelo com orientação pausada é recusado), `read_` e `read_recent_` (3 últimos), só `service_role`.
+- **Servidor** (`apps/admin/src/lib/mobile-api/registration-education-v2.ts`), só no caminho v3 do `readHistorical`:
+  - Chave `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED=true` e `OPENROUTER_API_KEY`. Desligada, a v3 e a v2 ficam idênticas byte a byte (suíte inteira sem mudança).
+  - Gera só a resposta ao próprio registro: commit há até 2 min, registro de hoje, no máximo uma geração por requisição. Releituras e o diário só leem o texto gravado; sem ele, mostram o texto fixo.
+  - Pausa clínica ou política que esconde a educação: não lê nem gera, e a v3 nunca põe o texto do modelo por cima do texto da pausa.
+  - Falha passageira (prazo, provedor, resposta vazia) não é gravada. Recusa de guarda é gravada como `reviewed_template`, e esse registro fica com o texto fixo para sempre.
+  - Testes `registration-education-v2.test.ts` (21).
+- **Revisão adversarial (09/12):** sem CRITICAL. Os dois HIGH foram corrigidos na mesma mudança:
+  - geração em série no diário;
+  - guarda de alimento ausente limitada a 12 palavras.
+  Também corrigidos: injeção pelo nome do alimento, falha passageira congelada, laço de geração sem gravação (caractere de controle), guardas de treino só em português ou largas demais, e "ovo" não contar como alimento nomeado.
+- **Custos declarados:**
+  - O primeiro registro de cada refeição espera a IA (até 8 s) antes de responder.
+  - Na ativação, os registros feitos antes continuam com o texto fixo.
+  - Uma política que muda durante os 8 s pode deixar passar um texto do modelo uma vez (janela aceita).
+  - O léxico não cobre todo alimento: um alimento fora dele, sugerido pelo modelo, passa.
+- **Para ligar no staging:**
+  1. ok do Eduardo para aplicar a migration em `xitugspwfxkcluxvrdeg`;
+  2. deployment de preview com a chave.
+  O app só mostra o texto quando ler a v3 (C1 do iOS).
+
 ### C3 — Excluir item e registrar sem confirmar (serve ao W4)
 
 - **Excluir item:** a edição ligada que já existe (`conversation-meal-edit-*`) não exclui. O `save` troca UM registro (`record_id`) por 1 a 30 itens, e não existe "salvar sem o item". Existe `DELETE /api/mobile/v1/meal-records/{id}` com `item_ids` (a tela de Alimentação do iOS usa), mas ele apaga `meal_logs` fora do histórico de edição da conversa. A edição ligada chama `mutate_mobile_confirmed_meal` com `PATCH` e grava antes e depois para o desfazer (`20261104060639_conversation_meal_direct_edit_undo.sql`); um item apagado por fora pode quebrar esse desfazer e o card. Por isso a lixeira na conversa precisa de um tipo novo na edição ligada (`remove`, chamando a mesma função com `DELETE` e gravando a auditoria), e isso é migration: precisa do ok do Eduardo. É o mesmo tipo que tiraria "retirar um item" da C4 do lápis. (Conferido no código em 09/12/2026; a versão anterior deste item estava errada.)
@@ -767,7 +796,7 @@ Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, 
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
-- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada; `20261209200000_conversation_meal_item_removal.sql`, já aplicada no staging em 09/12) precisam de migration. Excluir a refeição inteira não precisa: a tela do registro já faz. Todas dependem do ok do Eduardo nomeando o alvo.
+- **Migrations:** a C2 (comentário por IA; `20261209230000_registration_education_v2.sql` pronta e testada no Postgres local, não aplicada), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada; `20261209200000_conversation_meal_item_removal.sql`, já aplicada no staging em 09/12) precisam de migration. Excluir a refeição inteira não precisa: a tela do registro já faz. Todas dependem do ok do Eduardo nomeando o alvo.
 - **W3:** é mudança de cálculo e depende da medição do Luan.
 - **iOS:** os textos técnicos (W6) e a foto presa em "Lendo anexo…" (W9) estão nos arquivos da sessão principal.
 - **Decisões do Roberto:** as 22 perguntas acima. A W10 depende da pergunta 6 (§2c).

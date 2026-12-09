@@ -15,6 +15,7 @@ import { parseConversationMealEffectReceipt } from './conversation-meal-feedback
 import { createSupabaseConversationMealWriter } from './conversation-meal-writer'
 import { conversationMealPhotoReviewNames } from './conversation-meal-writer-contracts'
 import { unconfirmedPhotoFoodName } from './conversation-photo-observations'
+import { registrationEducationV2FromEnv } from './registration-education-v2'
 
 export interface ConversationFeedbackPublicCompositionDependencies
   extends ConversationCurrentScopeDependencies {
@@ -37,6 +38,10 @@ export function createConversationFeedbackPublicComposition(
       parallelMappingReads: deps.parallelMappingReads === true,
       ...(deps.auth ? { auth: deps.auth } : {}),
       ...(deps.clinical ? { clinical: deps.clinical } : {}),
+      ...(() => {
+        const education = registrationEducationV2FromEnv(db)
+        return education ? { education } : {}
+      })(),
       async readPhotoReview(proof) {
         if (proof.kind !== 'meal.report') return []
         const input = proof.command.command

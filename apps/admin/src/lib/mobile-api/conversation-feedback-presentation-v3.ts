@@ -162,6 +162,7 @@ export function renderConversationFeedbackPresentationV3Sections(
   policy: Policy,
   photoReview: readonly string[],
   viewerDate: string,
+  educationText: string | null = null,
 ): readonly ConversationFeedbackV3Section[] {
   const { saved, display, limited } = maskHistoricalRegistrationFeedbackV3(raw, policy)
   const en = saved.locale === 'en'
@@ -311,25 +312,28 @@ export function renderConversationFeedbackPresentationV3Sections(
   }
 
   const education: ConversationFeedbackV3Section =
-    display.education.status === 'available'
-      ? {
-          key: 'education',
-          text: display.education.text
-            .replace(
-              ' Seu bloco de longo prazo usa dias consolidados, sem crédito imediato por este registro.',
-              ' Seu bloco de longo prazo conta os dias já fechados; este registro não gera crédito imediato.',
-            )
-            .replace(
-              ' Your long-term block uses consolidated days, not an immediate credit for this record.',
-              ' Your long-term block counts days already closed; this record gives no immediate credit.',
-            ),
-          facts: { status: 'available' },
-        }
-      : {
-          key: 'education',
-          text: en ? 'Your record is saved.' : 'Seu registro está salvo.',
-          facts: { status: 'unavailable' },
-        }
+    // C2: never over the clinical pause text, which the mask keeps "available".
+    display.education.status === 'available' && display.guidance === 'available' && educationText
+      ? { key: 'education', text: educationText, facts: { status: 'available' } }
+      : display.education.status === 'available'
+        ? {
+            key: 'education',
+            text: display.education.text
+              .replace(
+                ' Seu bloco de longo prazo usa dias consolidados, sem crédito imediato por este registro.',
+                ' Seu bloco de longo prazo conta os dias já fechados; este registro não gera crédito imediato.',
+              )
+              .replace(
+                ' Your long-term block uses consolidated days, not an immediate credit for this record.',
+                ' Your long-term block counts days already closed; this record gives no immediate credit.',
+              ),
+            facts: { status: 'available' },
+          }
+        : {
+            key: 'education',
+            text: en ? 'Your record is saved.' : 'Seu registro está salvo.',
+            facts: { status: 'unavailable' },
+          }
   return workoutSnapshot([record, day, education])
 }
 
@@ -340,6 +344,8 @@ export function conversationFeedbackPresentationV3(
   canonical: RegistrationFeedbackV3,
   photoReview: readonly string[],
   viewerDate: string,
+  /** C2: the stored model comment, when there is one (see registration-education-v2). */
+  educationText: string | null = null,
 ): ConversationFeedbackPresentationV3 {
   return workoutSnapshot({
     schema: 'conversation.feedback-presentation.v3',
@@ -354,6 +360,7 @@ export function conversationFeedbackPresentationV3(
       v2.current_policy,
       photoReview,
       viewerDate,
+      educationText,
     ),
     current_policy: v2.current_policy,
     provenance: v2.provenance,

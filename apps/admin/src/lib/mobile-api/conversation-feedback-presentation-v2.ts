@@ -51,6 +51,7 @@ import {
   projectCurrentClinicalPublicPolicy,
 } from './current-clinical-read-model'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
+import type { RegistrationEducationV2Resolver } from './registration-education-v2'
 
 export type ConversationFeedbackPresentationV2Proof =
   | {
@@ -470,6 +471,8 @@ export interface ConversationFeedbackPresentationV2Dependencies
   readonly readPhotoReview?: (
     proof: ConversationFeedbackPresentationV2Proof,
   ) => Promise<readonly string[]>
+  /** C2: the stored (or once generated) model comment for the bubbles. */
+  readonly education?: RegistrationEducationV2Resolver
 }
 export function createConversationFeedbackPresentationV2Service(
   db: ServiceClient,
@@ -477,6 +480,7 @@ export function createConversationFeedbackPresentationV2Service(
 ) {
   const read = dependencies.original.readOriginal.bind(dependencies.original),
     readPhotoReview = dependencies.readPhotoReview,
+    education = dependencies.education,
     observerDependencies: ConversationCurrentScopeDependencies = {
       parallelMappingReads: dependencies.parallelMappingReads === true,
       ...(dependencies.auth
@@ -581,7 +585,32 @@ export function createConversationFeedbackPresentationV2Service(
           // An invalid stored zone must not cost the presentation v2 would give.
           viewerDate = getLocalDateString('UTC', new Date(after.observed_at))
         }
-        return conversationFeedbackPresentationV3(v2, saved, photoReview, viewerDate)
+        // C2: only where the same clinical mask still shows the education.
+        let educationText: string | null = null
+        if (education) {
+          try {
+            educationText = await education({
+              owner: b.owner,
+              saved,
+              viewerDate,
+              // The reply to the registration itself, not a later reread.
+              fresh: (() => {
+                const age =
+                  conversationJournalInstant(after.observed_at) -
+                  conversationJournalInstant(b.effectAt)
+                return age >= 0n && age <= 120n * 1_000_000_000n
+              })(),
+              allowed: (() => {
+                // Under a clinical pause the mask keeps a reviewed pause text.
+                const { display } = maskHistoricalRegistrationFeedbackV3(saved, v2.current_policy)
+                return display.guidance === 'available' && display.education.status === 'available'
+              })(),
+            })
+          } catch {
+            educationText = null
+          }
+        }
+        return conversationFeedbackPresentationV3(v2, saved, photoReview, viewerDate, educationText)
       } catch {
         return null
       }

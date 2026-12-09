@@ -93,8 +93,9 @@ desenho"). O que foi escrito:
   a marca, a admissão marcada, a parte no comando, o preparo v3, o selo com N
   comandos e o diário aceitando a seleção v3.
 - `supabase/tests/conversation_workout_activities_wiring.sql`: de ponta a ponta
-  com as RPCs reais, num banco local descartável. A frase do P08-067 grava
-  musculação 40 e bicicleta 18 pelo commit de sempre. O teste cobre o replay do
+  com as RPCs reais, num banco local descartável. As frases do P08-067,
+  P08-052 e P09-017 gravam musculação e bicicleta com os minutos de cada uma,
+  pelo commit de sempre. O teste cobre o replay do
   selo, a regravação sem duplicar, o diário v3 e v4, a mensagem sem a marca
   (fica como hoje), uma atividade só, a refeição e as partes forjadas.
 - Servidor: `conversation-workout-activities-selection.ts` (cabeçalho e chave),
@@ -201,10 +202,10 @@ Diferenças do desenho abaixo, decididas ao escrever:
   resultado de antes. O iOS (cabeçalho, resultado v3, juntar as atividades no
   diário) é de outra sessão.
 
-> RC P08-052, P08-067 e P09-017 — a gramática cobre as três frases exatas, em
-> SQL e em TypeScript. O registro de ponta a ponta está coberto no banco local
-> só com a frase do P08-067. P08-052 e P09-017 passam pela mesma gramática,
-> mas sem teste de ponta a ponta próprio. As migrations estão no staging, mas
-> o servidor publicado não tem a chave ligada, e o app (iOS) ainda não manda o
+> RC P08-052, P08-067 e P09-017 — as três frases exatas estão cobertas na
+> gramática (SQL e TypeScript) e de ponta a ponta no banco local
+> (`conversation_workout_activities_wiring.sql`: dois treinos por mensagem,
+> com os minutos de cada uma). As migrations estão no staging, mas o servidor
+> publicado não tem a chave ligada, e o app (iOS) ainda não manda o
 > cabeçalho: no app, as três frases continuam virando pergunta (pendência da
 > audit 2026-12-09).

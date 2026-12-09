@@ -30,7 +30,7 @@ END $$;
 
 DO $wiring$
 DECLARE u uuid:='d1050000-0000-4000-8000-000000000001';a uuid:='d1050000-0000-4000-8000-000000000002';p uuid:='d1050000-0000-4000-8000-000000000003';
- seed jsonb;e uuid;x jsonb;y jsonb;c0 jsonb;c1 jsonb;w0 jsonb;w1 jsonb;version smallint;n integer;
+ seed jsonb;e uuid;x jsonb;y jsonb;c0 jsonb;c1 jsonb;w0 jsonb;w1 jsonb;version smallint;n integer;t text;iid uuid;m1 integer;m2 integer;u2 uuid;e2 uuid;
 BEGIN
  seed:=pg_temp.continuation_seed(u,a,p,false);e:=(seed#>>'{terminal,epoch}')::uuid;
 
@@ -76,6 +76,23 @@ BEGIN
  w1:=pg_temp.write(u,e,c1,3::smallint);
  SELECT count(*) INTO n FROM public.workout_logs WHERE user_id=u AND workout_type IN('musculacao','bicicleta');
  PERFORM pg_temp.ok(n=2,'regravar não duplica');
+
+ -- P08-052 (02/06) e P09-017 (16/06), frases exatas: dois treinos cada, e
+ -- nenhuma pergunta de "mandou duas vezes?". Outro paciente sintético, para
+ -- não esgotar o limite de 10 admissões por minuto do primeiro.
+ seed:=pg_temp.continuation_seed('d1050000-0000-4000-8000-000000000031','d1050000-0000-4000-8000-000000000032','d1050000-0000-4000-8000-000000000033',false);
+ u2:='d1050000-0000-4000-8000-000000000031';e2:=(seed#>>'{terminal,epoch}')::uuid;
+ FOR t, iid, m1, m2 IN VALUES
+  ('45 min de musculação e 19 minutos andando de bicicleta','d1050000-0000-4000-8000-000000000020'::uuid,45,19),
+  ('42 minutos de musculação e 20 min de bicicleta','d1050000-0000-4000-8000-000000000021'::uuid,42,20) LOOP
+  x:=pg_temp.route(u2,e2,iid,t,true);
+  PERFORM pg_temp.ok(x#>>'{selection,schema}'='conversation.intake-selection.v3' AND jsonb_array_length(x#>'{selection,commands}')=2,t||': dois comandos');
+  w0:=pg_temp.write(u2,e2,x#>'{selection,commands,0}',3::smallint);w1:=pg_temp.write(u2,e2,x#>'{selection,commands,1}',3::smallint);
+  PERFORM pg_temp.ok(w0->>'action'='committed' AND w0#>>'{prepared,activity,workout_type}'='musculacao' AND (w0#>>'{prepared,activity,duration_min}')::int=m1,t||': musculação '||m1);
+  PERFORM pg_temp.ok(w1->>'action'='committed' AND w1#>>'{prepared,activity,workout_type}'='bicicleta' AND (w1#>>'{prepared,activity,duration_min}')::int=m2,t||': bicicleta '||m2);
+ END LOOP;
+ SELECT count(*) INTO n FROM public.workout_logs WHERE user_id=u2 AND workout_type IN('musculacao','bicicleta');
+ PERFORM pg_temp.ok(n=4,'duas mensagens, quatro treinos');
 
  -- A mesma frase SEM a marca: tudo como hoje (um comando v1, a v2 pergunta).
  x:=pg_temp.route(u,e,'d1050000-0000-4000-8000-000000000011','fiz 40 min de musculação e 18 min de bike',false);

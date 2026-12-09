@@ -10,7 +10,10 @@ import {
   bindConversationIntake,
   parseConversationIntakeSource,
 } from './conversation-intake-contracts'
-import { createOpenRouterConversationIntakeRouter } from './conversation-intake-router'
+import {
+  createOpenRouterConversationIntakeRouter,
+  INTAKE_ROUTER_PROMPT,
+} from './conversation-intake-router'
 
 const owner = 'c3cc0000-0000-4000-8000-000000000001',
   id = 'c3cc0000-0000-4000-8000-000000000051',
@@ -251,6 +254,67 @@ describe('neutral provider routing without performed or nutrition authority', ()
     await f.router.route(source(text))
     expect(f.complete).toHaveBeenCalledOnce()
   })
+  it.each([
+    // Roberto, 16/07/2026 11:05 (P10-001), frases exatas do print.
+    'Subistitua o pepperoni por calabresa no jantar, por favor. Não percebi q estava escrito pepperoni',
+    'Digo, salame por calabresa',
+    // Roberto, 07/05/2026 10:29 (P06-093), print 00003582.
+    'Não é achocolatado quente, é leite com whey',
+  ])('never adds a typed correction as a new meal even when the model says report: %s', async (text) => {
+    const f = setup()
+    expect(await f.router.route(source(text))).toEqual({
+      schema: 'conversation.intake-routing.v1',
+      kind: 'not_reported',
+      reason: 'correction_request',
+    })
+  })
+  it('treats the same correction spoken in an audio note as a correction', async () => {
+    const f = setup()
+    expect(
+      await f.router.route(
+        mediaSource('audio_note', { text: 'Digo, salame por calabresa' }, null, null),
+      ),
+    ).toMatchObject({ kind: 'not_reported', reason: 'correction_request' })
+  })
+  it('keeps a meal photo with a correction-like caption as a new meal (07/07/2026)', async () => {
+    const f = setup()
+    const value = await f.router.route(
+      mediaSource(
+        'meal_photo',
+        { type: 'meal', items: [{ name: 'arroz', quantity_g_estimate: 100, confidence: 0.9 }] },
+        'Troca o salame pela calabresa',
+        null,
+      ),
+    )
+    expect(value).not.toMatchObject({ reason: 'correction_request' })
+  })
+  it('never turns a workout report with a training verb into a correction', async () => {
+    const f = setup(
+      JSON.stringify({ ...decision, kind: 'workout.report', reason: 'reported_activity' }),
+    )
+    expect(await f.router.route(source('Corri 5 km, na verdade foram 6'))).toMatchObject({
+      kind: 'workout.report',
+    })
+  })
+  it('turns a workout correction request into a correction too', async () => {
+    const f = setup(
+      JSON.stringify({ ...decision, kind: 'workout.report', reason: 'reported_activity' }),
+    )
+    expect(await f.router.route(source('apaga o treino de hoje'))).toMatchObject({
+      kind: 'not_reported',
+      reason: 'correction_request',
+    })
+  })
+  it('does not teach the provider to decide a correction on its own', () => {
+    expect(INTAKE_ROUTER_PROMPT).not.toMatch(/correction_request/u)
+  })
+  it.each(['Tem um ovo cozido tb', 'Comi mais um pedaço de torta', 'Errei a dieta hoje, comi uma coxinha'])(
+    'keeps an addition as a new report: %s',
+    async (text) => {
+      const f = setup()
+      expect(await f.router.route(source(text))).toEqual(decision)
+    },
+  )
   it('constructs a pure factory and invokes a provider only on route', async () => {
     const f = setup()
     expect(f.complete).not.toHaveBeenCalled()

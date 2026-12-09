@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
+import { CHAT_RECORD_CORRECTION_REPLY } from '@mpp/agent/chat-record-correction'
 import { bindConversationIntake } from './conversation-intake-contracts'
 import { createConversationTurnReplies } from './conversation-turn-replies'
 import {
@@ -456,6 +457,12 @@ const userB = '00000000-0000-4000-8000-00000000000b'
 it.each([
   ['explicit_denial', 'Hoje não comi 100 g de arroz.', 'Entendi. Essa mensagem não gerou um registro.'],
   ['greeting_only', 'Oi.', 'Oi! Como posso ajudar?'],
+  [
+    // Roberto, 16/07/2026 11:05 (P10-001): a correção não soma ao dia.
+    'correction_request',
+    'Digo, salame por calabresa',
+    CHAT_RECORD_CORRECTION_REPLY,
+  ],
   [
     'reported_meal_day_closed',
     'Comi 100 g de banana no jantar de ontem.',

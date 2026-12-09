@@ -1,4 +1,5 @@
 import { classifyFlowDayStatusIntent, getLocalDateString } from '@mpp/agent'
+import { CHAT_RECORD_CORRECTION_REPLY } from '@mpp/agent/chat-record-correction'
 import type { ServiceClient } from '@mpp/db'
 import { OpenRouterLLM } from '@mpp/providers'
 import type { MobileAuthContext } from './auth'
@@ -225,6 +226,9 @@ export function createConversationTurnReplies(
               const metadata = { stage: 'intake_conversation' }
               if (reason === 'greeting_only') {
                 return { text: 'Oi! Como posso ajudar?', metadata }
+              }
+              if (reason === 'correction_request') {
+                return { text: CHAT_RECORD_CORRECTION_REPLY, metadata }
               }
               if (reason === 'reported_meal_day_closed') {
                 return {

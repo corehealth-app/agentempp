@@ -2,6 +2,7 @@
  * selection; only the genuine domain service can establish a saved record. */
 import { isDeepStrictEqual } from 'node:util'
 import { addIsoDateDays } from '@mpp/agent'
+import { detectChatRecordCorrection } from '@mpp/agent/chat-record-correction'
 import { type LLMResult, OpenRouterLLM } from '@mpp/providers'
 import { parseConversationImageResult } from '@mpp/providers/vision/conversation-image-result'
 import {
@@ -322,6 +323,19 @@ export function conversationIntakeDiscourse(source: CapturedConversationIntakeSo
   return request
 }
 
+function isChatRecordCorrection(
+  sources: ReturnType<typeof conversationIntakeDiscourse>['sources'],
+): boolean {
+  return sources.some(
+    (source) =>
+      (source.unit === 'command_text' ||
+        source.unit === 'media_caption' ||
+        source.unit === 'media_transcript') &&
+      source.text !== undefined &&
+      detectChatRecordCorrection(source.text),
+  )
+}
+
 function isStandaloneConversationQuestion(text: string): boolean {
   const normalized = text
     .normalize('NFD')
@@ -606,6 +620,22 @@ export function createOpenRouterConversationIntakeRouter(
           ? (finish as FinishReason)
           : 'unknown'
         const decision = await decode(result)
+        // A typed or spoken correction of an earlier record is not a new
+        // report: the app corrects with the pencil, never by adding the
+        // replacement food on top (P10-001/002, 16/07/2026). Photos are
+        // always a new meal (07/07/2026), so only text and audio count. The
+        // provider prompt does not teach this reason: only this narrow check
+        // can turn a report into a correction.
+        if (
+          (decision.kind === 'meal.report' || decision.kind === 'workout.report') &&
+          (source.context.media === null || source.context.media.kind === 'audio_note') &&
+          isChatRecordCorrection(payload.sources)
+        )
+          return intakeSnapshot({
+            schema: 'conversation.intake-routing.v1',
+            kind: 'not_reported',
+            reason: 'correction_request',
+          })
         if (decision.kind === 'meal.report') {
           const reported = reportedEarlierMealDay(payload.sources, source.context.local_date)
           if (reported) {

@@ -91,6 +91,7 @@ export function createConversationMealEditService(
       undoSave: s.undoSave.bind(s),
       undoRegistration: s.undoRegistration.bind(s),
       placement: s.placement.bind(s),
+      itemRemoval: s.itemRemoval.bind(s),
     }),
     prepare = ports.prepare?.bind(ports) ?? prepareConfirmedMealMutation,
     clock = ports.now?.bind(ports) ?? (() => new Date())
@@ -218,6 +219,8 @@ export function createConversationMealEditService(
         } else if (bound.input.kind === 'undo_save') written = await store.undoSave(input)
         else if (bound.input.kind === 'undo_registration')
           written = await store.undoRegistration(input)
+        else if (bound.input.kind === 'remove' || bound.input.kind === 'undo_remove')
+          written = await store.itemRemoval(input)
         else written = await store.placement(input)
       } catch (error) {
         if (error instanceof MobileApiError && error.status === 409) throw error

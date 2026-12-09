@@ -43,6 +43,7 @@ function setup() {
     undoSave: vi.fn(),
     undoRegistration: vi.fn(),
     placement: vi.fn(),
+    itemRemoval: vi.fn(),
   }
   const execute = vi.fn().mockResolvedValue({
     status: 'saved',

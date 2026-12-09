@@ -73,6 +73,9 @@ const inputSchema = z
       .object({ ...base, kind: z.literal('placement'), local_date: date, meal_type: mealType })
       .strict(),
     z.object({ ...base, kind: z.literal('undo_placement'), target_operation_id: uuid }).strict(),
+    // C3: one food leaves the linked meal; its undo returns the exact row.
+    z.object({ ...base, kind: z.literal('remove'), record_id: uuid }).strict(),
+    z.object({ ...base, kind: z.literal('undo_remove'), target_operation_id: uuid }).strict(),
     z.object({ ...base, kind: z.literal('undo_save'), target_operation_id: uuid }).strict(),
     z.object({ ...base, kind: z.literal('undo_registration') }).strict(),
   ])
@@ -434,6 +437,8 @@ const receiptSchema = z
       'registration_undone',
       'placement_saved',
       'placement_undone',
+      'item_removed',
+      'item_remove_undone',
     ]),
     revision: revision.refine((n) => n > 0),
     applied_at: clock,
@@ -484,6 +489,31 @@ function receipt(raw: unknown, b: ConversationMealEditBinding): ConversationMeal
       )
         return conversationMealEditUnavailable()
     } else if (
+      v.revision < 2 ||
+      v.undo_expires_at !== null ||
+      v.target_operation_id === null ||
+      v.target_operation_id === v.operation_id
+    )
+      return conversationMealEditUnavailable()
+    return v
+  }
+  if (v.kind === 'item_removed') {
+    if (
+      v.removed_item_ids.length !== 1 ||
+      v.new_item_ids.length !== 0 ||
+      v.next_record_id !== null ||
+      v.target_operation_id !== null ||
+      v.undo_expires_at === null ||
+      instant(v.undo_expires_at) - instant(v.applied_at) !== 300000000000n
+    )
+      return conversationMealEditUnavailable()
+    return v
+  }
+  if (v.kind === 'item_remove_undone') {
+    if (
+      v.removed_item_ids.length !== 0 ||
+      v.new_item_ids.length !== 1 ||
+      v.next_record_id !== v.new_item_ids[0] ||
       v.revision < 2 ||
       v.undo_expires_at !== null ||
       v.target_operation_id === null ||
@@ -560,6 +590,8 @@ export function parseConversationMealEditReceipt(
       undo_registration: 'registration_undone',
       placement: 'placement_saved',
       undo_placement: 'placement_undone',
+      remove: 'item_removed',
+      undo_remove: 'item_remove_undone',
     }[op.input.kind]
   if (
     v.operation_id !== op.operationId ||
@@ -568,7 +600,11 @@ export function parseConversationMealEditReceipt(
     v.revision !== op.input.expected_revision + 1 ||
     (op.input.kind === 'save' &&
       (v.removed_item_ids.length !== 1 || v.removed_item_ids[0] !== op.input.record_id)) ||
-    ((op.input.kind === 'undo_save' || op.input.kind === 'undo_placement') &&
+    (op.input.kind === 'remove' &&
+      (v.removed_item_ids.length !== 1 || v.removed_item_ids[0] !== op.input.record_id)) ||
+    ((op.input.kind === 'undo_save' ||
+      op.input.kind === 'undo_placement' ||
+      op.input.kind === 'undo_remove') &&
       v.target_operation_id !== op.input.target_operation_id) ||
     (op.input.kind === 'placement' && v.snapshot.date !== op.input.local_date)
   )

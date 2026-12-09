@@ -114,6 +114,7 @@ function setup() {
       receipt: receiptFor(input),
     })),
     placement: vi.fn(),
+    itemRemoval: vi.fn(),
   }
   const clock = vi.fn(() => new Date(now)),
     service = createConversationMealEditService({} as ServiceClient, { store, now: clock })

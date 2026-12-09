@@ -26,6 +26,23 @@ function requestsPlacement(request: Request) {
     request.headers.get(PLACEMENT_HEADER) === '1'
   )
 }
+// C3: removing one food is offered only to a client that also has placement.
+const ITEM_REMOVAL_HEADER = 'X-Conversation-Meal-Item-Removal'
+function requestsItemRemoval(request: Request) {
+  return (
+    requestsPlacement(request) &&
+    process.env.MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED === 'true' &&
+    request.headers.get(ITEM_REMOVAL_HEADER) === '1'
+  )
+}
+function requireItemRemovalWhenUsed(request: Request, kind: string) {
+  if ((kind === 'remove' || kind === 'undo_remove') && !requestsItemRemoval(request))
+    throw new MobileApiError(
+      503,
+      'conversation_meal_item_removal_unavailable',
+      'Meal item removal is unavailable',
+    )
+}
 function requirePlacementWhenUsed(request: Request, kind: string) {
   if ((kind === 'placement' || kind === 'undo_placement') && !requestsPlacement(request))
     throw new MobileApiError(
@@ -145,19 +162,28 @@ export function createConversationMealEditPublicRoutes(
       return scopedResponse(
         context,
         () =>
-          estimates
+          requestsItemRemoval(context.request)
             ? service(context.supabase).readGroup(
                 context.auth,
                 identity,
+                turns,
                 true,
-                requestsPlacement(context.request),
+                estimates,
                 true,
               )
-            : requestsPlacement(context.request)
-              ? service(context.supabase).readGroup(context.auth, identity, turns, true)
-              : turns
-                ? service(context.supabase).readGroup(context.auth, identity, true)
-                : service(context.supabase).readGroup(context.auth, identity),
+            : estimates
+              ? service(context.supabase).readGroup(
+                  context.auth,
+                  identity,
+                  true,
+                  requestsPlacement(context.request),
+                  true,
+                )
+              : requestsPlacement(context.request)
+                ? service(context.supabase).readGroup(context.auth, identity, turns, true)
+                : turns
+                  ? service(context.supabase).readGroup(context.auth, identity, true)
+                  : service(context.supabase).readGroup(context.auth, identity),
         turns,
       )
     }, runtime),
@@ -169,6 +195,7 @@ export function createConversationMealEditPublicRoutes(
         operationId = uuid.parse(params.operationId),
         body = await editBody(context.request, operationId)
       requirePlacementWhenUsed(context.request, body.kind)
+      requireItemRemovalWhenUsed(context.request, body.kind)
       if (
         body.kind === 'save' &&
         body.photo_review_index !== undefined &&
@@ -198,6 +225,7 @@ export function createConversationMealEditPublicRoutes(
         operationId = uuid.parse(params.operationId),
         body = await editBody(context.request, operationId)
       requirePlacementWhenUsed(context.request, body.kind)
+      requireItemRemovalWhenUsed(context.request, body.kind)
       return scopedResponse(context, () =>
         service(context.supabase).reconcile(context.auth, identity, operationId, body),
       )

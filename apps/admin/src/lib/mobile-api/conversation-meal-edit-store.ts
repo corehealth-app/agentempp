@@ -47,6 +47,7 @@ export type ConversationMealEditWriteOutcome =
       | 'in_progress'
       | 'invalid_date'
       | 'unchanged'
+      | 'last_item'
     >
   | {
       readonly action: 'committed' | 'replay'
@@ -74,6 +75,7 @@ export interface ConversationMealEditStore {
   undoSave(input: ConversationMealEditWriteInput): Promise<ConversationMealEditWriteOutcome>
   undoRegistration(input: ConversationMealEditWriteInput): Promise<ConversationMealEditWriteOutcome>
   placement(input: ConversationMealEditWriteInput): Promise<ConversationMealEditWriteOutcome>
+  itemRemoval(input: ConversationMealEditWriteInput): Promise<ConversationMealEditWriteOutcome>
 }
 class EditTransportFailure extends MobileApiError {
   constructor(code: 'busy' | 'conflict') {
@@ -110,6 +112,7 @@ const writeRefusal = refusal([
   'in_progress',
   'invalid_date',
   'unchanged',
+  'last_item',
 ])
 
 export function createSupabaseConversationMealEditStore(
@@ -123,7 +126,8 @@ export function createSupabaseConversationMealEditStore(
       | 'commit_conversation_meal_item_edit'
       | 'undo_conversation_meal_item_edit'
       | 'undo_conversation_meal_registration'
-      | 'apply_conversation_meal_placement',
+      | 'apply_conversation_meal_placement'
+      | 'apply_conversation_meal_item_removal',
     args: Record<string, Json>,
   ) => PromiseLike<unknown>
   const rpc = db.rpc.bind(db) as RPC
@@ -133,12 +137,20 @@ export function createSupabaseConversationMealEditStore(
   })
   async function write(
     input: ConversationMealEditWriteInput | ConversationMealEditSaveInput,
-    kind: 'save' | 'undo_save' | 'undo_registration' | 'placement' | 'undo_placement',
+    kind:
+      | 'save'
+      | 'undo_save'
+      | 'undo_registration'
+      | 'placement'
+      | 'undo_placement'
+      | 'remove'
+      | 'undo_remove',
   ): Promise<ConversationMealEditWriteOutcome> {
     try {
       const op = bindConversationMealEdit(input)
       if (op.input.kind !== kind) return conversationMealEditUnavailable()
       const placement = kind === 'placement' || kind === 'undo_placement'
+      const removal = kind === 'remove' || kind === 'undo_remove'
       const origin = Object.getOwnPropertyDescriptor(input, 'originalReceipt')
       if (origin && (!origin.enumerable || !('value' in origin)))
         return conversationMealEditUnavailable()
@@ -164,11 +176,13 @@ export function createSupabaseConversationMealEditStore(
         parseConversationMealEditCurrentState(args.p_expected_state, op.binding, originalReceipt)
       const name = placement
         ? 'apply_conversation_meal_placement'
-        : kind === 'save'
-          ? 'commit_conversation_meal_item_edit'
-          : kind === 'undo_save'
-            ? 'undo_conversation_meal_item_edit'
-            : 'undo_conversation_meal_registration'
+        : removal
+          ? 'apply_conversation_meal_item_removal'
+          : kind === 'save'
+            ? 'commit_conversation_meal_item_edit'
+            : kind === 'undo_save'
+              ? 'undo_conversation_meal_item_edit'
+              : 'undo_conversation_meal_registration'
       const v = z
         .union([writeRefusal, success(['committed', 'replay'])])
         .parse(data(await rpc(name, freezeConversationWriter(args))))
@@ -189,7 +203,9 @@ export function createSupabaseConversationMealEditStore(
               receipt.snapshot.date !== state.snapshot.date)) ||
           receipt.removed_item_ids.some((id) => !previousIds.includes(id)) ||
           receipt.new_item_ids.some((id) => previousIds.includes(id)) ||
-          (kind === 'undo_registration' && receipt.removed_item_ids.length !== previousIds.length)
+          (kind === 'undo_registration' &&
+            receipt.removed_item_ids.length !== previousIds.length) ||
+          (kind === 'remove' && previousIds.length < 2)
         )
           return conversationMealEditUnavailable()
       }
@@ -265,6 +281,12 @@ export function createSupabaseConversationMealEditStore(
     placement: (input: ConversationMealEditWriteInput) => {
       const op = bindConversationMealEdit(input)
       if (op.input.kind !== 'placement' && op.input.kind !== 'undo_placement')
+        return conversationMealEditUnavailable()
+      return write(input, op.input.kind)
+    },
+    itemRemoval: (input: ConversationMealEditWriteInput) => {
+      const op = bindConversationMealEdit(input)
+      if (op.input.kind !== 'remove' && op.input.kind !== 'undo_remove')
         return conversationMealEditUnavailable()
       return write(input, op.input.kind)
     },

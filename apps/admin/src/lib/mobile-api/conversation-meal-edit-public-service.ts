@@ -99,6 +99,7 @@ export function createConversationMealEditPublicService(
     undoSave: source.undoSave.bind(source),
     undoRegistration: source.undoRegistration.bind(source),
     placement: source.placement.bind(source),
+    itemRemoval: source.itemRemoval.bind(source),
   })
   const writer = ports.writer ?? createConversationMealEditService(db, { store }),
     execute = writer.execute.bind(writer)
@@ -109,16 +110,18 @@ export function createConversationMealEditPublicService(
       photoReview = false,
       placement = false,
       photoEstimates = false,
+      removal = false,
     ) {
       const b = identity(auth, original),
         read = await store.readState(b.binding)
       if (read.action !== 'available') return refuse(read.action)
-      const group = projectConversationMealGroup(b.auth, b.binding, read, placement)
+      const group = projectConversationMealGroup(b.auth, b.binding, read, placement, removal)
       if (
         !photoReview ||
         !group.actions.save.allowed ||
         (group.schema !== 'conversation.meal-group.v1' &&
-          group.schema !== 'conversation.meal-group.v3')
+          group.schema !== 'conversation.meal-group.v3' &&
+          group.schema !== 'conversation.meal-group.v5')
       )
         return group
       const rpc = db.rpc.bind(db) as unknown as (

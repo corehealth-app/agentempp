@@ -47,6 +47,8 @@ const effectSchema = z
       'registration_undone',
       'placement_saved',
       'placement_undone',
+      'item_removed',
+      'item_remove_undone',
     ]),
     revision: revision.refine((n) => n > 0),
     applied_at: clock,
@@ -67,6 +69,8 @@ const reason = z.enum([
   'version_changed',
   'undo_expired',
   'no_save_to_undo',
+  'last_item',
+  'no_removal_to_undo',
 ])
 const actionSchema = z.discriminatedUnion('allowed', [
   z.object({ allowed: z.literal(true) }).strict(),
@@ -107,6 +111,8 @@ const groupSchema = z
       'conversation.meal-group.v2',
       'conversation.meal-group.v3',
       'conversation.meal-group.v4',
+      'conversation.meal-group.v5',
+      'conversation.meal-group.v6',
     ]),
     owner_id: uuid,
     command_id: uuid,
@@ -136,6 +142,8 @@ const groupSchema = z
         undo_save: actionSchema,
         change_placement: actionSchema.optional(),
         undo_placement: actionSchema.optional(),
+        remove_item: actionSchema.optional(),
+        undo_remove: actionSchema.optional(),
       })
       .strict(),
   })
@@ -241,8 +249,11 @@ export function projectConversationMealGroup(
   auth: MobileAuthContext,
   expected: ConversationMealEditBinding,
   input: unknown,
-  placement = false,
+  requestedPlacement = false,
+  removal = false,
 ): PublicConversationMealGroup {
+  // Item removal (C3) is offered only on top of placement: v5/v6 carry both.
+  const placement = requestedPlacement || removal
   try {
     const { who, binding } = original(auth, expected),
       raw = closed(stateEnvelope, input)
@@ -269,6 +280,9 @@ export function projectConversationMealGroup(
         last?.kind === 'placement_undone' ||
         (current && current.snapshot.date !== s.originalReceipt.local_date))
     )
+      return unavailable()
+    // A client that does not know removal never sees its receipt kinds.
+    if (!removal && (last?.kind === 'item_removed' || last?.kind === 'item_remove_undone'))
       return unavailable()
     let blocked: z.infer<typeof reason> | null = null
     let placementBlocked: z.infer<typeof reason> | null = null
@@ -324,9 +338,24 @@ export function projectConversationMealGroup(
         : last.undo_expires_at === null || instant(last.undo_expires_at) <= instant(s.observedAt)
           ? 'undo_expired'
           : null)
+    // The last food leaves through the registration undo, never through removal.
+    const removeItem = blocked ?? (current && current.items.length < 2 ? 'last_item' : null)
+    const undoRemove =
+      blocked ??
+      (last?.kind !== 'item_removed'
+        ? 'no_removal_to_undo'
+        : !s.lineageCompatible
+          ? 'version_changed'
+          : last.undo_expires_at === null || instant(last.undo_expires_at) <= instant(s.observedAt)
+            ? 'undo_expired'
+            : null)
+    const linked = s.binding.command_protocol === 'conversation.clarification.v1'
     const value = closed(groupSchema, {
-      schema:
-        s.binding.command_protocol === 'conversation.clarification.v1'
+      schema: removal
+        ? linked
+          ? 'conversation.meal-group.v6'
+          : 'conversation.meal-group.v5'
+        : linked
           ? placement
             ? 'conversation.meal-group.v4'
             : 'conversation.meal-group.v2'
@@ -374,6 +403,12 @@ export function projectConversationMealGroup(
           ? {
               change_placement: availability(placementBlocked),
               undo_placement: availability(undoPlacement),
+            }
+          : {}),
+        ...(removal
+          ? {
+              remove_item: availability(removeItem),
+              undo_remove: availability(undoRemove),
             }
           : {}),
       },

@@ -516,6 +516,47 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 ### C3 — Excluir item e registrar sem confirmar (serve ao W4)
 
 - **Excluir item:** a edição ligada que já existe (`conversation-meal-edit-*`) não exclui. O `save` troca UM registro (`record_id`) por 1 a 30 itens, e não existe "salvar sem o item". Existe `DELETE /api/mobile/v1/meal-records/{id}` com `item_ids` (a tela de Alimentação do iOS usa), mas ele apaga `meal_logs` fora do histórico de edição da conversa. A edição ligada chama `mutate_mobile_confirmed_meal` com `PATCH` e grava antes e depois para o desfazer (`20261104060639_conversation_meal_direct_edit_undo.sql`); um item apagado por fora pode quebrar esse desfazer e o card. Por isso a lixeira na conversa precisa de um tipo novo na edição ligada (`remove`, chamando a mesma função com `DELETE` e gravando a auditoria), e isso é migration: precisa do ok do Eduardo. É o mesmo tipo que tiraria "retirar um item" da C4 do lápis. (Conferido no código em 09/12/2026; a versão anterior deste item estava errada.)
+
+**Estado em 09/12/2026: migration e servidor preparados, NÃO aplicados; falta o iOS.**
+
+- **Migration (só no repositório):** `supabase/migrations/20261209200000_conversation_meal_item_removal.sql`.
+  - Acrescenta os tipos `remove` e `undo_remove` à edição ligada.
+  - Cria `public.apply_conversation_meal_item_removal`, que só o backend pode chamar.
+  - Apagar usa o mesmo DELETE do C11 (`mutate_mobile_confirmed_meal`), com a conferência do estado completo e a soma oficial do dia.
+  - O desfazer devolve a linha exata, com todas as colunas e um novo id, em até 5 minutos.
+  - Tudo fica na trilha auditada: ids, operações e a cabeça da edição.
+- **O que fica de fora:**
+  - O último alimento não sai por aqui (`last_item`); a refeição inteira continua saindo só pelo desfazer do registro.
+  - Dia fechado, outro dia, estado velho na tela e revisão desatualizada são recusados sem efeito.
+  - Os diários continuam lendo só os tipos antigos, como na placement: a exclusão aparece no grupo atual, não no histórico do fio.
+  - O painel de nutrição passa a seguir o desfazer da exclusão, então o alimento devolvido mantém a unidade ("1 scoop").
+- **Contrato (desligado):**
+  - O cliente precisa mandar `X-Conversation-Meal-Placement: 1` e `X-Conversation-Meal-Item-Removal: 1`, e as chaves `MOBILE_CONVERSATION_MEAL_PLACEMENT_ENABLED` e `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED` precisam estar `true`.
+  - O grupo vem como `conversation.meal-group.v5` (relato) ou `v6` (esclarecimento), com as ações `remove_item` e `undo_remove`.
+  - Os recibos são `item_removed` e `item_remove_undone`.
+  - Sem isso, `remove` e `undo_remove` respondem 503 `conversation_meal_item_removal_unavailable`.
+  - Um cliente que não conhece a exclusão recebe 503 no grupo cuja última operação foi uma exclusão: é o mesmo comportamento da placement.
+- **Verificação:**
+  - Postgres local descartável com as 341 migrations anteriores mais esta.
+  - `supabase/tests/conversation_meal_item_removal_units.sql`: 6 verificações, no cenário leite 200 mL + whey 1 scoop. A exclusão vale já na revisão 0, e depois do desfazer o whey volta a "1 scoop".
+  - `supabase/tests/conversation_meal_item_removal.sql`: 31 verificações, cobrindo recusas sem efeito, soma do dia, metas e exercício intactos, replay, desfazer exato, prazo, dia fechado, permissões, reset e exclusão de conta.
+  - Os testes SQL vizinhos (edição, desfazer, placement, diários, painel de unidades, revisão de foto) continuam passando.
+  - TS: `conversation-meal-item-removal.test.ts` com 13 testes; suíte do servidor do app com 7.997 testes passando.
+- **Revisão adversarial (09/12/2026):** sem CRITICAL nem HIGH.
+  - Corrigido na mesma entrega: o painel perdia a unidade do alimento devolvido (MEDIUM).
+  - Corrigido na mesma entrega: o teste de reset conferia a entrada errada (LOW).
+- **Pendências declaradas:**
+  - Aplicar no staging exige o ok do Eduardo nomeando o alvo.
+  - Cliente antigo (por exemplo, o build 1.0 (4), que manda o cabeçalho de placement mas não o de exclusão) recebe 503 no grupo cuja última operação foi exclusão ou desfazer da exclusão, até a próxima edição.
+  - Desligar `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED` como rollback deixa esses grupos e as reconciliações em andamento em 503 para todos. É o mesmo risco da placement e precisa constar no runbook antes de ligar.
+  - Beco do último alimento: com [A, B], excluir A deixa B sem saída pela conversa. B não sai pela exclusão (`last_item`) nem pelo desfazer do registro, que exige a revisão 0. Isso se resolve com "excluir a refeição inteira" (item abaixo).
+  - O histórico do fio não mostra a exclusão nem o desfazer depois de reabrir o app; os cartões de edições anteriores mantêm os totais antigos.
+  - Faltam testes SQL para:
+    - meia-noite entre excluir e desfazer;
+    - placement antes e depois da exclusão;
+    - exclusão depois de um save.
+  - A lixeira por item no iOS (pastas FlowChat e Networking, de outra sessão).
+  - "Retirar um item" pela correção do chat (C4) pode usar este mesmo tipo.
 - **Excluir a refeição inteira:** a edição aceita de 1 a 30 itens (`conversation-meal-edit-contracts.ts:68`), então não zera a refeição. Hoje a refeição só some pelo desfazer do registro, dentro dos 5 minutos. Excluir depois disso é uma operação nova, sem migration se reaproveitar o mesmo armazenamento da edição; isso precisa ser confirmado no SQL.
 - **Sem confirmar:** depende do W3. Com estimativa no lugar do bloqueio, a proposta "Ainda não calculado" deixa de aparecer no caminho comum. Não muda contrato.
 
@@ -692,7 +733,7 @@ Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, 
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.
-- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada) e, possivelmente, excluir a refeição inteira precisam de migration. Todas dependem do ok do Eduardo nomeando o alvo.
+- **Migrations:** a C2 (comentário por IA), duas atividades numa mensagem, excluir um item pela conversa (C3, tipo `remove` na edição ligada; arquivo preparado em `20261209200000_conversation_meal_item_removal.sql`, não aplicado) e, possivelmente, excluir a refeição inteira precisam de migration. Todas dependem do ok do Eduardo nomeando o alvo.
 - **W3:** é mudança de cálculo e depende da medição do Luan.
 - **iOS:** os textos técnicos (W6) e a foto presa em "Lendo anexo…" (W9) estão nos arquivos da sessão principal.
 - **Decisões do Roberto:** as 22 perguntas acima. A W10 depende da pergunta 6 (§2c).

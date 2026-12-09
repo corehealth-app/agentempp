@@ -24,6 +24,7 @@
     "./conversation-meal-intent": "./src/conversation-meal-intent.ts",
     "./patient-facing-warning": "./src/patient-facing-warning.ts",
     "./chat-record-correction": "./src/chat-record-correction.ts",
+    "./meal-add-or-correct": "./src/meal-add-or-correct.ts",
     "./flow-registration-education": "./src/flow-registration-education.ts",
     "./reevaluation-photo-disposition": "./src/reevaluation-photo-disposition.ts",
     "./supabase-reevaluation-photo-disposition": "./src/supabase-reevaluation-photo-disposition.ts"

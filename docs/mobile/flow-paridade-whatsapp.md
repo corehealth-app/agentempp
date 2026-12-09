@@ -642,7 +642,13 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
     - > RC C4 — o grupo não tem print de correção falada; o teste usa a frase digitada do 16/07 dita num áudio (variante, pendência da audit 2026-12-09).
     - Revisão adversarial (09/12): sem CRITICAL nem HIGH; dono e privacidade conferidos.
     - MEDIUM-LOW aceito: o roteador lê o contexto capturado na hora do turno, e a proposta lê o áudio ao vivo. Hoje nenhuma rotina reescreve a transcrição; a retenção só a apaga, e então não há proposta. Se a transcrição passar a ser refeita, comparar o `processing_hash` capturado.
-  - "Adiciono ou corrijo?": não há pergunta. O detector já escolhe pelo lado do relato quando há verbo de consumo ou acréscimo; o caso ambíguo continua sem resposta própria;
+  - **"Adiciono ou corrijo?" (regra pronta em 09/12/2026, sem migration; falta o iOS):** `mealAddOrCorrectQuestion` em `@mpp/agent/meal-add-or-correct`, a regra que o app aplica com as refeições de hoje, como a da troca.
+    - Pergunta quando o relato novo é da mesma refeição (café, almoço, lanche, jantar, ceia) que já tem itens registrados há até 2 horas: "Você já registrou um almoço há pouco (salada). Este é mais um almoço ou corrige o que registrei antes? Corrigir apaga salada e fica só este."
+    - "Adicionar" confirma o relato como sempre. "Corrigir" apaga os itens anteriores dessa refeição dentro da janela pelo DELETE da tela do registro (1 a 30 itens) e só depois confirma o relato; se apagar falhar, nada é confirmado.
+    - Fora: outra refeição, sem tipo, "outro", item mais antigo que 2 horas ou registrado "no futuro", mais de 30 itens.
+    - Golden `audit-12-09-meal-add-or-correct.test.ts` (7), do print P07-092 de 18/05 (salada e depois arroz, feijão, bife e cebola às 12h37), sem o "Heads up" do print.
+    - > RC P07-092 — a hora da salada não está no print (o teste usa 12h15); responder "adiciona"/"corrige" digitando NÃO coberta (pendência da audit 2026-12-09).
+    - Apagar pela tela do registro fica fora da trilha da conversa: fecha o desfazer da edição ligada daquela refeição, como qualquer mudança feita fora (já testado na C3).
   - retirar um item pelo chat precisa de uma operação nova na edição ligada;
   - iOS: mandar o cabeçalho, aceitar v3, aplicar a regra e mostrar o balão com "Aplicar".
   - BFF: com o build da árvore, falham só os 7 certificados de módulo que já falhavam e o teste do grafo social da Jornada (a rota de ranking carrega 106 arquivos, o teste espera 105). Este último já falhava no commit anterior à C5 (976fb6c0), conferido com build; não foi regravado. A contagem de rotas do teste de esclarecimento de treino quebrou com a rota do bom dia (C5) e foi corrigida aqui, como família aditiva.

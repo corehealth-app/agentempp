@@ -605,10 +605,10 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 - **Pendências declaradas:**
   - Publicar o servidor (preview do BFF) e ligar a chave exigem o ok do Eduardo.
   - Cliente antigo (por exemplo, o build 1.0 (4), que manda o cabeçalho de placement mas não o de exclusão) recebe 503 no grupo cuja última operação foi exclusão ou desfazer da exclusão, até a próxima edição.
-  - Desligar `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED` como rollback deixa esses grupos e as reconciliações em andamento em 503 para todos. É o mesmo risco da placement e precisa constar no runbook antes de ligar.
+  - Desligar `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED` como rollback deixa esses grupos e as reconciliações em andamento em 503 para todos. É o mesmo risco da placement; está no runbook `docs/runbook/flow-paridade-chaves.md` (09/12/2026).
   - Último alimento: com [A, B], excluir A deixa B sem saída pela conversa. B não sai pela exclusão (`last_item`) nem pelo desfazer do registro, que exige a revisão 0. A saída é a tela do registro, que já apaga a refeição inteira; o iOS precisa levar a pessoa até lá quando vier `last_item`.
   - O histórico do fio não mostra a exclusão nem o desfazer depois de reabrir o app; os cartões de edições anteriores mantêm os totais antigos.
-  - Falta teste SQL da meia-noite caindo entre excluir e desfazer (pede relógio controlado). O dia já passado está coberto pela refeição levada para ontem.
+  - Falta teste SQL da meia-noite caindo entre excluir e desfazer. A função lê `clock_timestamp()`, que um teste SQL não controla sem libfaketime no Postgres; o dia já passado está coberto pela refeição levada para ontem, que passa pela mesma comparação de data.
   - A lixeira por item no iOS (pastas FlowChat e Networking, de outra sessão).
   - "Retirar um item" pela correção do chat (C4) pode usar este mesmo tipo.
 - **Excluir a refeição inteira (decidido em 09/12/2026): fica na tela do registro.** A conversa só a desfaz nos 5 minutos do registro. Depois disso, a tela do registro (`MealRecordDetailView`, rota `meal-records/[id]`) já apaga a refeição inteira ou itens escolhidos pela mesma função do banco. Uma operação nova na conversa duplicaria isso.

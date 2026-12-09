@@ -1,0 +1,69 @@
+# Runbook — chaves da paridade do Flow com o WhatsApp
+
+Escrito em 09/12/2026, para a branch `claude/flow-paridade-whatsapp-5e4433`.
+O detalhe de cada entrega está em `docs/mobile/flow-paridade-whatsapp.md`.
+
+**Onde:** só no staging do app (Supabase `xitugspwfxkcluxvrdeg`, deployments de
+PREVIEW do BFF mobile; ver `docs/mobile/bff-region.md`). Nunca na produção
+antiga (`xuxehkhdvjivitduarvb`, `agentempp.vercel.app`) e nunca com
+`scripts/deploy.sh`. Publicar, aplicar migration e mudar chave exigem o ok do
+Eduardo nomeando o alvo.
+
+## As chaves
+
+Todas ficam desligadas por padrão. Desligada, cada uma deixa as respostas
+iguais byte a byte às de antes. A coluna "cliente" é o que o app precisa
+mandar para ver o efeito: sem isso, ligar a chave não muda nada para ele.
+
+| Chave (servidor) | Entrega | Migration antes | Cliente | Desligar depois de ligada |
+|---|---|---|---|---|
+| — (sem chave) | C1 bolhas v3 | não | `X-Conversation-Feedback-Presentation: 3` | não há chave: o app volta a mandar `2` |
+| `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED` (+ `OPENROUTER_API_KEY`) | C2 comentário por IA | **sim**: `20261209230000_registration_education_v2.sql` | o mesmo da C1 | seguro: volta o texto fixo; os textos gravados ficam na tabela e voltam se religar |
+| `MOBILE_CONVERSATION_MEAL_PLACEMENT_ENABLED` | refeição em outro horário (placement) | já aplicada (`20261126220500`; a C3 depende dela) | `X-Conversation-Meal-Placement: 1` | **503** nos grupos cuja última operação foi placement (ver abaixo) |
+| `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED` | C3 excluir item | já aplicada no staging (09/12) | `X-Conversation-Meal-Placement: 1` e `X-Conversation-Meal-Item-Removal: 1` | **503** nos grupos cuja última operação foi exclusão ou desfazer da exclusão (ver abaixo) |
+| `MOBILE_CONVERSATION_CORRECTION_PROPOSALS` | C4 troca pelo chat | não | `X-Conversation-Turns`, `X-Conversation-Turn-Drafts` e `X-Conversation-Turn-Corrections` com `1` | seguro: `correction` volta a `null`; o texto do lápis continua |
+| `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED` | C5 bom dia | não | chamar `GET /conversation/daily-opening` | seguro: responde `{ daily_opening: null }` |
+| `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` | perguntas respondidas pelo Flow | não | — | seguro: a pergunta volta à resposta anterior |
+
+A pergunta "Adiciono ou corrijo?" (`@mpp/agent/meal-add-or-correct`) e a regra
+da troca (`chatRecordCorrectionEdit`) não têm chave: são regras que o app
+aplica. Ficam sem efeito até o iOS usá-las.
+
+## Ordem para ligar no staging
+
+1. Publicar o preview do BFF com o código da branch, com todas as chaves
+   desligadas. Conferir que o app atual (build 1.0 (4)) continua igual: o
+   registro de refeição, o diário e o chat.
+2. Ligar uma chave por vez, na ordem C5, C4, C2 e C3 (C3 por último, porque é a
+   única cujo desligamento quebra grupos).
+3. Para a C2: aplicar antes a migration (com ok nomeando
+   `xitugspwfxkcluxvrdeg`), no mesmo procedimento da C3: pré-checagem só de
+   leitura, ensaio com rollback, aplicação pela API de gerenciamento com o
+   registro em `supabase_migrations.schema_migrations` na mesma transação,
+   e depois a conferência. Sem `db push` nem reparo de histórico.
+4. Depois de cada chave: um registro de teste na conta de QA, e a leitura do
+   diário e do fio depois de reabrir o app.
+
+## Desligar placement ou exclusão (C3): o risco do 503
+
+- Um grupo de refeição cuja **última** operação foi uma placement, uma
+  exclusão ou o desfazer de uma exclusão só é lido por um servidor com a chave
+  ligada e um cliente que mande o cabeçalho. Fora disso, a leitura desse grupo
+  responde 503 (`conversation_meal_item_removal_unavailable` ou
+  `conversation_meal_placement_unavailable`). As reconciliações em andamento nesses grupos também param.
+- Por isso desligar uma dessas chaves **não é rollback limpo**: os grupos
+  já tocados ficam em 503 para todos até religar. O mesmo vale para um cliente
+  antigo com a chave ligada: o build 1.0 (4) manda o cabeçalho de placement,
+  mas não o de exclusão, e recebe 503 nesses grupos até a próxima edição.
+- Antes de ligar a C3, decidir o rollback: corrigir para frente com a chave
+  ligada (o caminho preferido) ou aceitar o 503 nos grupos tocados.
+- Para medir o alcance antes de desligar (só leitura, com ok para ler o
+  staging): contar os grupos cuja cabeça de edição é `remove` ou
+  `undo_remove`, e os de placement.
+
+## O que nenhuma chave muda
+
+- Os números: meta, consumido, exercício e bloco seguem `docs/CALCULO-MPP.md`.
+  A comida nunca conta exercício.
+- Dados de outras pessoas: toda leitura e gravação nova é pelo dono.
+- A produção antiga.

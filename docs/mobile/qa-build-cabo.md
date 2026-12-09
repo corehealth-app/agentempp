@@ -96,8 +96,14 @@ funcionou:
 - Preview novo **`dpl_7VJVAR1TsqiSJYB4oXmBNvW7rwDw`**
   (`agentempp-mobile-bff-staging-j4m3ouh3v-…`), fonte `9379786f` (Entrega 0
   do plano de fluidez, com a observabilidade de visão), gru1, READY. Recibos
-  em `/private/tmp/performe-flow-fluidez-e0/`. Ainda sem build de iPhone
-  amarrado a ele.
+  em `/private/tmp/performe-flow-fluidez-e0/`.
+- **Build 94** amarrado a ele, instalado no iPhone pelo cabo em 09/12. Os
+  builds anteriores em `/private/tmp` foram esvaziados pela limpeza do macOS
+  (arquivos com mais de 3 dias), então o 94 saiu de um plist privado de
+  chaves: `--previous-keys ~/Library/Caches/performe-qa/staging-keys.private.plist
+  --team K6942ZJTV6`. Guarde builds e chaves em `~/Library/Caches/performe-qa/`,
+  nunca em `/private/tmp`. Sem chave do RevenueCat (cobrança não configurada,
+  como antes) e push em `sandbox`.
 
 ## Estado em 08/12/2026
 

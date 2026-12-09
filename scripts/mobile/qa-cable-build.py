@@ -92,6 +92,8 @@ def main() -> None:
     parser.add_argument("--build", type=int, help="CFBundleVersion (padrão: anterior + 1)")
     parser.add_argument("--out", type=Path, required=True, help="pasta de saída (fora do repositório)")
     parser.add_argument("--bff-ready", type=Path)
+    parser.add_argument("--previous-keys", type=Path, help="plist privado com as chaves PERFORME_* e CFBundle* (no lugar de --previous-app)")
+    parser.add_argument("--team", help="equipe de assinatura (obrigatória com --previous-keys)")
     parser.add_argument("--bff-deployment", type=Path)
     parser.add_argument("--bff-attempt", type=Path)
     parser.add_argument("--install", action="store_true", help="instalar no iPhone pelo cabo")
@@ -99,8 +101,17 @@ def main() -> None:
     args = parser.parse_args()
 
     os.umask(0o077)
-    previous = (args.previous_app or newest_previous_app()).resolve()
-    old = plistlib.loads((previous / "Info.plist").read_bytes())
+    if args.previous_keys:
+        # O macOS apaga arquivos antigos de /private/tmp: sem build anterior,
+        # as chaves vêm de um plist privado (fora do repositório) e a equipe
+        # de assinatura é informada.
+        if not args.team:
+            fail("--previous-keys exige --team")
+        previous = None
+        old = plistlib.loads(args.previous_keys.read_bytes())
+    else:
+        previous = (args.previous_app or newest_previous_app()).resolve()
+        old = plistlib.loads((previous / "Info.plist").read_bytes())
     for key in REQUIRED:
         if key not in old:
             fail(f"o build anterior não tem {key}")
@@ -119,9 +130,12 @@ def main() -> None:
     if info["PERFORME_CURRENT_CLINICAL_QA_BINDING"]["origin"] != info["PERFORME_MOBILE_API_ORIGIN"]:
         fail("origem do vínculo de QA diferente da origem da API")
 
-    entitlements = plistlib.loads(subprocess.check_output(
-        ["codesign", "-d", "--entitlements", ":-", str(previous)], stderr=subprocess.DEVNULL))
-    team = entitlements["com.apple.developer.team-identifier"]
+    if previous is None:
+        team = args.team
+    else:
+        entitlements = plistlib.loads(subprocess.check_output(
+            ["codesign", "-d", "--entitlements", ":-", str(previous)], stderr=subprocess.DEVNULL))
+        team = entitlements["com.apple.developer.team-identifier"]
 
     args.out.mkdir(parents=True, exist_ok=True)
     out = args.out.resolve()

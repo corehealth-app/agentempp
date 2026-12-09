@@ -28,10 +28,14 @@ import { conversationMealCommandsEnabled } from './conversation-meal-command-rou
 import { createConversationMealReadonlyRuntime } from './conversation-meal-readonly-runtime'
 import {
   attachConversationTurnDraft,
+  CONVERSATION_TURN_CORRECTIONS_HEADER,
   CONVERSATION_TURN_DRAFTS_HEADER,
   CONVERSATION_TURNS_HEADER,
+  conversationTurnCorrectionsRequested,
   conversationTurnDraftsRequested,
   conversationTurnRepliesRequested,
+  createSupabaseFlowInboundTextLookup,
+  type FlowInboundTextLookup,
 } from './conversation-turn-replies'
 import { conversationWorkoutCommandsEnabled } from './conversation-workout-command-routes'
 import { workoutHash, workoutUUID } from './conversation-workout-contracts'
@@ -66,6 +70,9 @@ export interface ConversationIntakeRoutePorts {
   ) => Pick<ReturnType<typeof createConversationIntakeSessionService>, 'read'>
   /** The plan draft a conversation turn created, for clients that ask for it. */
   readonly turnDrafts?: (db: ServiceClient, owner: string) => FlowDraftLookup
+  /** The words of a turn, for the correction proposal (C4). */
+  readonly turnInbound?: (db: ServiceClient) => FlowInboundTextLookup
+  readonly env?: Record<string, string | undefined>
 }
 interface IntakeRouteContext {
   params: Promise<{ intakeId: string }>
@@ -81,6 +88,7 @@ function response(
   turns = false,
   earlierMealReceiptsSupported = false,
   turnDrafts = false,
+  turnCorrections = false,
 ) {
   const waiting =
     result.status === 'pending' ||
@@ -92,6 +100,7 @@ function response(
     ...(selectedMedia === '1' ? ['X-Conversation-Media-Provenance'] : []),
     ...(turns ? [CONVERSATION_TURNS_HEADER] : []),
     ...(turns ? [CONVERSATION_TURN_DRAFTS_HEADER] : []),
+    ...(turns ? [CONVERSATION_TURN_CORRECTIONS_HEADER] : []),
     ...(earlierMealReceiptsSupported ? [CONVERSATION_MEAL_DATES_HEADER] : []),
   ].join(', ')
   return mobileSuccess(result, requestId, waiting ? 202 : 200, {
@@ -104,6 +113,7 @@ function response(
       : {}),
     ...(turns ? { [CONVERSATION_TURNS_HEADER]: '1' } : {}),
     ...(turnDrafts ? { [CONVERSATION_TURN_DRAFTS_HEADER]: '1' } : {}),
+    ...(turnCorrections ? { [CONVERSATION_TURN_CORRECTIONS_HEADER]: '1' } : {}),
     ...(earlierMealReceiptsSupported ? { [CONVERSATION_MEAL_DATES_HEADER]: '1' } : {}),
     Vary: vary,
   })
@@ -188,6 +198,9 @@ export function createConversationIntakeRoutes(
   const turnDrafts =
     ports.turnDrafts?.bind(ports) ??
     ((db: ServiceClient, owner: string) => createSupabaseCurrentFlowDraftLookup(db, owner))
+  const turnInbound =
+    ports.turnInbound?.bind(ports) ??
+    ((db: ServiceClient) => createSupabaseFlowInboundTextLookup(db))
   async function respondWithDrafts(
     context: { request: Request; supabase: ServiceClient; auth: MobileAuthContext },
     turns: boolean,
@@ -195,12 +208,29 @@ export function createConversationIntakeRoutes(
     ...rest: Parameters<typeof response> extends [Reply, ...infer R] ? R : never
   ) {
     const drafts = conversationTurnDraftsRequested(context.request.headers, turns)
+    const env = ports.env ?? process.env
+    const corrections = conversationTurnCorrectionsRequested(context.request.headers, drafts, env)
     const owner = context.auth.userId
     const projected = drafts
-      ? await attachConversationTurnDraft(result, owner, turnDrafts(context.supabase, owner))
+      ? await attachConversationTurnDraft(
+          result,
+          owner,
+          turnDrafts(context.supabase, owner),
+          env,
+          corrections ? turnInbound(context.supabase) : undefined,
+        )
       : result
     const [requestId, selected, selectedMedia, negotiatedTurns, earlier] = rest
-    return response(projected, requestId, selected, selectedMedia, negotiatedTurns, earlier, drafts)
+    return response(
+      projected,
+      requestId,
+      selected,
+      selectedMedia,
+      negotiatedTurns,
+      earlier,
+      drafts,
+      corrections,
+    )
   }
   const routes = {
     SESSION: createMobileRoute(async (context) => {

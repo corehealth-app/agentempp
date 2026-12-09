@@ -1,3 +1,4 @@
+import { CHAT_RECORD_CORRECTION_REPLY } from '@mpp/agent/chat-record-correction'
 import type { ServiceClient } from '@mpp/db'
 import { describe, expect, it, vi } from 'vitest'
 import { candidateAuth } from './__fixtures__/conversation-candidate'
@@ -114,9 +115,10 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
       const selected = await candidate.routes.POST(make())
       expect(selected.headers.get('X-Conversation-Turns')).toBe('1')
       expect(selected.headers.get('Vary')).toBe(
-        'Authorization, X-Conversation-Turns, X-Conversation-Turn-Drafts',
+        'Authorization, X-Conversation-Turns, X-Conversation-Turn-Drafts, X-Conversation-Turn-Corrections',
       )
       expect(selected.headers.get('X-Conversation-Turn-Drafts')).toBeNull()
+      expect(selected.headers.get('X-Conversation-Turn-Corrections')).toBeNull()
       expect(candidate.submit).toHaveBeenCalledWith(bound, 'legacy', 'legacy', true)
     } finally {
       vi.unstubAllEnvs()
@@ -283,6 +285,199 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
         expect(noTurns.headers.get('X-Conversation-Turn-Drafts')).toBeNull()
         expect((await noTurns.json()).data.turn_reply).toEqual(answered().turn_reply)
         expect(h.lookup.findForTurn).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+  })
+  // C4 (W5) golden: 16/07/2026 11:05, the second message of the correction.
+  describe('correction proposal in the conversation reply (X-Conversation-Turn-Corrections)', () => {
+    const binding = {
+      owner_id: bound.ownerId,
+      intake_id: bound.intakeId,
+      input_hash: bound.inputHash,
+      epoch: writerEpoch,
+      admitted_at: '2026-12-09T13:00:00Z',
+    }
+    const turnId = `mobile_flow/${candidateAuth.userId}/intake/${writerEpoch}/${bound.intakeId}`
+    function corrected(change: Record<string, unknown> = {}) {
+      return {
+        schema: 'conversation.intake-result.v1',
+        status: 'not_recorded',
+        intake: binding,
+        source_hash: 'a'.repeat(64),
+        decision_hash: 'b'.repeat(64),
+        reason: 'correction_request',
+        turn_reply: { schema: 'conversation.turn-reply.v1', text: CHAT_RECORD_CORRECTION_REPLY },
+        ...change,
+      }
+    }
+    function withCorrections(
+      findText: (owner: string, id: string) => Promise<string | null>,
+      env: Record<string, string> = { MOBILE_CONVERSATION_CORRECTION_PROPOSALS: 'true' },
+      result = corrected(),
+    ) {
+      const h = fixture()
+      h.submit.mockResolvedValue(result)
+      h.read.mockResolvedValue(result)
+      const drafts = { findForTurn: vi.fn(async () => null) }
+      const inbound = { findText: vi.fn(findText) }
+      const turnInbound = vi.fn(() => inbound)
+      const routes = createConversationIntakeRoutes(
+        {
+          service: h.service,
+          session: h.session,
+          enabled: h.enabled,
+          turnDrafts: () => drafts as never,
+          turnInbound,
+          env: { MOBILE_CONVERSATION_TURN_REPLIES_ENABLED: 'true', ...env },
+        },
+        h.runtime,
+      )
+      return { ...h, routes, inbound, turnInbound, drafts }
+    }
+    const all = {
+      'X-Conversation-Turns': '1',
+      'X-Conversation-Turn-Drafts': '1',
+      'X-Conversation-Turn-Corrections': '1',
+    }
+    async function call(
+      routes: ReturnType<typeof createConversationIntakeRoutes>,
+      method: 'POST' | 'GET',
+      extra: Record<string, string> = all,
+    ) {
+      const req = request(method, bound.input, extra)
+      return method === 'POST'
+        ? routes.POST(req)
+        : routes.GET(req, { params: Promise.resolve({ intakeId: bound.intakeId }) })
+    }
+
+    it.each([
+      'POST',
+      'GET',
+    ] as const)('"Digo, salame por calabresa" gets turn-reply v3 with the swap on %s', async (method) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withCorrections(async () => 'Digo, salame por calabresa')
+        const response = await call(h.routes, method)
+        expect(response.headers.get('X-Conversation-Turn-Corrections')).toBe('1')
+        expect((await response.json()).data.turn_reply).toEqual({
+          schema: 'conversation.turn-reply.v3',
+          text: CHAT_RECORD_CORRECTION_REPLY,
+          draft: null,
+          correction: {
+            schema: 'conversation.correction-proposal.v1',
+            kind: 'replace',
+            from: 'salame',
+            to: 'calabresa',
+            meal_type: null,
+          },
+        })
+        expect(h.turnInbound).toHaveBeenCalledWith(h.db)
+        expect(h.inbound.findText).toHaveBeenCalledWith(candidateAuth.userId, turnId)
+        expect(h.drafts.findForTurn).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it('the first message names the dinner and ignores the sentence after it', async () => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withCorrections(
+          async () =>
+            'Subistitua o pepperoni por calabresa no jantar, por favor. Não percebi q estava escrito pepperoni',
+        )
+        const body = await (await call(h.routes, 'POST')).json()
+        expect(body.data.turn_reply.correction).toEqual({
+          schema: 'conversation.correction-proposal.v1',
+          kind: 'replace',
+          from: 'pepperoni',
+          to: 'calabresa',
+          meal_type: 'jantar',
+        })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it.each([
+      ['the words are not one swap', async (): Promise<string | null> => 'apaga o lanche da tarde'],
+      [
+        'the turn was audio without a caption',
+        async (): Promise<string | null> => 'Mensagem de áudio',
+      ],
+      ['the input row is missing', async (): Promise<string | null> => null],
+      ['the lookup fails', (): Promise<string | null> => Promise.reject(new Error('down'))],
+    ] as const)('answers v3 with correction null when %s', async (_label, find) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withCorrections(find)
+        const body = await (await call(h.routes, 'POST')).json()
+        expect(body.data.turn_reply.schema).toBe('conversation.turn-reply.v3')
+        expect(body.data.turn_reply.correction).toBeNull()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it.each([
+      ['another reason', corrected({ reason: 'question' })],
+      [
+        'a reply restricted by the clinical policy',
+        corrected({
+          turn_reply: {
+            schema: 'conversation.turn-reply.v1',
+            text: 'Posso conversar sobre sua rotina de forma geral. As orientações ligadas às suas metas estão limitadas no momento.',
+          },
+        }),
+      ],
+    ] as const)('never reads the words for %s', async (_label, result) => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const h = withCorrections(
+          async () => 'Digo, salame por calabresa',
+          { MOBILE_CONVERSATION_CORRECTION_PROPOSALS: 'true' },
+          result,
+        )
+        const body = await (await call(h.routes, 'POST')).json()
+        expect(body.data.turn_reply.schema).toBe('conversation.turn-reply.v3')
+        expect(body.data.turn_reply.correction).toBeNull()
+        expect(h.inbound.findText).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    })
+
+    it('keeps v2 when the server key is off or the client asks only for drafts', async () => {
+      try {
+        vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+        const off = withCorrections(async () => 'Digo, salame por calabresa', {})
+        const offResponse = await call(off.routes, 'POST')
+        expect(offResponse.headers.get('X-Conversation-Turn-Corrections')).toBeNull()
+        expect((await offResponse.json()).data.turn_reply.schema).toBe('conversation.turn-reply.v2')
+        const on = withCorrections(async () => 'Digo, salame por calabresa')
+        const draftsOnly = await (
+          await call(on.routes, 'POST', {
+            'X-Conversation-Turns': '1',
+            'X-Conversation-Turn-Drafts': '1',
+          })
+        ).json()
+        expect(draftsOnly.data.turn_reply).toEqual({
+          schema: 'conversation.turn-reply.v2',
+          text: CHAT_RECORD_CORRECTION_REPLY,
+          draft: null,
+        })
+        // Without the draft header the correction header alone selects nothing.
+        const alone = await (
+          await call(on.routes, 'POST', {
+            'X-Conversation-Turns': '1',
+            'X-Conversation-Turn-Corrections': '1',
+          })
+        ).json()
+        expect(alone.data.turn_reply).toEqual(corrected().turn_reply)
+        expect(off.inbound.findText).not.toHaveBeenCalled()
+        expect(on.inbound.findText).not.toHaveBeenCalled()
       } finally {
         vi.unstubAllEnvs()
       }

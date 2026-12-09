@@ -1,5 +1,9 @@
 import { classifyFlowDayStatusIntent, getLocalDateString } from '@mpp/agent'
-import { CHAT_RECORD_CORRECTION_REPLY } from '@mpp/agent/chat-record-correction'
+import {
+  CHAT_RECORD_CORRECTION_REPLY,
+  type ChatRecordCorrection,
+  parseChatRecordCorrection,
+} from '@mpp/agent/chat-record-correction'
 import type { ServiceClient } from '@mpp/db'
 import { OpenRouterLLM } from '@mpp/providers'
 import type { MobileAuthContext } from './auth'
@@ -120,13 +124,71 @@ export interface ConversationTurnReplyV2 {
   readonly draft: FlowTurnDraft | null
 }
 
+/**
+ * C4 (W5, 2026-12-09): a typed correction ("Digo, salame por calabresa")
+ * still records nothing, but a client that can apply it asks with
+ * this header, on top of the draft header, and gets
+ * `conversation.turn-reply.v3` with `correction`: the swap of one food the
+ * phrase asked for. The client looks for the item in today's meals and offers
+ * "Aplicar" only when exactly one matches (`chatRecordCorrectionEdit` in
+ * @mpp/agent); applying is the pencil's own edit. Clients without the header
+ * keep v2/v1 as before. OFF unless the server sets the env to "true".
+ */
+export const CONVERSATION_TURN_CORRECTIONS_HEADER = 'X-Conversation-Turn-Corrections'
+export const CONVERSATION_CORRECTION_PROPOSALS_ENV = 'MOBILE_CONVERSATION_CORRECTION_PROPOSALS'
+export function conversationTurnCorrectionsRequested(
+  headers: Pick<Headers, 'get'>,
+  drafts: boolean,
+  env: Record<string, string | undefined> = process.env,
+) {
+  return (
+    drafts &&
+    env[CONVERSATION_CORRECTION_PROPOSALS_ENV] === 'true' &&
+    headers.get(CONVERSATION_TURN_CORRECTIONS_HEADER) === '1'
+  )
+}
+export interface ConversationCorrectionProposal extends ChatRecordCorrection {
+  readonly schema: 'conversation.correction-proposal.v1'
+}
+export interface ConversationTurnReplyV3 {
+  readonly schema: 'conversation.turn-reply.v3'
+  readonly text: string
+  readonly draft: FlowTurnDraft | null
+  readonly correction: ConversationCorrectionProposal | null
+}
+/** The words the person sent in this turn, as the Flow stored them. For a
+ * voice note without a caption that is the media label, not the transcript,
+ * so a spoken correction gets `correction: null` (pending, see the parity doc). */
+export interface FlowInboundTextLookup {
+  findText(owner: string, providerMessageId: string): Promise<string | null>
+}
+export function createSupabaseFlowInboundTextLookup(db: ServiceClient): FlowInboundTextLookup {
+  return Object.freeze({
+    async findText(owner: string, providerMessageId: string) {
+      const { data, error } = await db
+        .from('messages')
+        .select('content')
+        .eq('user_id', owner)
+        .eq('provider', 'mobile_flow')
+        .eq('direction', 'in')
+        .eq('provider_message_id', providerMessageId)
+        .maybeSingle()
+      if (error) throw new Error('Flow input unavailable')
+      const content = (data as { content?: unknown } | null)?.content
+      return typeof content === 'string' ? content : null
+    },
+  })
+}
+
 /** The draft comes from the database, bound to this owner and this turn, and
- * only while it can still be reviewed. Any lookup failure leaves it out. */
+ * only while it can still be reviewed. Any lookup failure leaves it out. With
+ * `inbound` (the client asked for corrections), the reply is v3. */
 export async function attachConversationTurnDraft<T extends object>(
   result: T,
   owner: string,
   lookup: FlowDraftLookup,
   env: Record<string, string | undefined> = process.env,
+  inbound?: FlowInboundTextLookup,
 ): Promise<T> {
   const view = result as {
     readonly status?: unknown
@@ -156,11 +218,33 @@ export async function attachConversationTurnDraft<T extends object>(
   } catch {
     draft = null
   }
-  const upgraded: ConversationTurnReplyV2 = {
-    schema: 'conversation.turn-reply.v2',
-    text: textSchema.parse(current.text),
-    draft,
+  const text = textSchema.parse(current.text)
+  if (inbound) {
+    let correction: ConversationCorrectionProposal | null = null
+    // Only the fixed correction reply: a restricted policy replaced it.
+    if (view.reason === 'correction_request' && current.text === CHAT_RECORD_CORRECTION_REPLY) {
+      try {
+        const sent = await withinFlowBudget(
+          inbound.findText(owner, scopedFlowProviderMessageId(owner, turnKey(intake))),
+          TURN_DRAFT_LOOKUP_BUDGET_MS,
+        )
+        const asked = typeof sent === 'string' ? parseChatRecordCorrection(sent) : null
+        correction = asked
+          ? Object.freeze({ schema: 'conversation.correction-proposal.v1' as const, ...asked })
+          : null
+      } catch {
+        correction = null
+      }
+    }
+    const v3: ConversationTurnReplyV3 = {
+      schema: 'conversation.turn-reply.v3',
+      text,
+      draft,
+      correction,
+    }
+    return Object.freeze({ ...result, turn_reply: Object.freeze(v3) })
   }
+  const upgraded: ConversationTurnReplyV2 = { schema: 'conversation.turn-reply.v2', text, draft }
   return Object.freeze({ ...result, turn_reply: Object.freeze(upgraded) })
 }
 

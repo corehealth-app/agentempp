@@ -109,3 +109,10 @@ aplica. Ficam sem efeito até o iOS usá-las.
   A comida nunca conta exercício.
 - Dados de outras pessoas: toda leitura e gravação nova é pelo dono.
 - A produção antiga.
+
+## Estado no preview do iPhone do Eduardo (10/12/2026)
+
+Preview `dpl_JGfsEN2513L7z6A8Wvv6TYrQnoRZ` (build 98): todas as chaves desta
+tabela ligadas com `true`, inclusive as seis `MOBILE_FLOW_FAST_*`, com o ok do
+Eduardo depois de explicado o risco de `PARALLEL_RECHECK` e `SCOPE_REUSE`. As
+migrations que elas pedem estão aplicadas no staging.

@@ -93,6 +93,18 @@ funcionou:
 
 ## Estado em 10/12/2026
 
+- Preview **com todas as chaves de velocidade**, publicado com o ok do Eduardo
+  ("sim, quero, deixe tudo o melhor possível", 10/12), depois de explicado o
+  risco residual de `MOBILE_FLOW_FAST_PARALLEL_RECHECK` e
+  `MOBILE_FLOW_FAST_SCOPE_REUSE` (`docs/mobile/flow-fluidez-servidor.md`):
+  - Deploy **`dpl_JGfsEN2513L7z6A8Wvv6TYrQnoRZ`**
+    (`agentempp-mobile-bff-staging-361w22x2q-…`), mesma fonte `de8e0360` e
+    mesmas configurações do `dpl_DbVy…`, mais essas duas chaves com `true`.
+  - Resultado: READY, `gru1::gru1`, 401 sem token e com token malformado.
+  - **Build 98** amarrado a ele, fonte `de8e0360`, assinatura conferida,
+    instalado no iPhone do Eduardo pelo cabo. É o build atual dele.
+  - Recibos em `~/Library/Caches/performe-qa/bff-paridade-rapida/`.
+
 - Preview da **paridade completa**, publicado com o ok do Eduardo ("pode
   aplicar e publicar quando terminar", 09/12 noite):
   - Deploy **`dpl_DbVydJQg1qeRxxSzPmPpwfbZFtNT`**

@@ -393,10 +393,25 @@ function logTurnFailure(error: unknown): void {
   const rawStatus = (error as { status?: unknown } | null)?.status
   const status = typeof rawStatus === 'number' && Number.isInteger(rawStatus) ? rawStatus : null
   const message = error instanceof Error ? error.message : ''
+  // Our own API errors carry a snake_case code (never patient text): log it,
+  // and where it was thrown (function names only), so a 409 says which guard.
+  const own = error instanceof MobileApiError && INTERNAL_CODE.test(error.code)
   console.error('[mobile-flow] turn_failed', {
-    error_name: name,
+    error_name: own ? 'MobileApiError' : name,
     provider_status: status,
-    internal_code: status === null && INTERNAL_CODE.test(message) ? message : null,
+    internal_code: own
+      ? (error as MobileApiError).code
+      : status === null && INTERNAL_CODE.test(message)
+        ? message
+        : null,
+    ...(own
+      ? {
+          at: ((error as MobileApiError).stack ?? '')
+            .split('\n')
+            .slice(1, 9)
+            .map((line) => (/^\s*at ([\w$.<>[\] ]{1,80}) \(/u.exec(line)?.[1] ?? '?').trim()),
+        }
+      : {}),
   })
 }
 

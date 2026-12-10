@@ -340,7 +340,7 @@ function certifyOrdinaryPhotoSourcesR102(): void {
       // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
       // MOBILE_FLOW_FAST_* options, all off by default; with them off the
       // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
-      '5d358eb4d03ef358ca70570a450a1a52193cb01539fe46acdbb5aca3f32a5dd3',
+      '458e03b57f1ae013639dfd53626c75aa158a43045353e9957efbe9497e5c965d',
     ],
     [
       'conversation-meal-interpretation-contracts.ts',
@@ -807,7 +807,7 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
       // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
       // MOBILE_FLOW_FAST_* options, all off by default; with them off the
       // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
-      '5d358eb4d03ef358ca70570a450a1a52193cb01539fe46acdbb5aca3f32a5dd3',
+      '458e03b57f1ae013639dfd53626c75aa158a43045353e9957efbe9497e5c965d',
     ],
     [
       'conversation-intake-routes.ts',

@@ -352,12 +352,13 @@ function isStandaloneConversationQuestion(text: string): boolean {
 }
 
 // MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE: only a short single statement that opens
-// with "comi"/"bebi" (or "acabei de comer/beber"), names a quantity and has
+// with "comi"/"bebi"/"almocei"/"jantei"/"lanchei" (or "acabei de
+// comer/beber/almoçar/jantar/lanchar"), names a quantity and has
 // none of the words below skips the routing model. Anything else, including
 // every correction, question, negation, other day, activity, water or
 // medicine, still goes to the model exactly as before.
 const OBVIOUS_MEAL_OPENING =
-  /^(?:hoje )?(?:eu )?(?:comi|bebi)(?: |$)|^(?:hoje )?(?:eu )?acabei de (?:comer|beber) /u
+  /^(?:hoje )?(?:eu )?(?:comi|bebi|almocei|jantei|lanchei)(?: |$)|^(?:hoje )?(?:eu )?acabei de (?:comer|beber|almocar|jantar|lanchar) /u
 const OBVIOUS_MEAL_QUANTITY =
   /\d|\b(?:um|uma|uns|umas|meio|meia|metade|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|duzia|prato|pratos|fatia|fatias|colher|colheres|copo|copos|xicara|xicaras|pedaco|pedacos|porcao|porcoes|unidade|unidades|concha|conchas|lata|latas|pote|potes|tigela|tigelas)\b/u
 const OBVIOUS_MEAL_BLOCKED = new RegExp(
@@ -374,6 +375,10 @@ const OBVIOUS_MEAL_BLOCKED = new RegExp(
     'ontem|anteontem|semana|semanas|mes|meses|dia|dias|atras|passado|passada|segunda|terca|quarta|quinta|sexta|sabado|domingo',
     // activity
     'corri|treinei|caminhei|pedalei|nadei|malhei|fiz|joguei|dancei|academia|treino|musculacao|corrida|caminhada|km',
+    // activity in the infinitive or by name ("almocei 1 prato e fui correr")
+    'fui|andei|correr|treinar|caminhar|pedalar|nadar|malhar|jogar|dancar|lutar|remar|pilates|yoga|ioga|futebol|futsal|volei|basquete|tenis|crossfit|funcional|spinning|bike|bicicleta|natacao|luta|aula|aulas',
+    // a time with no food ("jantei as 20h"), a repeat or a joke
+    'as|hora|horas|minuto|minutos|min|vez|vezes|cedo|tarde|ja|registrou|registrei|mandei|mandado|enviei|repet\\w*|de novo|kkk\\w*|rs|haha\\w*|brincadeira|zoeira',
     // water and medicine are not plain meals
     'agua|remedio|remedios|medicamento|vitamina|vitaminas|creatina|suplemento|suplementos|comprimido|comprimidos|capsula|capsulas|injecao',
     // other people, holidays and other foods than the patient's own

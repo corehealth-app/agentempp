@@ -118,6 +118,18 @@ const obvious = [
   'acabei de comer um pão com ovo',
   'bebi 1 lata de coca zero',
   'Comi 2 bananas!',
+  // The meal verbs (10/12/2026). The router only says "this is a meal"; the
+  // meal reader decides again what to record, and the slot is chosen after it
+  // exactly as on the model path.
+  'almocei 150 g de arroz e 120 g de frango grelhado',
+  'Almocei 150g de arroz e 120g de frango grelhado',
+  'Jantei 2 ovos e 1 pão',
+  'hoje almocei um prato de arroz e feijão',
+  'eu jantei uma sopa de legumes',
+  'lanchei uma banana',
+  'acabei de almoçar 1 bife e salada',
+  'acabei de jantar uma omelete de 2 ovos',
+  'acabei de lanchar um iogurte',
 ]
 
 // Every phrase of the golden audit-12-09-chat-record-correction test, plus
@@ -204,6 +216,47 @@ const others = [
   'comi 0 ovos',
   'comi 2 ovos e meu marido comeu 3',
   'comi 2 ovos, mentira',
+  // The meal verbs keep every fence of "comi".
+  'almocei 2 ovos?',
+  'não almocei 2 ovos',
+  'Hoje não jantei 1 pizza',
+  'almocei 2 ovos ontem',
+  'jantei 1 pizza há 2 dias',
+  'almocei com 2 amigos',
+  'jantei fora, 1 pizza',
+  'almocei no restaurante 1 prato feito',
+  'vou almoçar 2 ovos',
+  'quero jantar 1 pizza',
+  'almocei 2 ovos e corri 5 km',
+  'almocei 2 ovos, era 3',
+  'jantei 2 pães em vez de 3',
+  'almocei 1 bife, digo, 2 bifes',
+  'jantei 1 pizza no natal',
+  'almocei 1 pão e tomei 1 dipirona',
+  'almocei 2 ovos e meu marido comeu 3',
+  'lanchei 2 copos de água',
+  'jantei 2 ovos. Depois bebi um suco',
+  'almocei 1.5 bife',
+  'ele almoçou 2 ovos',
+  'almoçamos 2 pizzas',
+  'jantamos 1 pizza',
+  'Almocei',
+  'almocei bem',
+  'jantei pouco, 1 sopa',
+  'almocei frango e salada',
+  // Found by the independent review (10/12/2026).
+  'almocei 1 prato e fui correr 30 min',
+  'lanchei 1 banana e fui pro pilates',
+  'comi 2 ovos e vou treinar',
+  'jantei às 20h',
+  'jantei as 20 h',
+  'almocei há 1 hora',
+  'almocei 1 vez só hoje',
+  'almocei um pouco tarde hoje',
+  'jantei 1 ovo só, registrou 2',
+  'jantei 2 ovos, ja tinha mandado',
+  'jantei 1 pizza inteira kkk brincadeira',
+  'almocei 2 ovos de novo',
 ]
 
 describe('isObviousTextMeal', () => {

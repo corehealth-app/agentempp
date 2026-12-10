@@ -32,9 +32,16 @@ export interface ConversationIntakeRPCPort {
     args: Readonly<Record<string, unknown>>,
   ): PromiseLike<unknown>
 }
+/** "before" marks the check that precedes a physical call. Only a trusted
+ * runtime with MOBILE_FLOW_FAST_SCOPE_REUSE may answer it with the fresh check
+ * that just followed the previous call. Any other check is always fresh. */
+export type ConversationScopeCheckPhase = 'before'
 export interface ConversationIntakeScopePort {
   /** Real existing-account Auth/admin/patient/epoch observer, never a DTO check. */
-  checkCurrentScope(identity: Readonly<ConversationIntakeIdentity>): Promise<boolean>
+  checkCurrentScope(
+    identity: Readonly<ConversationIntakeIdentity>,
+    phase?: ConversationScopeCheckPhase,
+  ): Promise<boolean>
 }
 const captureRefusals = [
   'stale_epoch',
@@ -180,16 +187,17 @@ export function createConversationIntakeStore(
     const pinnedArgs = intakeSnapshot(rawArgs),
       who = intakeSnapshot(identity)
     let closed = false
-    async function current() {
+    async function current(phase?: ConversationScopeCheckPhase) {
       if (closed) return scopeUnavailable()
       try {
-        if ((await observe(who)) !== true || closed) throw new Error('Closed scope')
+        if ((await (phase ? observe(who, phase) : observe(who))) !== true || closed)
+          throw new Error('Closed scope')
       } catch {
         closed = true
         return scopeUnavailable()
       }
     }
-    await current()
+    await current('before')
     let snapshot: unknown
     try {
       // Do not move cloning below current(): the SDK still owns every alias.

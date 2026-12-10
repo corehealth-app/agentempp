@@ -6,8 +6,10 @@ import type { MobileAuthContext } from './auth'
 import {
   assertConversationReadonlyNonAdmin,
   type ConversationCurrentScopeDependencies,
+  type ConversationScopeSingleTripPort,
   createConversationCurrentScope,
   createConversationReadonlyAuth,
+  createSupabaseConversationScopeSingleTrip,
   parseConversationReadonlyIdentity,
   parseConversationReadonlyPatient,
 } from './conversation-current-scope'
@@ -31,6 +33,7 @@ import {
 import {
   type ConversationIntakeRPCName,
   type ConversationIntakeRPCPort,
+  type ConversationScopeCheckPhase,
   createConversationIntakeStore,
 } from './conversation-intake-store'
 import { conversationMealCommandsEnabled } from './conversation-meal-command-routes'
@@ -41,6 +44,7 @@ import { conversationWorkoutCommandsEnabled } from './conversation-workout-comma
 import { createConversationWorkoutCommandService } from './conversation-workout-command-service'
 import { workoutHash, workoutSnapshot, workoutUUID } from './conversation-workout-contracts'
 import { captureCurrentClinicalState } from './current-clinical-state'
+import { FLOW_FAST_SCOPE_REUSE_WINDOW_MS, flowFastKeyEnabled } from './flow-fast-keys'
 import { MobileApiError } from './http'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
 import { createSupabaseCurrentClinicalStateSource } from './supabase-current-clinical-state'
@@ -57,6 +61,90 @@ export interface ConversationIntakeRuntimePorts extends ConversationCurrentScope
   readonly privateMediaCatalogEnabled?: () => boolean
   readonly turnRepliesEnabled?: boolean
   readonly earlierMealReceiptsSupported?: boolean
+  /** "Flow mais rápido" keys (flow-fast-keys.ts). Each is read once, when the
+   * request runtime is built; absent means the server key. All OFF by default. */
+  readonly fast?: {
+    readonly catalogRead?: boolean
+    readonly parallelRecheck?: boolean
+    readonly scopeReuse?: boolean
+    readonly scopeSingleTrip?: boolean
+  }
+  /** Monotonic clock for the reuse window; tests only. */
+  readonly now?: () => number
+}
+// The food catalog is public reference data (verified foods, no patient
+// data, read only). With MOBILE_FLOW_FAST_CATALOG_READ this search skips the
+// observation fences; every patient read or write keeps its own.
+export const PUBLIC_CATALOG_RPC = 'search_food_trgm'
+/** MOBILE_FLOW_FAST_SCOPE_REUSE: remembers the fresh observation that just
+ * completed. It answers at most ONE later "before" check, and only within the
+ * window. Any port or physical activity in between forgets it, so only the
+ * immediately preceding event can be reused. "After" checks are always fresh. */
+export function createScopeReuse<State>(options: {
+  readonly enabled: boolean
+  readonly now: () => number
+  readonly windowMs: number
+}) {
+  let recent: { state: State; at: number } | null = null
+  return Object.freeze({
+    forget() {
+      recent = null
+    },
+    take(phase?: ConversationScopeCheckPhase): State | undefined {
+      const value = recent
+      recent = null
+      if (!options.enabled || phase !== 'before' || !value) return undefined
+      const elapsed = options.now() - value.at
+      return elapsed >= 0 && elapsed <= options.windowMs ? value.state : undefined
+    },
+    remember(state: State) {
+      recent = options.enabled ? { state, at: options.now() } : null
+    },
+  })
+}
+/** The meal service's RPC seam: every call is fenced by a fresh observation
+ * before and after, including on errors. With catalogRead, only the public
+ * catalog search skips the fences; it is still refused once the request is
+ * closed (refuse() before and after). */
+export function createFencedRpc<Call extends (...parameters: never[]) => PromiseLike<unknown>>(
+  physical: Call,
+  observe: (phase?: ConversationScopeCheckPhase) => Promise<unknown>,
+  options: {
+    readonly catalogRead: boolean
+    readonly refuse: () => void
+    readonly forget: () => void
+    readonly snapshot: <T>(value: T) => T
+  },
+) {
+  return async (...parameters: Parameters<Call>) => {
+    const [name, rawArgs, rawOptions] = parameters as unknown as [unknown, unknown, unknown],
+      args = rawArgs === undefined ? undefined : options.snapshot(rawArgs),
+      callOptions = rawOptions === undefined ? undefined : options.snapshot(rawOptions)
+    const call = physical as unknown as (...values: unknown[]) => PromiseLike<unknown>
+    const run = () => {
+      options.forget()
+      return parameters.length > 2
+        ? call(name, args, callOptions)
+        : parameters.length > 1
+          ? call(name, args)
+          : call(name)
+    }
+    if (options.catalogRead && name === PUBLIC_CATALOG_RPC) {
+      options.refuse()
+      const value = options.snapshot(await run())
+      options.refuse()
+      return value
+    }
+    await observe('before')
+    try {
+      const value = options.snapshot(await run())
+      await observe()
+      return value
+    } catch (error) {
+      await observe()
+      throw error
+    }
+  }
 }
 function unavailable() {
   return new MobileApiError(503, 'conversation_intake_unavailable', 'Intake is unavailable')
@@ -128,6 +216,21 @@ export function createConversationIntakeRuntime(
   workoutUUID.parse(id.intakeId)
   workoutHash.parse(id.inputHash)
   workoutUUID.parse(id.epoch)
+  const fast = Object.freeze({
+      catalogRead: ports.fast?.catalogRead ?? flowFastKeyEnabled('catalogRead'),
+      parallelRecheck: ports.fast?.parallelRecheck ?? flowFastKeyEnabled('parallelRecheck'),
+      scopeReuse: ports.fast?.scopeReuse ?? flowFastKeyEnabled('scopeReuse'),
+      scopeSingleTrip: ports.fast?.scopeSingleTrip ?? flowFastKeyEnabled('scopeSingleTrip'),
+    }),
+    now = ports.now?.bind(ports) ?? (() => performance.now())
+  // MOBILE_FLOW_FAST_SCOPE_REUSE: the fresh observation that just completed,
+  // usable once as the next "before" within the window. Any other port or
+  // physical activity forgets it, so only the immediately preceding event
+  // can be reused.
+  const reuse = createScopeReuse<
+      Awaited<ReturnType<ReturnType<typeof createConversationCurrentScope>['observe']>>
+    >({ enabled: fast.scopeReuse, now, windowMs: FLOW_FAST_SCOPE_REUSE_WINDOW_MS }),
+    forget = reuse.forget
   const a = ports.auth ?? createConversationReadonlyAuth(db),
     verifyAccessToken = a.verifyAccessToken.bind(a),
     loadPatient = a.loadPatient.bind(a),
@@ -137,6 +240,7 @@ export function createConversationIntakeRuntime(
     dependencies = Object.freeze({
       auth: Object.freeze({
         async verifyAccessToken(token: string) {
+          forget()
           return checkedAuth(async () => {
             if (token !== auth.accessToken) throw changed()
             let raw: unknown
@@ -151,6 +255,7 @@ export function createConversationIntakeRuntime(
           })
         },
         async loadPatient(subject: string) {
+          forget()
           return checkedAuth(async () => {
             if (subject !== auth.authUserId) throw changed()
             let raw: unknown
@@ -165,6 +270,7 @@ export function createConversationIntakeRuntime(
           })
         },
         async isAdmin(subject: string) {
+          forget()
           return checkedAuth(async () => {
             if (subject !== auth.authUserId) throw changed()
             let value: boolean
@@ -180,6 +286,7 @@ export function createConversationIntakeRuntime(
       }),
       clinical: Object.freeze({
         async capture(request: Parameters<typeof capture>[0]) {
+          forget()
           if (closed) throw closed
           try {
             available()
@@ -204,7 +311,40 @@ export function createConversationIntakeRuntime(
     }),
     scopeDependencies = Object.freeze({ ...dependencies, parallelMappingReads: true }),
     binding = workoutSnapshot({ authUserId: auth.authUserId, ...id }),
-    lane = createConversationCurrentScope(db, auth, binding, scopeDependencies)
+    singleTrip: ConversationScopeSingleTripPort | null = fast.scopeSingleTrip
+      ? (() => {
+          const port = createSupabaseConversationScopeSingleTrip(db),
+            observeScope = port.observe.bind(port)
+          return Object.freeze({
+            async observe(request: Parameters<ConversationScopeSingleTripPort['observe']>[0]) {
+              forget()
+              if (closed) throw closed
+              try {
+                available()
+                if (
+                  request.authUserId !== auth.authUserId ||
+                  request.ownerId !== id.ownerId ||
+                  request.epoch !== id.epoch
+                )
+                  throw changed()
+                const value = workoutSnapshot(await observeScope(request))
+                available()
+                return value
+              } catch (error) {
+                closed ??= error instanceof MobileApiError ? error : unavailable()
+                throw closed
+              }
+            },
+          })
+        })()
+      : null,
+    // Only this request's own lane takes the new options; child services keep
+    // their existing observations.
+    lane = createConversationCurrentScope(db, auth, binding, {
+      ...scopeDependencies,
+      ...(fast.parallelRecheck ? { parallelRecheck: true } : {}),
+      ...(singleTrip ? { singleTrip } : {}),
+    })
   async function checkedAuth<T>(read: () => Promise<T>): Promise<T> {
     available()
     try {
@@ -217,15 +357,22 @@ export function createConversationIntakeRuntime(
       throw closed
     }
   }
-  async function observe(identity: ConversationIntakeLookup) {
+  async function observe(identity: ConversationIntakeLookup, phase?: ConversationScopeCheckPhase) {
     if (closed) throw closed
     try {
       if (!isDeepStrictEqual(workoutSnapshot(identity), id)) throw changed()
       available()
+      const recent = reuse.take(phase)
+      if (recent !== undefined) {
+        available()
+        return recent
+      }
       const state = workoutSnapshot(await lane.observe(binding))
       available()
+      reuse.remember(state)
       return state
     } catch (error) {
+      forget()
       closed ??= error instanceof MobileApiError ? error : unavailable()
       throw closed
     }
@@ -244,19 +391,25 @@ export function createConversationIntakeRuntime(
   // Generated DB types do not yet declare these five names. Keep that transport
   // cast local and narrow; store codecs still validate every physical response.
   const rpc = db.rpc.bind(db) as unknown as ConversationIntakeRPCPort['rpc'],
-    recoveryRPC = db.rpc.bind(db) as unknown as ConversationIntakeRecoveryRPCPort['rpc'],
+    rawRecoveryRPC = db.rpc.bind(db) as unknown as ConversationIntakeRecoveryRPCPort['rpc'],
+    recoveryRPC: ConversationIntakeRecoveryRPCPort['rpc'] = (name, args) => {
+      forget()
+      return rawRecoveryRPC(name, args)
+    },
     intakePort = createVersionedConversationIntakePort(
       {
         // W10: the marked admission only for a text intake of a client that
         // asked for several activities; media keeps the versioned admission.
-        rpc: (name, args) =>
-          rpc(
+        rpc: (name, args) => {
+          forget()
+          return rpc(
             conversationIntakeAdmissionName(
               name,
               (args as { p_input?: { source?: { channel?: unknown } } }).p_input,
             ) as ConversationIntakeRPCName,
             args,
-          ),
+          )
+        },
       },
       {
         enabled: trustedPrivateCatalogEnabled,
@@ -272,26 +425,15 @@ export function createConversationIntakeRuntime(
     // seam as well as the outer service, preserving the real writers/codecs.
     // observe uses the original client/clinical source, so it cannot recurse.
     physicalRpc = db.rpc.bind(db),
-    mealRpc = async (...parameters: Parameters<ServiceClient['rpc']>) => {
-      const [name, rawArgs, rawOptions] = parameters,
-        args = rawArgs === undefined ? undefined : workoutSnapshot(rawArgs),
-        options = rawOptions === undefined ? undefined : workoutSnapshot(rawOptions)
-      await observe(id)
-      try {
-        const value = workoutSnapshot(
-          await (parameters.length > 2
-            ? physicalRpc(name, args, options)
-            : parameters.length > 1
-              ? physicalRpc(name, args)
-              : physicalRpc(name)),
-        )
-        await observe(id)
-        return value
-      } catch (error) {
-        await observe(id)
-        throw error
-      }
-    },
+    mealRpc = createFencedRpc(physicalRpc, (phase) => observe(id, phase), {
+      catalogRead: fast.catalogRead,
+      refuse() {
+        if (closed) throw closed
+        available()
+      },
+      forget,
+      snapshot: workoutSnapshot,
+    }),
     mealDb = new Proxy(db, {
       get(target, key) {
         if (key === 'rpc') return mealRpc

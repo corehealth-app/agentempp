@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { enabledFlowFastKeys } from './flow-fast-keys'
 
 /**
  * Perfil de tempo de uma requisição de intake, só em preview e só com
@@ -147,6 +148,8 @@ export function profilePhotoIntake<Rest extends unknown[]>(
           region: process.env.VERCEL_REGION ?? null,
           deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
           cold,
+          // "Flow mais rápido": which server keys were on for this request.
+          fast: enabledFlowFastKeys(),
           db_count: calls.reduce((sum, call) => sum + call.count, 0),
           db_ms: calls.reduce((sum, call) => sum + call.ms, 0),
           tail_ms: profile.lastEnd === null ? null : Math.round(end - profile.lastEnd),

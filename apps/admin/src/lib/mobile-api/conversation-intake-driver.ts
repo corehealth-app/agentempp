@@ -20,6 +20,7 @@ import type { createConversationIntakeRecoveryStore } from './conversation-intak
 import {
   type ConversationIntakeScopePort,
   ConversationIntakeScopeRefusal,
+  type ConversationScopeCheckPhase,
   type createConversationIntakeStore,
 } from './conversation-intake-store'
 import type { createConversationMealCommandService } from './conversation-meal-command-service'
@@ -66,7 +67,10 @@ export interface ConversationIntakeDriverPorts {
   readonly turnReplies?: ReturnType<typeof createConversationTurnReplies>
   readonly scope: {
     /** Real current Auth/admin/mapping/epoch observation; never historical data. */
-    observeCurrentScope(identity: ConversationIntakeLookup): Promise<CurrentClinicalSnapshot>
+    observeCurrentScope(
+      identity: ConversationIntakeLookup,
+      phase?: ConversationScopeCheckPhase,
+    ): Promise<CurrentClinicalSnapshot>
   }
   readonly createRouter: () => {
     /** Factory construction is synchronous and side-effect free. Provider work
@@ -228,11 +232,14 @@ export function createConversationIntakeDriver(
       if (mediaScope && mediaEnabled() !== true)
         throw failure('conversation_intake_media_unavailable', 503)
     }
-    async function current() {
+    async function current(phase?: ConversationScopeCheckPhase) {
       if (closed) throw closed
       try {
         requireMedia()
-        const v = readCurrentClinicalState(workoutSnapshot(await observe(id)), id.ownerId),
+        const v = readCurrentClinicalState(
+            workoutSnapshot(await (phase ? observe(id, phase) : observe(id))),
+            id.ownerId,
+          ),
           at = conversationJournalInstant(v.observed_at)
         if (v.epoch !== id.epoch || (previous !== null && at < previous))
           throw failure('conversation_intake_scope_changed')
@@ -247,7 +254,7 @@ export function createConversationIntakeDriver(
       }
     }
     async function call<T>(fn: () => PromiseLike<T>): Promise<T> {
-      await current()
+      await current('before')
       try {
         // Detach the SDK/service result BEFORE another asynchronous observation.
         const value = workoutSnapshot(await fn())
@@ -260,12 +267,12 @@ export function createConversationIntakeDriver(
     }
     const persistence =
       bindPersistence?.({
-        async checkCurrentScope(identity) {
+        async checkCurrentScope(identity, phase) {
           if (!isDeepStrictEqual(identity, id)) {
             closed ??= failure('conversation_intake_scope_changed')
             throw closed
           }
-          await current()
+          await current(phase === 'before' ? phase : undefined)
           return true
         },
       }) ?? injected

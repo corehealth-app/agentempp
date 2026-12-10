@@ -77,7 +77,15 @@ const inputSchema = z
     z.object({ ...base, kind: z.literal('remove'), record_id: uuid }).strict(),
     z.object({ ...base, kind: z.literal('undo_remove'), target_operation_id: uuid }).strict(),
     z.object({ ...base, kind: z.literal('undo_save'), target_operation_id: uuid }).strict(),
-    z.object({ ...base, kind: z.literal('undo_registration') }).strict(),
+    // C4 (10/12): "Era correção" of "Adiciono ou corrijo?" removes the earlier
+    // registration after the five minutes; the database keeps every other guard.
+    z
+      .object({
+        ...base,
+        kind: z.literal('undo_registration'),
+        reason: z.literal('add_or_correct').optional(),
+      })
+      .strict(),
   ])
   .refine((input) => {
     if (input.kind !== 'save' || input.photo_review_index === undefined) return true

@@ -83,6 +83,10 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
     case save(recordID: UUID, items: [Item])
     case undoSave(targetOperationID: UUID)
     case undoRegistration
+    /// C4 "Era correção" (10/12): the same registration undo with
+    /// `"reason":"add_or_correct"`, which the server accepts after the
+    /// five minutes; every other guard stays (never edited, open day).
+    case correctRegistration
     case placement(localDate: String, mealType: ConversationMealCommand.MealType)
     case undoPlacement(targetOperationID: UUID)
     /// C3: one food leaves the meal; its undo returns the exact row.
@@ -122,6 +126,9 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
       object["kind"] = .string("undo_save")
       object["target_operation_id"] = .string(target.uuidString.lowercased())
     case .undoRegistration: object["kind"] = .string("undo_registration")
+    case .correctRegistration:
+      object["kind"] = .string("undo_registration")
+      object["reason"] = .string("add_or_correct")
     case let .placement(localDate, mealType):
       object["kind"] = .string("placement")
       object["local_date"] = .string(localDate)
@@ -163,7 +170,9 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
     case "undo_registration": keys = base
     default: throw ConversationMealEditInvalid.value
     }
-    let o = try raw.object(required: keys, optional: kind == "save" ? ["photo_review_index"] : [])
+    let optional: Set<String> =
+      kind == "save" ? ["photo_review_index"] : kind == "undo_registration" ? ["reason"] : []
+    let o = try raw.object(required: keys, optional: optional)
     try editCheck(o.required("schema").string() == "conversation.meal-edit.v1")
     expectedRevision = try o.required("expected_revision").revision()
     expectedVersion = try o.required("expected_version").version()
@@ -193,7 +202,13 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
       guard let meal = try ConversationMealCommand.MealType(rawValue: o.required("meal_type").string())
       else { throw ConversationMealEditInvalid.value }
       action = try .placement(localDate: o.required("local_date").civilDate(), mealType: meal)
-    default: action = .undoRegistration
+    default:
+      if let reason = o["reason"] {
+        try editCheck(reason.string() == "add_or_correct")
+        action = .correctRegistration
+      } else {
+        action = .undoRegistration
+      }
     }
     self.ownerID = ownerID
     self.commandID = commandID

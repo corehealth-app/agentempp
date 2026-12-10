@@ -209,6 +209,61 @@ describe('private durable command Save/Undo orchestration', () => {
       expect(f.store.save).not.toHaveBeenCalled()
     }
   })
+  it('C4 (10/12): passes the add-or-correct reason to the database, which keeps the guards', async () => {
+    const f = setup()
+    const raw = {
+      schema: 'conversation.meal-edit.v1',
+      kind: 'undo_registration',
+      expected_revision: 0,
+      expected_version: f.input.expected_version,
+      reason: 'add_or_correct',
+    }
+    expect(await f.run(raw)).toMatchObject({ status: 'saved' })
+    expect(f.store.undoRegistration).toHaveBeenCalledTimes(1)
+    expect(f.store.undoRegistration.mock.calls[0]?.[0]).toMatchObject({ input: raw })
+  })
+  it('C4 (10/12): the reason hashes like PostgreSQL and the app', () => {
+    const bound = bindConversationMealEdit({
+      binding: {
+        ownerId: 'c1110000-0000-4000-8000-000000000001',
+        commandId: 'c1110000-0000-4000-8000-000000000002',
+        inputHash: 'a'.repeat(64),
+        epoch: 'c1110000-0000-4000-8000-000000000003',
+      },
+      operationId: 'c1110000-0000-4000-8000-000000000004',
+      input: {
+        schema: 'conversation.meal-edit.v1',
+        expected_revision: 0,
+        expected_version: `v1:${'a'.repeat(64)}`,
+        kind: 'undo_registration',
+        reason: 'add_or_correct',
+      },
+    })
+    expect(bound.inputHash).toBe('133e25484c6b08465f192d0ef20ca8e5d7a295320625d772269cb3289f3c29c6')
+  })
+  it.each([
+    ['another reason', { reason: 'other' }],
+    [
+      'a reason on a save undo',
+      {
+        kind: 'undo_save',
+        target_operation_id: 'c1110000-0000-4000-8000-000000000073',
+        reason: 'add_or_correct',
+      },
+    ],
+  ])('C4 (10/12): refuses %s', async (_label, extra) => {
+    const f = setup()
+    const raw = {
+      schema: 'conversation.meal-edit.v1',
+      kind: 'undo_registration',
+      expected_revision: 0,
+      expected_version: f.input.expected_version,
+      ...extra,
+    }
+    await expect(f.run(raw)).rejects.toBeTruthy()
+    expect(f.store.undoRegistration).not.toHaveBeenCalled()
+    expect(f.store.undoSave).not.toHaveBeenCalled()
+  })
   it('recovers a lost write outcome by one receipt read, never by another write', async () => {
     const f = setup()
     f.store.save.mockRejectedValue(new Error('lost response after commit'))

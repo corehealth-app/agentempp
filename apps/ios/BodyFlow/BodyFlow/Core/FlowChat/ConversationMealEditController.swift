@@ -182,6 +182,10 @@ actor ConversationMealEditController {
             guard group.actions.undoRegistration.allowed else {
               throw ConversationMealEditControllerError.unavailable
             }
+          case .correctRegistration:
+            guard group.canCorrectRegistration else {
+              throw ConversationMealEditControllerError.unavailable
+            }
           case .placement:
             guard group.actions.changePlacement?.allowed == true
             else { throw ConversationMealEditControllerError.unavailable }

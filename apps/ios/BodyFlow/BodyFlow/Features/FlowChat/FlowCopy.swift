@@ -74,7 +74,7 @@ enum FlowCopy: CaseIterable, Sendable {
   case takePhotoOfPlate
   // Add or correct the same meal (C4)
   case addOrCorrectAdd, addOrCorrectCorrect, addOrCorrectConfirmTitle
-  case addOrCorrectConfirmUndo, addOrCorrectConfirmLog, addOrCorrectDelete, addOrCorrectOpenLog
+  case addOrCorrectConfirmUndo, addOrCorrectConfirmUndoMany, addOrCorrectConfirmLog, addOrCorrectDelete, addOrCorrectOpenLog
 
   func text(english: Bool) -> String { english ? pair.en : pair.pt }
 
@@ -111,10 +111,13 @@ enum FlowCopy: CaseIterable, Sendable {
     case .takePhotoOfPlate: ("Tirar foto do prato", "Take a photo of the plate")
     case .addOrCorrectAdd: ("Somar", "Add")
     case .addOrCorrectCorrect: ("Era correção", "It was a correction")
-    case .addOrCorrectConfirmTitle: ("Apagar o registro anterior?", "Delete the earlier entry?")
+    case .addOrCorrectConfirmTitle: ("Apagar o que foi registrado antes?", "Delete what was logged before?")
     case .addOrCorrectConfirmUndo:
       ("O registro anterior desta refeição sai do dia e fica só este.",
        "The earlier entry of this meal leaves the day and only this one stays.")
+    case .addOrCorrectConfirmUndoMany:
+      ("Os registros anteriores desta refeição saem do dia e fica só este.",
+       "The earlier entries of this meal leave the day and only this one stays.")
     case .addOrCorrectConfirmLog:
       ("O registro anterior já não pode ser desfeito por aqui. Abra o registro para apagar os itens.",
        "The earlier entry can no longer be undone here. Open the entry to delete its items.")

@@ -311,6 +311,45 @@ struct ConversationMealEditLeafTests {
       !(try decode(ConversationMealEditReply.self, p)).matches(
         operation: try operation(inputKey: "undo_save_input")))
   }
+  @Test("C4 (10/12): the correction is the registration undo with the add-or-correct reason")
+  func addOrCorrectReasonRoundTrips() throws {
+    var input = try #require(root()["undo_registration_input"] as? [String: Any])
+    let plain = try operation(input: input)
+    guard case .undoRegistration = plain.action else {
+      Issue.record("plain undo changed")
+      return
+    }
+    input["reason"] = "add_or_correct"
+    let op = try operation(input: input)
+    guard case .correctRegistration = op.action else {
+      Issue.record("reason not read")
+      return
+    }
+    #expect(op.operationInputHash != plain.operationInputHash)
+    // The same hash PostgreSQL computes (conversation_command_canonical) and
+    // the server's zod/canonical path pins in its own test.
+    #expect(op.operationInputHash == "133e25484c6b08465f192d0ef20ca8e5d7a295320625d772269cb3289f3c29c6")
+    let typed = try ConversationMealEditOperation(
+      ownerID: op.ownerID, commandID: op.commandID, originalInputHash: op.originalInputHash,
+      epoch: op.epoch, operationID: op.operationID, expectedRevision: op.expectedRevision,
+      expectedVersion: op.expectedVersion, action: .correctRegistration)
+    #expect(typed.wireBody == op.wireBody && typed.operationInputHash == op.operationInputHash)
+    input["reason"] = "other"
+    #expect(throws: (any Error).self) { try operation(input: input) }
+    var save = try #require(root()["input"] as? [String: Any])
+    save["reason"] = "add_or_correct"
+    #expect(throws: (any Error).self) { try operation(input: save) }
+  }
+  @Test("C4 (10/12): past the five minutes the registration can still leave; edited, never")
+  func correctableAfterTheUndoMinutes() throws {
+    for (reason, expected) in [
+      ("undo_expired", true), ("version_changed", false), ("day_closed", false),
+    ] {
+      var p = try payload("group")
+      try put(&p, ["actions", "undo_registration"], ["allowed": false, "reason": reason])
+      #expect(try decode(ConversationMealGroupSnapshot.self, p).canCorrectRegistration == expected)
+    }
+  }
   @Test func rawBoundariesAndNonfiniteNumbersRefuseWithoutExposingSource() throws {
     let data = try JSONSerialization.data(withJSONObject: payload("group"))
     #expect(throws: (any Error).self) {

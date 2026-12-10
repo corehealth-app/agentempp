@@ -100,12 +100,13 @@ enum ConversationMealAddOrCorrect {
 /// written); "Era correção" removes the earlier items through a deletion
 /// path the app already has, always with the person's confirmation:
 ///
-/// - `.undo`: exactly ONE earlier registration is involved, it can still be
-///   undone in the conversation (the server allows it for a few minutes and
-///   the editor is free) and all of its items are the ones to remove — the
-///   same "Desfazer registro" of the meal controls;
-/// - `.openLog`: otherwise the Registro screen of the first item opens, and
-///   its own delete (1 to 30 items, with its confirmation) is used.
+/// - `.undo`: every earlier registration involved can leave whole through the
+///   conversation (never edited, open day, editor free; since 10/12 also
+///   after the five minutes of "Desfazer registro", with the add-or-correct
+///   reason) and all of its items are the ones to remove. They leave one at
+///   a time, in this order;
+/// - `.openLog`: otherwise (an edited registration, or one mixing another
+///   meal) the Registro screen of the first item opens instead.
 extension ConversationMealAddOrCorrect {
   struct Earlier: Equatable, Sendable {
     struct Item: Equatable, Sendable {
@@ -118,7 +119,8 @@ extension ConversationMealAddOrCorrect {
     /// When the earlier registration was saved (`committed_at`).
     let committedAt: String
     let dayClosed: Bool
-    let canUndoRegistration: Bool
+    /// It can leave whole through the conversation (see `.undo`).
+    let canCorrect: Bool
     let items: [Item]
   }
   enum Correction: Equatable, Sendable {
@@ -153,8 +155,8 @@ extension ConversationMealAddOrCorrect {
     let involved = sameDay.filter { registration in
       registration.items.contains { removes.contains($0.id.uuidString.lowercased()) }
     }
-    let undoable = involved.count == 1 && involved.allSatisfy { registration in
-      registration.canUndoRegistration
+    let undoable = !involved.isEmpty && involved.allSatisfy { registration in
+      registration.canCorrect
         && registration.items.allSatisfy { removes.contains($0.id.uuidString.lowercased()) }
     }
     return .init(

@@ -266,7 +266,7 @@ struct ConversationMealAddOrCorrectAskTests {
   {
     .init(
       commandID: earlierCommand, localDate: "2026-05-18", committedAt: at, dayClosed: false,
-      canUndoRegistration: canUndo,
+      canCorrect: canUndo,
       items: items ?? [.init(id: salada, foodName: "salada", mealType: "almoco")])
   }
 
@@ -279,7 +279,7 @@ struct ConversationMealAddOrCorrectAskTests {
     #expect(ask.correction == .undo(commandIDs: [Self.earlierCommand]))
   }
 
-  @Test("past the undo time, the Registro screen of the item deletes it")
+  @Test("an edited earlier registration is never removed whole: the Registro screen opens")
   func openTheLog() {
     let ask = Rule.ask(
       mealType: "almoco", localDate: "2026-05-18", committedAt: "2026-05-18T12:37:00-03:00",
@@ -287,19 +287,25 @@ struct ConversationMealAddOrCorrectAskTests {
     #expect(ask?.correction == .openLog(rowID: Self.salada.uuidString.lowercased()))
   }
 
-  @Test("two earlier registrations are never undone in a row: the Registro screen does it")
+  @Test("10/12: two earlier registrations both leave, one after the other, in order")
   func twoRegistrations() {
-    var second = Self.earlier(canUndo: true, items: [
-      .init(id: Self.tomate, foodName: "tomate", mealType: "almoco"),
-    ])
-    second = .init(
-      commandID: UUID(), localDate: second.localDate, committedAt: second.committedAt,
-      dayClosed: false, canUndoRegistration: true, items: second.items)
+    let secondID = UUID()
+    let second = Rule.Earlier(
+      commandID: secondID, localDate: "2026-05-18", committedAt: "2026-05-18T12:20:00-03:00",
+      dayClosed: false, canCorrect: true,
+      items: [.init(id: Self.tomate, foodName: "tomate", mealType: "almoco")])
     let ask = Rule.ask(
       mealType: "almoco", localDate: "2026-05-18", committedAt: "2026-05-18T12:37:00-03:00",
       earlier: [Self.earlier(canUndo: true), second])
     #expect(ask?.question.correctRemoves.count == 2)
-    #expect(ask?.correction == .openLog(rowID: Self.salada.uuidString.lowercased()))
+    #expect(ask?.correction == .undo(commandIDs: [Self.earlierCommand, secondID]))
+    let edited = Rule.Earlier(
+      commandID: secondID, localDate: second.localDate, committedAt: second.committedAt,
+      dayClosed: false, canCorrect: false, items: second.items)
+    #expect(Rule.ask(
+      mealType: "almoco", localDate: "2026-05-18", committedAt: "2026-05-18T12:37:00-03:00",
+      earlier: [Self.earlier(canUndo: true), edited])?.correction
+      == .openLog(rowID: Self.salada.uuidString.lowercased()))
   }
 
   @Test("an earlier registration with an item of another meal is never undone whole")

@@ -62,6 +62,8 @@ struct FlowConversationAddOrCorrectContent: View {
     }
   }
 
+  private var correcting: Bool { model.addOrCorrectCorrecting.contains(commandID) }
+
   private func question(_ ask: ConversationMealAddOrCorrect.Ask) -> some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
       FlowConversationBubble {
@@ -74,12 +76,13 @@ struct FlowConversationAddOrCorrectContent: View {
           model.settleAddOrCorrect(commandID: commandID)
         }
         .buttonStyle(BodyFlowButtonStyle(role: .secondary, isCompact: true))
+        .disabled(correcting)
         .accessibilityIdentifier("conversation.add-or-correct.add")
-        switch ask.correction {
+        switch correcting ? .undo(commandIDs: []) : ask.correction {
         case .undo:
           Button(FlowCopy.addOrCorrectCorrect.text(english: english)) { confirming = true }
             .buttonStyle(BodyFlowButtonStyle(role: .primary, isCompact: true))
-            .disabled(model.mealEditor?.canBeginEditing != true)
+            .disabled(correcting || model.mealEditor?.canBeginEditing != true)
             .accessibilityIdentifier("conversation.add-or-correct.correct")
         case .openLog(let rowID):
           NavigationLink(value: AppRoute.historyMealLog(rowID: rowID)) {
@@ -98,15 +101,18 @@ struct FlowConversationAddOrCorrectContent: View {
       FlowCopy.addOrCorrectConfirmTitle.text(english: english), isPresented: $confirming
     ) {
       Button(FlowCopy.addOrCorrectDelete.text(english: english), role: .destructive) {
-        // Re-read the plan at the tap: only what is still undoable now.
-        guard let current = self.ask, case .undo(let ids) = current.correction, ids.count == 1,
-          let earlier = ids.first
+        // Re-read the plan at the tap: only what can still leave now.
+        guard let current = self.ask, case .undo(let ids) = current.correction, !ids.isEmpty
         else { return }
-        model.correctEarlierRegistration(earlier)
+        Task { await model.correctEarlierRegistrations(ids, for: commandID) }
       }
       Button(FlowCopy.cancel.text(english: english), role: .cancel) {}
     } message: {
-      Text(FlowCopy.addOrCorrectConfirmUndo.text(english: english))
+      if case .undo(let ids)? = self.ask?.correction, ids.count > 1 {
+        Text(FlowCopy.addOrCorrectConfirmUndoMany.text(english: english))
+      } else {
+        Text(FlowCopy.addOrCorrectConfirmUndo.text(english: english))
+      }
     }
   }
 }

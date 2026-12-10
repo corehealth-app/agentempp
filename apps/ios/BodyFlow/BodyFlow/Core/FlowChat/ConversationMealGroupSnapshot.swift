@@ -524,3 +524,14 @@ extension Dictionary where Key == String, Value == ConversationMealEditJSON {
     return v
   }
 }
+
+extension ConversationMealGroupSnapshot {
+  /// C4 "Era correção": the registration can leave whole. The server answers
+  /// `undo_expired` only when the registration was never edited, its lineage
+  /// is current and the day is open, so past the five minutes it is still
+  /// correctable; any other refusal is not.
+  var canCorrectRegistration: Bool {
+    current != nil
+      && (actions.undoRegistration.allowed || actions.undoRegistration.reason == .undoExpired)
+  }
+}

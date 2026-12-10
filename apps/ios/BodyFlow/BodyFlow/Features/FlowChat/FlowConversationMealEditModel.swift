@@ -31,6 +31,8 @@ struct FlowConversationMealEditPendingItem: Identifiable, Sendable {
   /// C3: the trash next to the pencil, and its undo.
   var removeItem: ((ConversationMealGroupSnapshot, ConversationMealGroupSnapshot.Item) -> Void)? = nil
   var undoRemove: ((ConversationMealGroupSnapshot) -> Void)? = nil
+  /// C4 "Era correção": removes the whole registration; true when it left.
+  var correctRegistration: ((ConversationMealGroupSnapshot) async -> Bool)? = nil
   let isWorking: Bool
 }
 private final class FlowMealEditLifetime: @unchecked Sendable {
@@ -387,6 +389,17 @@ final class FlowConversationMealEditModel {
   func undoRegistration(group: ConversationMealGroupSnapshot) async {
     guard group.actions.undoRegistration.allowed else { return }
     await execute(linked: nil, group: group, action: .undoRegistration)
+  }
+  /// C4 "Era correção" (10/12): the earlier registration leaves whole even
+  /// after the undo minutes. True only when this registration's removal was
+  /// acknowledged, so the caller can go on to the next one.
+  func correctRegistration(
+    group: ConversationMealGroupSnapshot, linked: ConversationMealLinkedIdentity?
+  ) async -> Bool {
+    guard group.canCorrectRegistration else { return false }
+    await execute(linked: linked, group: group, action: .correctRegistration)
+    guard hasScope, storedFailure == nil, let saved = acknowledgement else { return false }
+    return saved.commandID == group.commandID && saved.receipt.kind == .registrationUndone
   }
   func undoSave(linked: ConversationMealLinkedIdentity, group: ConversationMealGroupSnapshot) async
   {

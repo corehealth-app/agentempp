@@ -65,6 +65,8 @@ struct FlowConversationMealEditorContent: View {
             case .undoSave: Text(FlowCopy.undoChange.text(english: english))
             case .undoRegistration:
               Text(FlowCopy.undoRecord.text(english: english))
+            case .correctRegistration:
+              Text(FlowCopy.addOrCorrectDelete.text(english: english))
             case let .placement(localDate, _):
               Text(verbatim: FlowCopy.moveMeal(to: localDate, english: english))
             case .undoPlacement:

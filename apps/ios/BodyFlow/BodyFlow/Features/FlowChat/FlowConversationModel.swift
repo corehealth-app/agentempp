@@ -1488,7 +1488,7 @@ final class FlowConversationModel {
       return .init(
         commandID: id, localDate: current.localDate,
         committedAt: group.originalReceipt.committedAt, dayClosed: current.dayClosed,
-        canUndoRegistration: group.actions.undoRegistration.allowed
+        canCorrect: group.canCorrectRegistration
           && mealEditActions(commandID: id).map { !$0.isWorking } == true,
         items: current.items.map {
           .init(id: $0.id, foodName: $0.foodName, mealType: $0.mealType?.rawValue)
@@ -1496,16 +1496,31 @@ final class FlowConversationModel {
     }
   }
 
-  /// "Era correção" through the conversation's own "Desfazer registro" of
-  /// the ONE earlier registration (the person already confirmed). The
-  /// question is not closed here: it disappears only when the undo really
-  /// happened (the earlier registration stops being readable), so a refused
-  /// or failed undo leaves the question and its buttons on screen.
-  func correctEarlierRegistration(_ earlierID: UUID) {
-    guard let group = currentGroup(commandID: earlierID),
-      let actions = mealEditActions(commandID: earlierID), !actions.isWorking
-    else { return }
-    actions.undoRegistration(group)
+  /// The new registrations whose "Era correção" is running: their question
+  /// keeps its buttons (disabled) instead of changing plan mid-way.
+  private(set) var addOrCorrectCorrecting: Set<UUID> = []
+
+  /// "Era correção" (the person already confirmed): each earlier
+  /// registration leaves whole, ONE AT A TIME (the server takes one change of
+  /// the day at a time), through the conversation's registration undo with
+  /// the add-or-correct reason. Each one is read again right before: the
+  /// version covers the day's totals, which the new meal and every removal
+  /// change, so a meal read earlier would be refused as changed. It stops at
+  /// the first one that does not leave. The question is not closed here: it
+  /// disappears only when no earlier registration is left, so a refusal
+  /// leaves it and its buttons on screen for what remains.
+  func correctEarlierRegistrations(_ earlierIDs: [UUID], for commandID: UUID) async {
+    guard !addOrCorrectCorrecting.contains(commandID) else { return }
+    addOrCorrectCorrecting.insert(commandID)
+    defer { addOrCorrectCorrecting.remove(commandID) }
+    for id in earlierIDs {
+      await loadCurrentGroup(commandID: id)
+      guard let group = currentGroup(commandID: id),
+        let actions = mealEditActions(commandID: id), !actions.isWorking,
+        let correct = actions.correctRegistration
+      else { return }
+      guard await correct(group) else { return }
+    }
   }
 
   func unifiedMealControlsCommandID(eventID: String) -> UUID? {
@@ -1670,6 +1685,9 @@ final class FlowConversationModel {
       },
       undoRemove: { group in
         Task { await editor.undoRemove(group: group, linked: linked) }
+      },
+      correctRegistration: { group in
+        await editor.correctRegistration(group: group, linked: linked)
       },
       isWorking: !editor.canBeginEditing)
   }

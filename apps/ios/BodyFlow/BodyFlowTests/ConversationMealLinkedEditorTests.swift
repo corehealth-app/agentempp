@@ -379,7 +379,7 @@ struct LinkedMealEditorFixture: Sendable {
       kind = "save_undone"
       removed = [next]
       target = id.uuidString.lowercased()
-    case .undoRegistration:
+    case .undoRegistration, .correctRegistration:
       undo = true
       kind = "registration_undone"
       removed = [itemID.uuidString.lowercased()]

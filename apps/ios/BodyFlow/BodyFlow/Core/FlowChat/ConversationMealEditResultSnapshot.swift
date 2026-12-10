@@ -112,7 +112,8 @@ struct ConversationMealEditEffectSnapshot: Decodable, Sendable {
     switch op.action {
     case .save(let recordID, _): return kind == .saved && removedItemIDs == [recordID]
     case .undoSave(let target): return kind == .saveUndone && targetOperationID == target
-    case .undoRegistration: return kind == .registrationUndone && op.expectedRevision == 0
+    case .undoRegistration, .correctRegistration:
+      return kind == .registrationUndone && op.expectedRevision == 0
     case .placement: return kind == .placementSaved
     case .undoPlacement(let target): return kind == .placementUndone && targetOperationID == target
     case .remove(let recordID): return kind == .itemRemoved && removedItemIDs == [recordID]

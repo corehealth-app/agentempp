@@ -238,12 +238,15 @@ registram com estimativa. Indicador no staging: a parcela de envios
   por padrão. Ligar no staging pede o ok do Eduardo.
 - Na conversa do app, alimento digitado ou falado que o catálogo não reconhece
   é gravado com estimativa marcada (`llm_estimate`, sem `food_db_id`), em vez de
-  "Este envio não registrou consumo". Nunca 0 kcal.
+  "Este envio não registrou consumo". Nunca 0 kcal, exceto bebida zero (água,
+  café ou chá sem leite em quantidade pequena gravam 0, que é o valor real).
+  Vale para texto e nota de áudio.
 - Porção que a pessoa não disse usa a porção padrão (`portion_reference`). A
   pessoa ajusta no lápis. Para alimento reconhecido, só quando a porção é
   segura: ingrediente, tempero, pó, cru, doce e prato sem categoria continuam
   perguntando a quantidade.
-- Código de produto (SKU) e preparo ambíguo continuam perguntando, como antes.
+- Código de produto (SKU) e preparo ambíguo continuam perguntando, como antes
+  (o preparo ambíguo de um nome estimado reabre a pergunta do nome).
 - Regra e números: `docs/CALCULO-MPP.md` §9k. Golden
   `audit-12-09-estimate-instead-of-block.test.ts`; caminho inteiro do app em
   `conversation-meal-estimate-unrecognized.test.ts`.

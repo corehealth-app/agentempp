@@ -69,6 +69,7 @@ struct FlowTranscriptReducerTests {
     #expect(Self.ids(.init(dailyOpeningDate: "2026-12-09")) == [
       "conversation.daily-opening", "transcript.empty",
     ])
+    #expect(Self.ids(.init(showsMealQuestionOrigins: true)).contains("transcript.empty"))
     #expect(!Self.ids(.init(isLoadingHistory: true)).contains("transcript.empty"))
     #expect(!Self.ids(.init(hasFailure: true)).contains("transcript.empty"))
     #expect(!Self.ids(.init(hasMoreHistory: true)).contains("transcript.empty"))

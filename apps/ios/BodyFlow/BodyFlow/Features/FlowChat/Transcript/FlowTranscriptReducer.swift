@@ -163,7 +163,8 @@ enum FlowTranscriptReducer {
     else { return false }
     return !rows.contains { row in
       switch row {
-      case .dailyOpening, .loadEarlier, .proteinAchievement: false
+      // The earlier-questions reader draws nothing until it finds one.
+      case .dailyOpening, .loadEarlier, .proteinAchievement, .mealQuestionOrigins: false
       default: true
       }
     }

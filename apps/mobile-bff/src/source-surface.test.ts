@@ -898,7 +898,10 @@ function certifyT48OriginPageChunk(chunk: string): void {
   certifyExactSharedTable(chunk, [
     ['11127', 'af1048cd20f83493747e07f281dda8c9d5adebf9888864a6460321ab95afc9bf'],
     ['46469', '57ef8adb59a381861c2ddcee2dcb6000c88fd2b78fd7824aebfe1f43f0beceab'],
-    ['58670', 'b3554b08dde50626257a88c37528c8b234af9836d418b217fd5b9faaf5ddcac7'],
+    // 2026-12-10 (W3): only the webpack id of the imported @mpp/agent barrel
+    // changed (c(69702) -> c(46521)) because the barrel gained the
+    // unrecognized-food-estimate export; the module body is otherwise identical.
+    ['58670', '608c33dda70676e609aa399c4b43df636c81e15725e34aeb934b86b33a7f842a'],
   ])
 }
 const photoPurposeRoutesR59 = [

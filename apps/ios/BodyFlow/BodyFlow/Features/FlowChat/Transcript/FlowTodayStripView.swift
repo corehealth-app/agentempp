@@ -77,7 +77,7 @@ struct FlowTodayStripView: View {
   @Environment(\.dynamicTypeSize) private var dynamicType
 
   var body: some View {
-    NavigationLink(value: AppRoute.legacyRoot(.today)) {
+    NavigationLink(value: AppRoute.daySummary) {
       let layout = dynamicType.isAccessibilitySize
         ? AnyLayout(VStackLayout(alignment: .leading, spacing: BodyFlowSpacing.xs))
         : AnyLayout(HStackLayout(spacing: BodyFlowSpacing.md))

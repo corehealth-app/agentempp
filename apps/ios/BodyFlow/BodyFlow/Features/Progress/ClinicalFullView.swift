@@ -10,7 +10,7 @@ struct ClinicalFullEntryCard: View {
             VStack(alignment:.leading,spacing:BodyFlowSpacing.md) {
                 Text(copy("full.title")).font(BodyFlowTypography.sectionTitle)
                 if let entry = model.entry {
-                    if let clock = entry.clock { Text(String(format:copy("full.due"),clock.dueDate)) }
+                    if let clock = entry.clock, let due = BodyFlowDisplayFormat.day(iso:clock.dueDate,english:language == .englishUnitedStates) { Text(String(format:copy("full.due"),due)) }
                     if entry.availability == .available || model.scope != nil || model.hasUncertainMutation {
                         NavigationLink(copy("full.open")) { ClinicalFullView(model:model) }
                             .buttonStyle(BodyFlowButtonStyle(role:.primary))
@@ -51,7 +51,7 @@ struct ClinicalFullView: View {
             VStack(alignment:.leading,spacing:BodyFlowSpacing.lg) {
                 if let confirmation = model.confirmation {
                     Text(copy("full.completed")).font(BodyFlowTypography.sectionTitle)
-                    Text(String(format:copy("full.due"),confirmation.nextDueDate))
+                    if let due = BodyFlowDisplayFormat.day(iso:confirmation.nextDueDate,english:language == .englishUnitedStates) { Text(String(format:copy("full.due"),due)) }
                     Button(copy("full.done")) { Task { model.closeCompleted(); await model.loadEntry(); dismiss() } }
                         .buttonStyle(BodyFlowButtonStyle(role:.primary)).disabled(model.isBusy)
                 } else if let preview = model.preview { previewCard(preview) }

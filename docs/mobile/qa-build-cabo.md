@@ -93,6 +93,24 @@ funcionou:
 
 ## Estado em 10/12/2026
 
+- **Teste de ponta a ponta no simulador (10/12, manhã)** contra o
+  `dpl_JGfs…`, com uma conta sintética criada pelo próprio cadastro do app
+  (credenciais só em `~/Library/Caches/performe-qa/sim-e2e/`, fora do git):
+  - Passaram: cadastro completo com a tela C2 e o texto "Sobre o ganho de
+    massa muscular", a mensagem de boas-vindas da recomposição, a abertura do
+    dia ("Bom dia…", meta, proteína e bloco), a faixa "Hoje" abrindo o Resumo
+    do dia, as abas Alimentação, Treino e Jornada, e o modo escuro.
+  - **Bloqueado:** toda resposta de IA. A primeira refeição por texto voltou
+    "Aguardando a confirmação do registro"; o log do preview mostra
+    `conversation_meal_interpreter_failure`, `stage: 'provider'`,
+    `http_status: 401`. O preview usa `PERFORME_QA_OPENROUTER_OVERRIDE=1`, ou
+    seja, a chave temporária `PERFORME_OPENROUTER_QA_RC_KEY`, e o provedor
+    a recusa. Vale também para o build 98 do iPhone do Eduardo. Trocar a
+    chave é do Eduardo; depois, publicar um preview novo (as variáveis só
+    entram em deploy novo).
+  - Corrigido no app: a Jornada mostrava "Próxima reavaliação: 2026-12-24"
+    (data crua); agora mostra o dia como as outras telas.
+
 - Preview **com todas as chaves de velocidade**, publicado com o ok do Eduardo
   ("sim, quero, deixe tudo o melhor possível", 10/12), depois de explicado o
   risco residual de `MOBILE_FLOW_FAST_PARALLEL_RECHECK` e

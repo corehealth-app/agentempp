@@ -1029,15 +1029,30 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   sem achado alto. **Conferido no simulador** (prévia
   `dpl_7diWBZ5eivyGPsbhZJCJxr9GFxWj`): "quero um cardapio da semana com lista
   de compras" recebeu resposta em 3,6 s.
-  - **Pendente:** nesse tipo de dia quem responde é a resposta curta, e ela
-    disse "essa não é uma função que tenho", o que é falso (o Flow completo
-    monta cardápio). O certo é o Flow completo ler o dia com o gasto
-    indisponível; isso pede tratar "sem número" em três textos do motor (status
-    do dia, "posso comer mais porque treinei?" e o contexto de energia), que
-    hoje transformam ausência em zero. No staging só os dois treinos de hoje
-    da conta QA estão sem gasto; os dos 15 dias anteriores têm gasto.
-  - **Não conferido:** a lista de compras do cardápio na tela. Hoje a conta QA
-    cai nesse caso; dá para conferir amanhã, com o dia limpo.
+  - **Correção completa (10/12, `a34acd98`).** O Flow completo agora lê o dia
+    como a tela Hoje (`day_energy=field_availability_v1`): treino sem gasto
+    vira gasto **indisponível**, nunca zero. Os textos do motor tratam isso:
+    status do dia ("Exercício registrado: gasto indisponível"), "posso comer
+    mais porque treinei?" (sem número, mesma regra), contexto de energia (o
+    balanço COM exercício fica indisponível em recomposição) e os fatos das
+    ferramentas (`exercicio_indisponivel`). A comida não muda (SEM exercício).
+    Nenhuma fórmula mudou; registro em `docs/CALCULO-MPP.md`. Golden
+    `audit-12-10-flow-unknown-workout-energy.test.ts` e teste do port (falha
+    sem a correção). Revisão independente: sem achado alto; o médio (fatos das
+    ferramentas sem aviso) foi corrigido na mesma mudança. A resposta curta
+    continua como reserva para outros erros desse tipo.
+  - **Conferido no simulador** (prévia `dpl_2Edts59QoNFQcLGwrTYJuPQSta1L`,
+    mesmo dia com os dois treinos sem gasto): "monta um cardapio da semana com
+    lista de compras" foi respondido pelo Flow completo em 43,5 s, com
+    "Revisar sugestão". O rascunho tem 7 dias, 28 refeições e lista de compras
+    com 15 itens, e a tela de revisão mostra a lista no fim. Não confirmei o
+    plano (ficou rascunho). "posso comer mais hoje porque treinei?" respondeu
+    "O treino registrado hoje está sem gasto estimado. Ele acelera o bloco de
+    7.700 kcal, mas não apaga esse excedente."
+  - **Observações, sem correção:** a resposta no chat mostra o cardápio por
+    dia com "Total do dia" e a lista separa "banana" de "banana prata". A
+    resposta curta ainda diz que não monta cardápio quando é ela que responde
+    (só em erro ou tempo esgotado do Flow completo).
 
 ## Pendências explícitas
 

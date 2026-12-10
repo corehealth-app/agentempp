@@ -982,7 +982,31 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   `FlowTranscriptPositioningTests`). Conferido no simulador: três aberturas
   seguidas, tirar o queijo pela lixeira e desfazer, sem tela em branco. O
   banco do staging conferiu os dois itens de volta.
-- O texto da C2 às vezes repete o nome do único item e termina com pergunta.
+- **Corrigido no servidor (10/12), `d8f4cfa6`:** o comentário depois do
+  registro às vezes repetia o nome do item e terminava com pergunta ("pera tem
+  a maior contribuição de energia e pera a maior contribuição de proteína. …
+  Quer me contar o que você prefere…?"). Não era o texto da IA (a guarda já
+  recusa qualquer "?"): era o texto fixo revisado (catálogo v1), que aparece
+  quando a IA é recusada ou demora. Nos balões, esse texto agora não pergunta
+  nada e cita uma vez o alimento que lidera energia e proteína; com um item
+  só, vira "A porção de pera define a energia e a proteína deste registro;
+  mudar a quantidade muda as duas." O texto canônico v1, que o app confere,
+  não mudou, então não precisa de build. No staging, 8 de 28 comentários
+  caíram no texto fixo (4 `phantom_food`, 4 `unsolicited_suggestion`, fora os
+  atrasos, que não ficam gravados). A guarda recusava palavras que o próprio
+  alimento implica: "fruta" para pera ou maçã; chocolate, leite e açúcar para
+  bebida achocolatada. Isso deixou de ser recusado (golden
+  `audit-12-10-flow-education-implied-food.test.ts`). **Não coberto:** o
+  texto recusado não fica gravado, então os comentários do teste são os
+  prováveis, não os exatos; o café com arroz e frango e as quatro recusas
+  `unsolicited_suggestion` não foram reproduzidos. **Conferido no staging**
+  (prévia `dpl_6kVDocQFoYquHRNSfaScuPDaFH8q`, fonte `d8f4cfa6`): "lanchei 1
+  pera" teve a IA recusada de novo, agora como `unsolicited_suggestion`, e o
+  balão mostrou "A porção de pera define a energia e a proteína deste
+  registro; mudar a quantidade muda as duas. Seu bloco de longo prazo conta os
+  dias já fechados; este registro não gera crédito imediato.", sem pergunta.
+  Para entender as recusas `unsolicited_suggestion` seria preciso guardar o
+  texto recusado, e a tabela hoje não aceita (pede migration).
 - Os GETs de acompanhamento ainda podem gerar o comentário da C2 dentro de
   2 minutos (custo dobrado; achado LOW da revisão).
 - Os logs de diagnóstico do histórico (`c052e008`, `c3d6f183`) continuam no

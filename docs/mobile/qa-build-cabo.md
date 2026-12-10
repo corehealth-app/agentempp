@@ -91,6 +91,33 @@ funcionou:
 4. Conferir `x-vercel-id` com `gru1::gru1`, 401 sem token, e gravar
    `app-DEPLOYMENT.json` e `app-READY.json` para o `--bff-*` do script.
 
+## Estado em 10/12/2026
+
+- Preview da **paridade completa**, publicado com o ok do Eduardo ("pode
+  aplicar e publicar quando terminar", 09/12 noite):
+  - Deploy **`dpl_DbVydJQg1qeRxxSzPmPpwfbZFtNT`**
+    (`agentempp-mobile-bff-staging-qo46zfgmg-…`), fonte `de8e0360`.
+  - Mesmas configurações do preview `dpl_9c4L…`, mais com `true`:
+    `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED` (C2),
+    `MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED` (W3),
+    `MOBILE_FLOW_FAST_CATALOG_READ`, `MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT`,
+    `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP` e `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE`.
+    **Desligadas de propósito:** `MOBILE_FLOW_FAST_PARALLEL_RECHECK` e
+    `MOBILE_FLOW_FAST_SCOPE_REUSE` (risco residual descrito em
+    `docs/mobile/flow-fluidez-servidor.md`; decisão do Eduardo).
+  - Migrations aplicadas antes no staging `xitugspwfxkcluxvrdeg` (ensaio com
+    rollback, uma transação, histórico registrado, conferência ok):
+    `20261210020000_observe_conversation_scope_v1` e
+    `20261210031000_conversation_journal_activity_origins`. A C2
+    (`20261209230000`) foi aplicada em 09/12 noite.
+  - Antes do deploy: typecheck limpo; admin 9459/9459; agent 6761/6761;
+    iOS 3649 testes com só as 2 falhas antigas; BFF com só as 8 falhas
+    antigas (o certificado T48 foi recertificado em `de8e0360`).
+  - Resultado: READY, `gru1::gru1`, 401 sem token e com token malformado.
+  - **Build 97** amarrado a ele, fonte `de8e0360`, assinatura conferida,
+    instalado no iPhone do Eduardo pelo cabo. Não foi ao TestFlight.
+  - Recibos em `~/Library/Caches/performe-qa/bff-paridade-completa/`.
+
 ## Estado em 09/12/2026
 
 - Preview da **paridade com as chaves ligadas**, publicado com o ok do

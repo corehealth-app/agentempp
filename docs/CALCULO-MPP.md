@@ -2977,6 +2977,180 @@ compartilhado do legado não muda. A regressão de entrada fica também em
 `meal-draft-service.test.ts`; os testes com itens estruturados não substituem
 esta entrada por `/meal-drafts`.
 
+### 9k. App: estimar em vez de bloquear (W3, 09/12/2026)
+
+> **Situação da regra:** decisão do Eduardo em 09/12/2026 ("Sim, estimar").
+> O pedido vem do grupo (P10-017 "deixar pra a IA calcular a quantidade
+> aproximada", P07-071/087 "melhor acertar 85% sempre", P06-102/111 nunca 0
+> kcal). As porções padrão e a regra de nome composto abaixo são nossas, não
+> do Roberto; confirmação dele pendente.
+
+**Chave:** `MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED`, no servidor do
+app. **Desligada por padrão.** Só o valor exato `true` liga. Desligada, nada
+muda: os testes antigos continuam valendo.
+
+**Onde vale:** só na conversa do app (`mobile_flow`), no registro original de
+um alimento digitado ou falado, sem foto. Não vale para:
+- foto, com ou sem legenda (a leitura de foto está congelada para o Luan);
+- resposta a uma pergunta já aberta (continuação): segue o fluxo de perguntas;
+- WhatsApp antigo e `calcMealMacros`: não mudam.
+
+**Regra 1 — porção ausente.** Quando a pessoa não diz quantidade nem unidade,
+o item usa a porção padrão, com `quantity_basis: 'portion_reference'` e
+`review_reason: 'estimated_quantity'`. A pessoa ajusta no lápis.
+
+Para alimento **reconhecido** (`defaultFoodPortionGrams`), só quando a porção é
+segura. Continua perguntando a quantidade quando o nome é:
+- ingrediente, tempero, pó ou pasta (aveia, chia, farofa, sal, açúcar, adoçante,
+  coco ralado, cacau em pó, creatina, creme de leite, nutella...);
+- alimento cru ("arroz cru", "macarrão cru"), farinha;
+- doce, gordura, molho sozinho, oleaginosa;
+- prato sem categoria (cairia no prato genérico de 250 g).
+
+A densidade do catálogo com a porção de prato daria números absurdos (aveia
+250 g ≈ 985 kcal), e o efeito é silencioso no balanço.
+
+Para alimento **não reconhecido** (`estimatedFoodPortionGrams`), sempre há
+porção, porque a estimativa já está marcada.
+
+A porção padrão, nesta ordem (`packages/agent/src/unrecognized-food-estimate.ts`):
+1. peso de uma unidade que já existia (`portionReferenceGrams`), só quando o
+   nome começa pela própria unidade: ovo 50 g, pão francês 50 g, pão de queijo
+   30 g, banana 100 g, maçã 150 g. "bolo de banana" não é uma banana;
+2. bebida (o nome começa por suco, leite, café, chá, refrigerante, cerveja,
+   vinho, água...; "doce de leite" e "creme de leite" não são bebida): um copo,
+   200 g (200 ml). Duas bebidas no mesmo nome ("café com leite") dividem o copo;
+3. ingrediente, tempero, pó ou pasta: uma colher, 30 g (só para nome não
+   reconhecido);
+4. feijão, lentilha, grão-de-bico: 100 g (uma concha);
+5. pela categoria de `estimateMacros`:
+
+| Categoria | Porção | Categoria | Porção |
+|---|---|---|---|
+| fruta | 100 g | laticínio | 170 g |
+| folhoso | 30 g | queijo | 30 g |
+| vegetal | 80 g | massa | 200 g |
+| empanado (peixe, carne, frango) | 120 g | arroz | 150 g |
+| embutido | 30 g | tubérculo | 150 g |
+| peixe, carne, frango | 120 g | panificação | 50 g |
+| doce | 60 g | molho calórico | 15 g |
+| ovo | 50 g | molho | 30 g |
+| oleaginosa | 30 g | whey | 30 g |
+| gordura pura | 10 g | bebida zero | 200 g |
+| prato genérico | 250 g | | |
+
+Recipiente dito dentro do nome: copo 200 g, xícara 150 g, caneca 300 g,
+colher 15 g, concha 100 g, pote 170 g; prato, porção e unidade valem uma
+porção do alimento ("três colheres de arroz" = 45 g; "dois pratos de lasanha"
+= 400 g). Contagem até dez, por número ou por extenso.
+
+Nome composto ("pão francês com manteiga e duas fatias de queijo"): separa por
+`com`, `e`, `+`, vírgula e ponto e vírgula, e soma a porção de cada parte. A
+quantidade escrita dentro da parte vale ("duas fatias" = 2 × 15 g, a fatia de
+referência que já existia; "30 g de queijo" = 30 g). Só separa quando cada
+parte tem categoria própria; se uma parte cairia no prato genérico ("romeu e
+julieta"), o nome inteiro conta como um alimento. Na conversa do app, a
+validação do interpretador já recusa vírgula, `+` e número solto dentro do
+nome, então ali a divisão acontece por `com` e `e`, e a quantidade dentro do
+nome vem por extenso.
+
+Para um alimento reconhecido, o nome composto só recebe porção se todas as
+partes forem seguras; um molho junto de uma parte segura conta como seguro
+("carne desfiada com molho e milho" = 230 g).
+
+**Regra 2 — nome que o catálogo não reconhece.** Antes, os motivos
+`unqualified_whole_name` e `ambiguous_source_group` bloqueavam o envio ("O nome
+de um alimento não foi reconhecido pelo cálculo nutricional. Este envio não
+registrou consumo."). Agora o item é gravado com estimativa marcada:
+- fonte `nutrition_source: 'llm_estimate'` (o nome histórico da reserva do
+  motor, que o app já mostra como estimativa), `food_db_id` nulo;
+- valores por 100 g de `estimateMacros`, a mesma reserva por categoria que o
+  motor já usa. A categoria é lida primeiro pelo núcleo do nome (o que vem
+  antes de "de/do/da"), depois pelo nome inteiro. Nenhuma linha do catálogo é
+  escolhida por semelhança;
+- nome composto: a densidade é a mistura das partes, na proporção das porções
+  padrão, e vale para qualquer quantidade;
+- arroz, feijão, leite, whey e farofa numa parte usam os números já declarados
+  em `consumed-food-defaults.ts` e `everyday-food-defaults.ts`, no país da
+  pessoa;
+- correções da reserva só dentro desta regra: bebida de chocolate sem "leite"
+  ("bebida achocolatada") usa a categoria de leite (65 kcal por 100 g); café e
+  chá sem leite usam bebida zero; outra bebida sem categoria (refrigerante,
+  cerveja, vinho, suco) usa a referência de fruta (55 kcal por 100 g), e não o
+  prato genérico (150 kcal); "leite condensado" usa doce; lasanha, nhoque,
+  ravióli e panqueca usam massa (a reserva leria "lasanha" como frango, por
+  conter "asa"); salada usa folhoso;
+- quantidade dita é mantida; só a nutrição é estimada;
+- a linha do calculador para esse item é trocada pela estimativa, e o total é
+  a soma das linhas gravadas;
+- nunca 0 kcal: se a estimativa der 0 fora da bebida zero, o envio falha como
+  indisponível (503), não grava.
+
+Continua perguntando, mesmo com a chave ligada:
+- correção pessoal ainda em aprendizado (`personal_correction_unproven`);
+- código de produto (SKU, como "rap10"): o motor pede a foto do rótulo e não
+  inventa densidade por categoria;
+- preparo ambíguo do calculador ("cozida ou frita?"): a linha mantém a
+  pergunta, como no §9j;
+- contagem sem peso por unidade ("8 guiozas"): `unsupported_quantity`;
+- volume de bebida sem densidade de referência ("bebida achocolatada 300 ml");
+- unidade sem número ("fatia de queijo").
+
+**Números dos relatos** (catálogo vazio):
+
+| Frase | Leitura | Gravado |
+|---|---|---|
+| pão francês com manteiga e 2 fatias de queijo (25/06) | dois alimentos: "pão francês com manteiga" + "queijo" 2 fatias | 60 g, 207,6 kcal + 30 g, 87 kcal = 294,6 kcal |
+| idem | três alimentos | pão 50 g 135 kcal + manteiga 10 g 72,6 kcal + queijo 30 g 87 kcal = 294,6 kcal |
+| bebida achocolatada (22/10) | um alimento | 200 g (ml), 130 kcal |
+| carne desfiada com molho e milho (23/10) | um alimento: prato reconhecido (§9j) | 230 g (carne 120 + molho 30 + milho 80), 345 kcal |
+| idem | "carne desfiada com molho" + "milho" | 150 g 225 kcal + 80 g 28 kcal |
+
+Esses números valem com o catálogo vazio. No catálogo real, uma parte
+reconhecida (pão francês, manteiga, queijo) usa a densidade do catálogo, e o
+total gravado muda.
+
+**Testes que travam:**
+- `packages/agent/src/__golden__/audit-12-09-estimate-instead-of-block.test.ts`
+  — porções, estimativas e números exatos das três frases; o motor e o
+  WhatsApp não usam a regra.
+- `apps/admin/src/lib/mobile-api/conversation-meal-estimate-unrecognized.test.ts`
+  — o caminho inteiro do app (interpretação, materialização, `calcMealMacros`
+  real com catálogo vazio, gravação) com as frases exatas, chave ligada e
+  desligada, vizinho reconhecido que não muda.
+
+**Reverter:** desligar a chave. Registros já gravados não mudam.
+
+**Pendências declaradas:**
+
+> RC W3 — cenário resposta real do interpretador (LLM) às três frases NÃO coberto nesta PR (pendência da audit 2026-12-09).
+> Os testes entram com a divisão em alimentos escrita à mão. O nome inteiro
+> "pão francês com manteiga e 2 fatias de queijo" não passa como um alimento
+> só pela validação (o "2" dentro do nome), então o modelo precisa dividir.
+
+> RC W3 — cenário foto NÃO coberto nesta PR (pendência da audit 2026-12-09).
+> A foto continua como antes (revisão da foto ou pergunta).
+
+> RC W3 — cenário resposta a pergunta já aberta NÃO coberto nesta PR (pendência da audit 2026-12-09).
+> A continuação guarda a materialização no banco com contrato fechado;
+> estimar ali pede migration.
+
+> RC W3 — cenário "8 guiozas" (contagem sem peso por unidade) NÃO coberto nesta PR (pendência da audit 2026-12-09).
+> Falta o peso por unidade; continua perguntando a quantidade.
+
+> RC W3 — cenário resposta ao tipo de refeição de um relato de outro dia NÃO coberto nesta PR (pendência da audit 2026-12-09).
+> O primeiro envio estima e para em `meal_type_required`. A resposta passa
+> pela continuação, que recalcula sem estimativa e sem porção padrão: pode
+> abrir a pergunta do nome ou da quantidade.
+
+> RC W3 — porções padrão e nome composto sem confirmação do Roberto.
+> A medição do Luan (W3 depende dela) não entrou nesta regra. Estimativas
+> conhecidas como fracas: "omelete de 2 ovos" e "cuscuz com ovo" (50 g),
+> "seis pães de queijo" (densidade de queijo), tigela de açaí.
+
+> RC W3 — a marca `llm_estimate` é a mesma da reserva do motor e do §9j.
+> O painel não separa a estimativa do W3 das outras.
+
 ---
 
 > Atualização operativa n9/n39 (implementação local de25/10): para ENTRAR em ganho,

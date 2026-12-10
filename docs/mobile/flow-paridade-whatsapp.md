@@ -233,6 +233,28 @@ iOS. O texto não nomeia o alimento e não varia. O WhatsApp usava
 registram com estimativa. Indicador no staging: a parcela de envios
 `not_recorded` com motivo `unqualified_whole_name` cai a perto de zero.
 
+**Feito (09/12/2026, branch `ajudante/w3-estimar`, decisão do Eduardo "Sim, estimar"):**
+- Atrás da chave `MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED`, desligada
+  por padrão. Ligar no staging pede o ok do Eduardo.
+- Na conversa do app, alimento digitado ou falado que o catálogo não reconhece
+  é gravado com estimativa marcada (`llm_estimate`, sem `food_db_id`), em vez de
+  "Este envio não registrou consumo". Nunca 0 kcal.
+- Porção que a pessoa não disse usa a porção padrão (`portion_reference`). A
+  pessoa ajusta no lápis. Para alimento reconhecido, só quando a porção é
+  segura: ingrediente, tempero, pó, cru, doce e prato sem categoria continuam
+  perguntando a quantidade.
+- Código de produto (SKU) e preparo ambíguo continuam perguntando, como antes.
+- Regra e números: `docs/CALCULO-MPP.md` §9k. Golden
+  `audit-12-09-estimate-instead-of-block.test.ts`; caminho inteiro do app em
+  `conversation-meal-estimate-unrecognized.test.ts`.
+- Sem migration: a fonte `llm_estimate` e a base `portion_reference` já eram
+  aceitas pelo gravador, pelo app e pelo painel.
+- Fica de fora: foto, com ou sem legenda (congelada), resposta a pergunta já
+  aberta (inclui a resposta ao tipo de refeição de um relato de outro dia), contagem sem
+  peso por unidade ("8 guiozas"), volume de bebida sem densidade, unidade sem
+  número. As porções padrão são nossas; falta a confirmação do Roberto e a
+  medição do Luan.
+
 ### W4 — Menos etapas: registrar direto, editar ou excluir depois
 
 **Pedido:**

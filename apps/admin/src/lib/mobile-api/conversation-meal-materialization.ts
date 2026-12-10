@@ -8,7 +8,11 @@ import {
   consumedCompositionParts,
   consumedFoodDefault,
   consumedFoodLookupReferences,
+  defaultFoodPortionGrams,
   draftFromVisionItems,
+  estimatedFoodPortionGrams,
+  estimateUnrecognizedConsumedFood,
+  isProductCodeFoodName,
   labelCandidateId,
   type MealCalcResult,
   type MealDraftCandidate,
@@ -95,6 +99,11 @@ export interface MaterializedConversationMeal {
     calculation_input: { food_name: string; quantity_g: number }
     candidate: Candidate
     source_group_index: number
+    /** W3: the catalogue did not recognize this name. Registration records
+     * the engine's category estimate (`llm_estimate`) for it, never a
+     * catalogue row chosen by similarity. Only the original registration sets
+     * this, and only with `MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED`. */
+    estimate?: 'unrecognized_name'
   }[]
   readonly source_groups: readonly ConversationMealSourceGroup[]
   /** Review hint only. No approved_nutrition or implicit label consent. */
@@ -214,10 +223,12 @@ function freshCandidate(
   raw: MealDraftRawItem,
   index: number,
   basis?: 'portion_reference',
+  estimated = false,
 ): Candidate | null {
   const candidate = resolveDraftItem(raw, index)
   // Never accept cleanName truncation/removal as whole-name qualification.
-  if (!candidate || normalized(candidate.name) !== normalized(raw.name)) return null
+  // An estimated name qualifies nothing: its cleaned spelling is only a label.
+  if (!candidate || (!estimated && normalized(candidate.name) !== normalized(raw.name))) return null
   const converted = mobileDraftQuantity(candidate)
   return basis
     ? {
@@ -260,6 +271,17 @@ function metadataLabel(raw: unknown, candidates: Candidate[]): MealDraft['nutrit
   }
 }
 
+/** W3 (09/12/2026): server key, off by default. When on, a typed food that the
+ * catalogue does not recognize is recorded with a marked estimate, and a typed
+ * food without a quantity uses its default portion, instead of a question. */
+export const CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV =
+  'MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED'
+export function conversationEstimateUnrecognizedEnabled(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return env[CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV] === 'true'
+}
+
 export async function materializeConversationMealInterpretation(
   db: ServiceClient,
   command: BoundConversationMealCommand,
@@ -267,7 +289,15 @@ export async function materializeConversationMealInterpretation(
   originalInterpretation: ConversationMealInterpretation,
   options: { confidenceThreshold: number },
 ): Promise<ConversationMealMaterialization> {
-  return materializeConversationMealCore(db, command, captured, originalInterpretation, options)
+  return materializeConversationMealCore(
+    db,
+    command,
+    captured,
+    originalInterpretation,
+    options,
+    undefined,
+    conversationEstimateUnrecognizedEnabled(),
+  )
 }
 
 export interface ConversationMealContinuationQuantityWitness {
@@ -566,6 +596,7 @@ async function materializeConversationMealCore(
   originalInterpretation: ConversationMealInterpretation,
   options: { confidenceThreshold: number },
   continuation?: ContinuationOverlay,
+  estimateUnrecognized = false,
 ): Promise<ConversationMealMaterialization> {
   try {
     // Pin every input and callback before the first catalog await. The capture
@@ -582,6 +613,10 @@ async function materializeConversationMealCore(
     )
       unavailable()
     const country = owner.country
+    // W3 applies to typed or spoken text only. A linked answer keeps the
+    // original question chain and its stored contract; a photo (with or
+    // without caption) keeps its own review.
+    const estimate = estimateUnrecognized && !continuation && !record(context.media)
     const threshold = z
       .object({ confidenceThreshold: z.number().finite().min(0).max(1) })
       .strict()
@@ -874,6 +909,7 @@ async function materializeConversationMealCore(
       if (replacementName !== undefined) continuation?.appliedNames.add(food.index)
       const candidates: Candidate[] = []
       let rule: Rule = 'literal'
+      let estimatedName = false
       if (captionPortion && isDeepStrictEqual(food, captionPortion.food)) {
         const visualConfidence = record(byUnit.get('vision_items')?.visual_items[0])?.confidence
         const confidence =
@@ -1053,7 +1089,16 @@ async function materializeConversationMealCore(
             rule = cup ? 'milk_whey_cup' : 'milk_whey_total'
           } else {
             const qualification = await qualify(name)
-            if (qualification !== 'qualified') return clarify(qualification, [food.index])
+            // W3: estimate instead of blocking. A learning personal correction
+            // still asks, because it is the person's own unfinished choice.
+            // A product code (SKU) still asks for the label photo.
+            estimatedName =
+              estimate &&
+              (qualification === 'unqualified_whole_name' ||
+                qualification === 'ambiguous_source_group') &&
+              !isProductCodeFoodName(name)
+            if (qualification !== 'qualified' && !estimatedName)
+              return clarify(qualification, [food.index])
             let raw: MealDraftRawItem = { name },
               reference = false
             if (n !== null) {
@@ -1074,12 +1119,32 @@ async function materializeConversationMealCore(
                 } else raw = { name, count: n, unit }
               }
             }
-            const candidate = freshCandidate(
+            let candidate = freshCandidate(
               raw,
               inputs.length,
               reference ? 'portion_reference' : undefined,
+              estimatedName,
             )
             if (!candidate) return clarify('ambiguous_source_group', [food.index])
+            // W3: no quantity and no unit were said. Use the food's default
+            // portion, marked as a reference portion the person edits. A
+            // recognized food gets one only when the portion is safe (not an
+            // ingredient, seasoning, powder, raw food or uncategorized dish);
+            // otherwise it still asks the quantity.
+            const portion =
+              estimate && n === null && u === null && candidate.quantity_g === null
+                ? estimatedName
+                  ? estimatedFoodPortionGrams(candidate.name, country)
+                  : defaultFoodPortionGrams(candidate.name, country)
+                : null
+            if (portion !== null)
+              candidate = {
+                ...candidate,
+                quantity_g: portion,
+                quantity_basis: 'portion_reference',
+                needs_review: true,
+                review_reason: 'estimated_quantity',
+              }
             candidates.push(candidate)
             if (isRecognizedPreparedDish(name)) rule = 'prepared_dish'
           }
@@ -1136,6 +1201,7 @@ async function materializeConversationMealCore(
           calculation_input: { food_name: candidate.name, quantity_g: candidate.quantity_g },
           candidate,
           source_group_index: groups.length,
+          ...(estimatedName ? { estimate: 'unrecognized_name' as const } : {}),
         })
       }
       groups.push({
@@ -1167,6 +1233,63 @@ async function materializeConversationMealCore(
         inputs.map((i) => i.candidate),
       ),
     })
+  } catch {
+    return unavailable()
+  }
+}
+
+/** W3: replace each calculator line of an input whose name the catalogue did
+ * not recognize with the engine's category estimate (`llm_estimate`, no
+ * catalogue id, never 0 kcal). A fuzzy or partial catalogue line, or a
+ * "not calculated" line, is never recorded for such a name. Other lines and
+ * their order are kept; totals are summed again from the recorded lines. */
+export function applyConversationMealNameEstimates(
+  materialization: MaterializedConversationMeal,
+  calculation: MealCalcResult,
+  country = 'BR',
+): MealCalcResult {
+  const inputs = materialization.inputs
+  if (!inputs.some((input) => input.estimate === 'unrecognized_name')) return calculation
+  try {
+    const calc = structuredClone(calculation)
+    const indexes =
+      calc.input_indexes ??
+      (calc.items.length === inputs.length ? inputs.map((_, i) => [i]) : unavailable())
+    if (indexes.length !== calc.items.length) unavailable()
+    const replaced = new Set<number>()
+    const items = calc.items.map((item, line) => {
+      const group = indexes[line] ?? unavailable()
+      if (!group.some((index) => inputs[index]?.estimate === 'unrecognized_name')) return item
+      // An ambiguous preparation keeps its question (§9j precedence).
+      if (item.preparation_options?.length) return item
+      // An estimated input is never merged with another input's line.
+      if (group.length !== 1) unavailable()
+      const input = inputs[group[0] ?? unavailable()] ?? unavailable()
+      const estimated =
+        estimateUnrecognizedConsumedFood(
+          input.calculation_input.food_name,
+          input.calculation_input.quantity_g,
+          country,
+        ) ?? unavailable()
+      replaced.add(input.input_index)
+      return estimated
+    })
+    // Totals are the sum of the recorded lines, as the writer checks them.
+    const totals = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 }
+    for (const key of ['kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g'] as const)
+      totals[key] = +items.reduce((total, item) => total + item[key], 0).toFixed(1)
+    return {
+      ...calc,
+      items,
+      totals,
+      ...(calc.preparation_annotations
+        ? {
+            preparation_annotations: calc.preparation_annotations.filter(
+              (annotation) => !annotation.input_indexes.some((index) => replaced.has(index)),
+            ),
+          }
+        : {}),
+    }
   } catch {
     return unavailable()
   }

@@ -32,6 +32,9 @@ enum FlowTranscriptReducer {
     var admittedAt: String? = nil
     /// The message left a meal question that can still be answered.
     var hasMealQuestion = false
+    /// C4: the Flow's reply carried a swap ("Trocar X por Y?") or a plan
+    /// suggestion. The history shows the reply's words, never these actions.
+    var hasTurnActions = false
   }
   struct NeutralPending: Equatable, Sendable {
     let intakeID: UUID
@@ -181,7 +184,8 @@ enum FlowTranscriptReducer {
       FlowTranscriptPositioning.canAppendTerminal(
         admittedAt: $0.admittedAt, oldestVisibleAt: input.oldestVisibleHistoryAt)
         && (!input.historicalTerminalIntakeIDs.contains($0.intakeID)
-          || ($0.hasMealQuestion && !input.historicalQuestionIntakeIDs.contains($0.intakeID)))
+          || ($0.hasMealQuestion && !input.historicalQuestionIntakeIDs.contains($0.intakeID))
+          || $0.hasTurnActions)
     }.map {
       .terminal(
         intakeID: $0.intakeID, historical: input.historicalTerminalIntakeIDs.contains($0.intakeID))

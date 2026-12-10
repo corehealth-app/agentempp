@@ -929,6 +929,40 @@ Perguntas fechadas, sem termo técnico. As respostas viram decisão registrada, 
 21. "1 xícara de arroz": mostrar só gramas (A) ou a medida digitada junto das gramas (B)?
 22. Três prints circulados sem texto (16/04 "Hoje zerado"; 00000922; 00001140): o que estava errado em cada um?
 
+## Teste no simulador — 10/12/2026
+
+Conta QA no staging, iPhone 17 do simulador, prévias do BFF de staging
+publicadas a cada correção (a última traz os commits até `18c5bcc3`).
+
+| Cenário | Frase | Resultado |
+|---|---|---|
+| Histórico | abrir a conversa | **Corrigido.** Dava "Não consegui carregar o histórico agora" (503). Causa: a leitura do comentário da C2 (`read_registration_education_v2`) não estava na lista de leituras do histórico e fechava a requisição inteira. O histórico agora lê o texto gravado e nunca gera nem grava (`educationReadOnly`), commit `1133d242`. |
+| W3 estimar | "tomei 1 copo de bebida achocolatada" | Registrou 200 g, 166 kcal, estimado. |
+| W3 estimar | "1 iogurte natural" | Registrou 170 g, 88 kcal, estimado. |
+| C4 troca | "Troca o iogurte natural por iogurte grego" | **Três defeitos, corrigidos.** (1) O roteador perguntava "registrar ou sugestão de troca?" em vez de tratar como correção: a checagem estreita de correção agora também vale quando o modelo pede esclarecimento (`e33b259a`). Perguntas de conselho ("Posso trocar o arroz por batata doce?", "Dá pra substituir…?", "Se eu trocar…") continuam com a pergunta do modelo (`2c8dd473`, achado da revisão). (2) O app só procurava o item entre as refeições já lidas, e o cartão do histórico só lê a refeição quando "Editar item" abre: agora a resposta lê antes até 12 refeições de hoje (`18c5bcc3`). (3) "Trocar … por …? / Aplicar" aparecia e sumia em segundos, quando a resposta passava para o histórico: o cartão da resposta agora fica, só com as ações. Conferir o toque em "Aplicar" no próximo teste. |
+| W10 dois treinos | "fiz 40 min de musculacao e 18 min de bike" | Registrou os dois treinos, com um comentário para cada. **Gasto ficou vazio** nos dois: ver pendência abaixo. |
+| "Adiciono ou corrijo?" | três itens no almoço em menos de 2 h | A pergunta não apareceu na tela durante o teste. Não investigado até o fim. |
+| C3 lixeira | — | Não testado nesta rodada. |
+
+**Pendência de cálculo — treino sem intensidade fica sem gasto.** No staging,
+os 19 treinos da conversa com intensidade ("leve" ou "moderada") têm
+`estimated_kcal`; os 2 sem intensidade (os de hoje) não têm, e então não
+entram no bloco. Vale para qualquer treino pela conversa, não só para a W10.
+O agente do WhatsApp assumia "moderada" quando a pessoa não dizia
+(`packages/agent/src/workout-registration-preparation.ts:117`); o app decidiu
+"sem padrão" (`conversation-workout-authority.ts`, "No default exists"). Mudar
+é regra de cálculo (`docs/CALCULO-MPP.md` §2d não fala de intensidade
+ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
+
+**Outros achados abertos:**
+- Às vezes a conversa fica em branco depois de enviar (barra de rolagem sem
+  conteúdo); só reabrir o app resolve. Visto uma vez, sem causa provada.
+- O texto da C2 às vezes repete o nome do único item e termina com pergunta.
+- Os GETs de acompanhamento ainda podem gerar o comentário da C2 dentro de
+  2 minutos (custo dobrado; achado LOW da revisão).
+- Os logs de diagnóstico do histórico (`c052e008`, `c3d6f183`) continuam no
+  código; dá para tirar quando o histórico estiver estável.
+
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.

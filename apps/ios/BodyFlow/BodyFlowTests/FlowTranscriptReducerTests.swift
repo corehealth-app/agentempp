@@ -134,6 +134,19 @@ struct FlowTranscriptReducerTests {
     #expect(!rows.contains { $0.row == .neutral(.earlierMessages) })
   }
 
+  @Test("a reply with a swap or a plan suggestion keeps its actions once the history shows it")
+  func turnActionsStayAfterHistory() {
+    // Simulador 10/12/2026: "Troca o iogurte natural por iogurte grego no
+    // almoco" showed "Aplicar" for a few seconds, then the history took the
+    // reply and the action was gone.
+    let swap = UUID()
+    let plain = UUID()
+    let input = Reducer.NeutralInput(
+      terminal: [.init(intakeID: swap, hasTurnActions: true), .init(intakeID: plain)],
+      historicalTerminalIntakeIDs: [swap, plain])
+    #expect(Reducer.neutralRows(input) == [.terminal(intakeID: swap, historical: true)])
+  }
+
   @Test("a closed message far older than the visible history is not appended")
   func terminalAfterOldest() {
     let old = UUID()

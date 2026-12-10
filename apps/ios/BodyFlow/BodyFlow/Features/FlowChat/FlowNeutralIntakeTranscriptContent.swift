@@ -209,7 +209,9 @@ struct FlowNeutralIntakeTranscriptContent: View {
       terminal: model.terminalRows.map {
         .init(
           intakeID: $0.id, admittedAt: $0.response.intake?.admittedAt,
-          hasMealQuestion: model.mealQuestionChild(intakeID: $0.id) != nil)
+          hasMealQuestion: model.mealQuestionChild(intakeID: $0.id) != nil,
+          hasTurnActions: model.turnCorrection(intakeID: $0.id) != nil
+            || model.turnDraft(intakeID: $0.id) != nil)
       },
       pending: model.pendingRows.map { row in
         let isText: Bool = if case .text = row.input.source { true } else { false }
@@ -315,6 +317,11 @@ struct FlowNeutralIntakeTranscriptContent: View {
         } else if row.response.turnReply == nil {
           Text(status(row.response)).accessibilityIdentifier("conversation.neutral.closed")
         }
+      } else if model.turnReply(intakeID: row.id) != nil {
+        // The history already shows the words; the swap and the plan
+        // suggestion stay under them (simulador 10/12/2026: "Aplicar" sumia
+        // assim que a resposta chegava ao histórico).
+        turnActions(intakeID: row.id)
       }
       if !historicalQuestionIntakeIDs.contains(row.id),
         model.mealQuestionChild(intakeID: row.id) != nil, let conversation,

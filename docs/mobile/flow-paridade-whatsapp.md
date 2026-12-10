@@ -944,7 +944,16 @@ publicadas a cada correção (a última traz os commits até `2399e62b`).
 | "Adiciono ou corrijo?" | três itens no almoço em menos de 2 h | A pergunta não apareceu na tela durante o teste. Não investigado até o fim. |
 | C3 lixeira | "lanchei 1 ovo cozido e 1 fatia de pao integral", depois a lixeira do pão em "Editar item" | **Funciona.** Pede confirmação ("Tirar este alimento? … Dá para desfazer por 5 minutos"); o pão sai do banco e o total cai de 1.361 para 1.323 kcal acima da meta. "Desfazer: devolver o alimento" devolve o pão (15 g, 38 kcal, como linha nova) e o total volta a 1.361. |
 
-**Pendência de cálculo — treino sem intensidade fica sem gasto.** No staging,
+**Decidido em 10/12/2026 pelo Eduardo: treino sem intensidade conta como
+moderada no gasto.** Regra em `docs/CALCULO-MPP.md` §2d. O código está pronto e
+testado no Postgres local, com a frase exata do simulador, mas ainda não vale no
+staging. Para valer, falta: (1) publicar a prévia do BFF com a nova conferência
+do servidor; (2) aplicar a migration
+`20261210050000_conversation_workout_default_moderate.sql`. Tem que ser nessa
+ordem: um servidor antigo recusa o gasto quando a intensidade é nula. O texto
+abaixo descreve como era antes.
+
+**Era pendência de cálculo — treino sem intensidade fica sem gasto.** No staging,
 os 19 treinos da conversa com intensidade ("leve" ou "moderada") têm
 `estimated_kcal`; os 2 sem intensidade (os de hoje) não têm, e então não
 entram no bloco. Vale para qualquer treino pela conversa, não só para a W10.

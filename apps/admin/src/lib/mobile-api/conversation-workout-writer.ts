@@ -111,8 +111,7 @@ function preparedPin(source: CapturedConversationWorkoutSource, raw: unknown) {
     }
   if (
     !isDeepStrictEqual(copy, expected) ||
-    (kcal !== null &&
-      (source.clinical.body.weight_kg === null || decision.activity.intensity === null))
+    (kcal !== null && source.clinical.body.weight_kg === null)
   )
     throw new Error('Changed workout preparation')
   return workoutSnapshot(expected)

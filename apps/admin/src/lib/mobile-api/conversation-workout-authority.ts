@@ -16,6 +16,9 @@ const normalize = (s: string) =>
     .replace(/\s+/gu, ' ')
     .trim()
 type Intensity = 'leve' | 'moderada' | 'alta'
+/** Decisão do Eduardo, 10/12/2026: treino sem intensidade conta como moderada
+ * (paridade com o WhatsApp). Só para o gasto; a intensidade gravada fica nula. */
+export const DEFAULT_WORKOUT_INTENSITY: Intensity = 'moderada'
 interface Activity {
   workout_type: string
   duration_min: number
@@ -407,7 +410,9 @@ export interface ConversationWorkoutPreparationPorts {
   /** Must observe current Auth/admin/patient/epoch. This source is historical. */
   checkCurrentScope(scope: ReturnType<typeof binding>): Promise<boolean>
   /** Optional existing calc_workout_kcal result, with captured catalogue/current
-   * body validated by its backend under the writer's lock. No default exists. */
+   * body validated by its backend under the writer's lock. A report without an
+   * intensity is estimated as 'moderada', like the WhatsApp agent
+   * (docs/CALCULO-MPP.md §2d); the activity keeps intensity null. */
   estimate?(request: WorkoutEstimateRequest): Promise<number | null>
 }
 export async function prepareConversationWorkout(
@@ -442,9 +447,9 @@ export async function prepareConversationWorkout(
       return decision
     }
     const weight = source.clinical.body.weight_kg,
-      intensity = decision.activity.intensity
+      intensity = decision.activity.intensity ?? DEFAULT_WORKOUT_INTENSITY
     let kcal: number | null = null
-    if (estimate && weight !== null && intensity !== null) {
+    if (estimate && weight !== null) {
       await current()
       try {
         const value = await estimate(

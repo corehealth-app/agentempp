@@ -13,7 +13,7 @@ import {
 } from './conversation-workout-writer'
 
 const id = (n: number) => `c3cc0000-0000-4000-8000-${String(n).padStart(12, '0')}`
-async function fixture() {
+async function fixture(text = 'Fiz 30 minutos de caminhada leve', kcal: number | null = null) {
   const clinical = structuredClone(replyFixture().profile),
     owner = clinical.user_id,
     commandID = id(20)
@@ -21,7 +21,7 @@ async function fixture() {
     command_protocol: 'conversation.command.v1',
     command_id: commandID,
     kind: 'workout.report',
-    source: { channel: 'text', text: 'Fiz 30 minutos de caminhada leve' },
+    source: { channel: 'text', text },
   })
   const context = {
     schema: 'conversation.workout-source.v1',
@@ -46,7 +46,10 @@ async function fixture() {
     ],
   }
   const source = parseConversationWorkoutSource(command, { source_hash: 'a'.repeat(64), context })
-  const prepared = await prepareConversationWorkout(source, { checkCurrentScope: async () => true })
+  const prepared = await prepareConversationWorkout(source, {
+    checkCurrentScope: async () => true,
+    ...(kcal === null ? {} : { estimate: async () => kcal }),
+  })
   if (prepared.status !== 'ready') throw new Error('Expected prepared synthetic source')
   const operationKey = `cwork1:${commandID}`,
     time = source.admittedAt
@@ -82,8 +85,8 @@ async function fixture() {
         raw_provider_message_id: operationKey,
         workout_type: 'caminhada',
         duration_min: 30,
-        intensity: 'leve',
-        estimated_kcal: null,
+        intensity: prepared.activity.intensity,
+        estimated_kcal: prepared.activity.estimated_kcal,
         performed_at: time,
       },
       snapshot: { id: id(23), user_id: owner, date: source.localDate },
@@ -179,6 +182,13 @@ describe('dormant workout own-provenance effect codec and durable bridge', () =>
     expect(facts.provenance).toBe('conversation.workout.v1')
     expect(facts).not.toHaveProperty('day')
     expect(facts).not.toHaveProperty('xp')
+  })
+  it('accepts the moderada-default energy of a report without intensity (CALCULO-MPP §2d)', async () => {
+    const f = await fixture('Fiz 30 minutos de caminhada', 140),
+      facts = projectConversationWorkoutFacts(
+        parseConversationWorkoutEffect(f.source, f.prepared, f.effect),
+      )
+    expect(facts.registration).toMatchObject({ intensity: null, estimated_kcal: 140 })
   })
   it.each([
     'owner',

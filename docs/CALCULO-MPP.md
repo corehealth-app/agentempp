@@ -640,6 +640,28 @@ kcal = ROUND(kcal_per_min × duração_min × fator × peso_kg / 70)
 - `fator`: leve 0,75 · moderada 1,0 · alta 1,25. Peso do perfil; 70 kg quando
   o perfil não tem peso.
 
+**Treino contado pela conversa do Flow sem intensidade (desde 2026-12-10).**
+Decisão do Eduardo, para ficar igual ao agente do WhatsApp
+(`workout-registration-preparation.ts`, `args.intensity ?? 'moderada'`).
+- Quando a pessoa não diz se foi leve, moderado ou alto ("fiz 40 min de
+  musculação"), o gasto é calculado com **moderada** (fator 1,0). Antes o treino
+  ficava sem gasto e não entrava no bloco.
+- **A intensidade gravada continua a que a pessoa disse.** Quando ela não disse,
+  `workout_logs.intensity` fica nula. A "moderada" vale só para o cálculo.
+- **Sem peso no perfil, o treino continua sem gasto.** Na conversa não há a
+  reserva de 70 kg.
+- Vale para tudo que passa por `prepare_conversation_workout`: a conversa, os
+  vários treinos numa mensagem (W10) e a conclusão de treino do plano. Treinos
+  já gravados não mudam.
+- Onde: migration `20261210050000_conversation_workout_default_moderate.sql`,
+  que calcula com `coalesce(intensidade, 'moderada')`. No servidor, a conferência
+  `preparedPin` (`conversation-workout-writer.ts`) aceita gasto com a
+  intensidade nula, e `DEFAULT_WORKOUT_INTENSITY` está em
+  `conversation-workout-authority.ts`.
+- Testes: `supabase/tests/conversation_workout_default_moderate.sql`,
+  `conversation-workout-foundation.test.ts` e
+  `conversation-workout-writer.test.ts`.
+
 **App, desde 2026-10-04.** No iPhone o tipo é texto livre e a API o passava
 como digitado: "Natação" não é o slug `natacao` e saía pela taxa genérica, sem
 aviso. Agora a API do app, **só para a consulta da taxa**, normaliza o texto

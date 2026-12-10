@@ -164,11 +164,12 @@ describe('dormant conversational workout source and performed authority', () => 
       question: { field: 'activity' },
     })
   })
-  it('keeps energy unknown for a natural report without explicit intensity', async () => {
+  it('estimates a natural report without explicit intensity as moderada (CALCULO-MPP §2d)', async () => {
+    const estimate = vi.fn(async () => 140)
     expect(
       await prepareConversationWorkout(fixture('Caminhei 30 min').source(), {
         checkCurrentScope: async () => true,
-        estimate: async () => 900,
+        estimate,
       }),
     ).toMatchObject({
       status: 'ready',
@@ -176,10 +177,13 @@ describe('dormant conversational workout source and performed authority', () => 
         workout_type: 'caminhada',
         duration_min: 30,
         intensity: null,
-        estimated_kcal: null,
+        estimated_kcal: 140,
       },
-      energy: { status: 'unavailable' },
+      energy: { status: 'available', source: 'calc_workout_kcal' },
     })
+    expect(estimate).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'caminhada', duration_min: 30, intensity: 'moderada' }),
+    )
   })
   it.each([
     ['Fiz 30 minutos de caminhada', 'ready'],
@@ -250,7 +254,7 @@ describe('dormant conversational workout source and performed authority', () => 
     })
     expect(resolveConversationWorkoutReport(f.source())).toEqual(result)
   })
-  it('keeps missing intensity/current weight unknown, without estimating by default', async () => {
+  it('keeps energy unknown when current weight is missing, even with the moderada default', async () => {
     const f = fixture('Fiz 30 minutos de caminhada')
     f.context.clinical.body.weight_kg = null
     f.context.clinical.assessment = 'incomplete'
@@ -284,15 +288,15 @@ describe('dormant conversational workout source and performed authority', () => 
     ).toMatchObject({ status: 'ready', activity: { intensity: 'leve', estimated_kcal: null } })
     expect(estimate).not.toHaveBeenCalled()
   })
-  it('does not substitute moderate intensity when only intensity is missing', async () => {
+  it('substitutes moderada only for the estimate when only intensity is missing (decisão 10/12/2026)', async () => {
     const estimate = vi.fn(async () => 150)
     expect(
       await prepareConversationWorkout(fixture('Fiz 30 minutos de caminhada').source(), {
         checkCurrentScope: async () => true,
         estimate,
       }),
-    ).toMatchObject({ status: 'ready', activity: { intensity: null, estimated_kcal: null } })
-    expect(estimate).not.toHaveBeenCalled()
+    ).toMatchObject({ status: 'ready', activity: { intensity: null, estimated_kcal: 150 } })
+    expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ intensity: 'moderada' }))
   })
   it('retains an available existing estimate without calculating a new formula or derived credit', async () => {
     expect(

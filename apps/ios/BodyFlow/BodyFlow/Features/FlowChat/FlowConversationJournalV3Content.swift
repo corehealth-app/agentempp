@@ -35,7 +35,7 @@ struct FlowConversationJournalV3Presentation {
   init(entry: ConversationJournalV3PageSnapshot.Entry, english: Bool) {
     switch entry.status {
     case .pending: title = english ? "Awaiting confirmation" : "Aguardando confirmação"
-    case .notRecorded: title = english ? "Report not recorded" : "Relato não registrado"
+    case .notRecorded: title = FlowCopy.messageNotRecorded.text(english: english)
     case .needsReply, .clarificationRequired:
       title = english ? "Flow needs one detail" : "Falta uma informação"
     case .registered:
@@ -55,7 +55,7 @@ struct FlowConversationJournalV3Presentation {
     switch entry.input {
     case .text(let text): source = text
     case .media(let caption):
-      source = caption ?? (english ? "Original report attachment" : "Anexo da mensagem")
+      source = caption ?? (FlowCopy.messageAttachment.text(english: english))
     case .quantity(_, let amount, let unit):
       source =
         "\(amount.formatted(.number.precision(.fractionLength(0...6)))) "
@@ -72,15 +72,20 @@ struct FlowConversationJournalV3Presentation {
     switch entry.record {
     case .workout(let workout):
       facts.append(
-        "\(workout.workoutType) · \(workout.durationMin) min"
-          + (workout.intensity.map { " · " + $0 } ?? ""))
-      facts.append(workout.localDate)
+        FlowCopy.workout(workout.workoutType, minutes: workout.durationMin, english: english)
+          + (workout.intensity.map {
+            " · " + RegistrationCopy.workoutIntensityTitle(
+              stored: $0, language: english ? .englishUnitedStates : .portugueseBrazil)
+          } ?? ""))
+      if let day = FlowCopy.day(workout.localDate, english: english) { facts.append(day) }
       facts.append(
         workout.estimatedKcal.map {
           (english ? "Estimated expenditure: " : "Gasto estimado: ") + "\($0) kcal."
         } ?? (english ? "Energy expenditure unavailable." : "Gasto energético indisponível."))
     case .meal(let meal):
-      facts.append(Self.meal(meal.mealType, english: english) + " · " + meal.localDate)
+      facts.append(
+        [Self.meal(meal.mealType, english: english), FlowCopy.day(meal.localDate, english: english)]
+          .compactMap { $0 }.joined(separator: " · "))
     case .edit, nil: break
     }
     if let question = entry.question {
@@ -139,14 +144,7 @@ struct FlowConversationJournalV3Presentation {
     }
   }
   private static func meal(_ type: String, english: Bool) -> String {
-    switch type {
-    case "cafe": english ? "Breakfast" : "Café da manhã"
-    case "almoco": english ? "Lunch" : "Almoço"
-    case "lanche": english ? "Snack" : "Lanche"
-    case "jantar": english ? "Dinner" : "Jantar"
-    case "ceia": english ? "Late meal" : "Ceia"
-    default: english ? "Other meal" : "Outra refeição"
-    }
+    BodyFlowDisplayFormat.meal(type, english: english)
   }
 }
 

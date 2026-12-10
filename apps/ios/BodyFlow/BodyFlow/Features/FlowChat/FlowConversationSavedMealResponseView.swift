@@ -36,7 +36,7 @@ struct FlowConversationSavedMealResponseView: View {
           Button(english ? "Update meal" : "Atualizar refeição", action: refresh)
         }
         DisclosureGroup(
-          english ? "Original historical registration" : "Registro original histórico"
+          FlowCopy.asItWasRecorded.text(english: english)
         ) {
           if let feedback = row.feedback {
             ConversationFeedbackPresentationView(feedback: feedback)
@@ -46,10 +46,7 @@ struct FlowConversationSavedMealResponseView: View {
               systemImage: "checkmark.circle.fill"
             )
             .font(BodyFlowTypography.cardTitle)
-            Text(
-              english
-                ? "Historical registration (\(row.receipt.localDate))"
-                : "Registro histórico (\(row.receipt.localDate))")
+            Text(verbatim: FlowCopy.recordedOn(row.receipt.localDate, english: english))
             Text(
               english
                 ? "Historical details are unavailable right now."

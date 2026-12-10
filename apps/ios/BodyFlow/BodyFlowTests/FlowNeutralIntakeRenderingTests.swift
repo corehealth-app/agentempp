@@ -76,7 +76,7 @@ import Testing
       #expect(model.respondingIntakeID != nil)
       try? await Task.sleep(for: .milliseconds(300))
       let busy = host.probe()
-      #expect(busy.filter { $0.label == "Aguardando o Flow…" }.count == 1)
+      #expect(busy.filter { $0.label == FlowCopy.stageAnalyzing.text(english: false) }.count == 1)
       #expect(!busy.contains { $0.identifier == "conversation.neutral.state" })
       let loader = host.nativeViews(FlowLoaderMotionView.self)
       #expect(loader.count == 1 && loader.allSatisfy { !$0.isLooping })

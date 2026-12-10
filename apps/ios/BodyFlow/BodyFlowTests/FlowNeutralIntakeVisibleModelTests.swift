@@ -268,6 +268,34 @@ struct FlowNeutralIntakeVisibleModelTests {
     await model.close()
   }
 
+  @Test("Leaving the tab mid-send pauses reads but never cancels the send")
+  func leavingTheTabDuringASendKeepsItGoing() async throws {
+    let f = try await neutralVisibleFixture()
+    defer { f.disk.remove() }
+    let model = try await FlowConversationModel.open(
+      transport: f.http.transport, lifecycle: f.http.lifecycle, store: f.disk.store,
+      keyVault: f.vault, historyVersion: .v3, neutralIntakeEnabled: true)
+    let neutral = try #require(model.neutralIntake)
+    let barrier = ConversationControllerBarrier()
+    await f.http.stub.respond { request, _ in
+      if request.httpMethod == "POST", request.url?.path == "/api/mobile/v1/conversation/intakes" {
+        await barrier.enter()
+      }
+      return try await f.server.reply(request)
+    }
+    neutral.composer = "leite integral 206 g"
+    neutral.mealTypeHint = .cafe
+    let sending = Task { await neutral.submit() }
+    #expect(await barrier.waitEnteredOrFinished())
+    model.pauseReadsForDisappear()
+    await barrier.release()
+    await sending.value
+    #expect(neutral.savedRows.count == 1 && model.savedEffectRevision == 1)
+    #expect(!neutral.needsRestoreOnReturn && neutral.failure == nil)
+    #expect(await f.http.stub.requests.filter { $0.httpMethod == "POST" }.count == 1)
+    await model.close()
+  }
+
   @Test func retryHistoryRestoresTheOriginalQueuedOfflineWithoutSendingIt() async throws {
     let f = try await neutralVisibleFixture()
     defer { f.disk.remove() }

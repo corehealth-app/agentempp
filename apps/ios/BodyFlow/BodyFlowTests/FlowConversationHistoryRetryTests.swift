@@ -96,8 +96,7 @@ import Testing
         width: 390, height: 800)
       defer { host.detach() }
       let nodes = host.nodes()
-      #expect(nodes.contains { $0.label.contains(english
-        ? "History is unavailable right now." : "O histórico está indisponível no momento.") })
+      #expect(nodes.contains { $0.label.contains(FlowCopy.historyUnavailable.text(english: english)) })
       let node = try #require(nodes.first { $0.identifier == "conversation.history.retry" })
       #expect(node.label == (english ? "Retry history" : "Tentar carregar histórico novamente"))
       #expect(node.isEnabled && node.frame.width > 0 && node.frame.height > 0)

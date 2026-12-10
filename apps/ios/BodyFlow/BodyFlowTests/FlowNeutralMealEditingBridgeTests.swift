@@ -627,9 +627,7 @@ actor NeutralMealBridgeUnitServer {
         })
       #expect(
         nodes.contains {
-          $0.label
-            == (english
-              ? "Updated after the original registration" : "Atualizada após o registro original")
+          $0.label == FlowCopy.changedAfterRecording.text(english: english)
         })
       #expect(
         !nodes.contains {

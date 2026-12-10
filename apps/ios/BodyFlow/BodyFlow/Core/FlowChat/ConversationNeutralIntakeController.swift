@@ -103,6 +103,22 @@ actor ConversationNeutralIntakeController: ConversationNeutralIntakeControlling 
   }
   func reconcile(intakeID: UUID, publish: @escaping Publisher) async throws {
     let context = try await refresh(publish)
+    try await read(intakeID: intakeID, context: context, publish: publish)
+  }
+  func reconcileKeepingScope(intakeID: UUID, publish: @escaping Publisher) async throws {
+    _ = try await currentLease()
+    let context: ConversationCommandContext
+    if let current = self.context, (try? current.withCurrentAuthority { true }) == true {
+      context = current
+    } else {
+      context = try await refresh(publish)
+    }
+    try await read(intakeID: intakeID, context: context, publish: publish)
+  }
+  /// GET of one intake under an accepted scope. Never sends anything.
+  private func read(
+    intakeID: UUID, context: ConversationCommandContext, publish: @escaping Publisher
+  ) async throws {
     let ticket = try await outbox.reconciliationTicket(intakeID: intakeID)
     try matches(ticket, context)
     let terminalCAS = try await outbox.captureTerminalCAS(

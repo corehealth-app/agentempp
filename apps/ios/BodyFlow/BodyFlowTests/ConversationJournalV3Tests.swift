@@ -264,7 +264,11 @@ extension ConversationJournalV3Tests {
   func historicalPresentationIncludesLiteralSourceFactsAndUnknownEnergy(_ english: Bool) throws {
     let entry = try decodePublicJournalV3(publicJournalV3Pages()[0]).items[0]
     let view = FlowConversationJournalV3Presentation(entry: entry, english: english)
-    #expect(view.lines.contains { $0.contains("30 min") && $0.contains("caminhada") })
+    // Readable workout name, never the stored code.
+    #expect(
+      view.lines.contains {
+        $0.contains("30 min") && $0.contains(FlowCopy.workout("caminhada", english: english))
+      })
     #expect(
       view.lines.contains(
         english ? "Energy expenditure unavailable." : "Gasto energético indisponível."))

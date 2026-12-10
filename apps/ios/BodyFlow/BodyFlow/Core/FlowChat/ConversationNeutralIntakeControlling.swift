@@ -43,6 +43,10 @@ protocol ConversationNeutralIntakeControlling: Sendable {
     async throws
   func reconcile(intakeID: UUID, publish: @escaping ConversationNeutralIntakeController.Publisher)
     async throws
+  /// The same read-only reconciliation, reusing the accepted scope while it
+  /// is still current so an automatic check does not suspend the screen.
+  func reconcileKeepingScope(
+    intakeID: UUID, publish: @escaping ConversationNeutralIntakeController.Publisher) async throws
   func continueOriginal(
     intakeID: UUID, publish: @escaping ConversationNeutralIntakeController.Publisher) async throws
   func discardUnsent(

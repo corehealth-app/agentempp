@@ -19,19 +19,19 @@ struct FlowConversationThreadEventPresentation {
       case .pending: title = english ? "Awaiting confirmation" : "Aguardando confirmação"
       case .registered: title = english ? "Meal registered" : "Refeição registrada"
       case .notRecorded:
-        title = english ? "Original report not recorded" : "Mensagem não registrada"
+        title = FlowCopy.messageNotRecorded.text(english: english)
       }
       switch parent.originalCommand.source {
       case .text(let text): sourceText = text
       case .media(_, let caption):
         sourceText =
-          caption ?? (english ? "Original report attachment" : "Anexo da mensagem")
+          caption ?? (FlowCopy.messageAttachment.text(english: english))
       }
       lines =
         report.status == .notRecorded
         ? [
           english
-            ? "This original report did not record a meal. A linked confirmation appears separately."
+            ? "This message did not record a meal. A confirmation appears just below."
             : "Esta mensagem não registrou uma refeição. A confirmação aparece logo abaixo."
         ] : []
       linkedActionGate = nil
@@ -48,14 +48,7 @@ struct FlowConversationThreadEventPresentation {
         answer = (raw.hasSuffix(".0") ? String(raw.dropLast(2)) : raw) + " "
           + NutritionQuantityPresentation.unit(unit, english: english)
       case .mealType(let type):
-        switch type {
-        case .cafe: answer = english ? "Breakfast" : "Café da manhã"
-        case .almoco: answer = english ? "Lunch" : "Almoço"
-        case .lanche: answer = english ? "Snack" : "Lanche"
-        case .jantar: answer = english ? "Dinner" : "Jantar"
-        case .ceia: answer = english ? "Late meal" : "Ceia"
-        case .outro: answer = english ? "Other meal" : "Outra refeição"
-        }
+        answer = FlowCopy.meal(type, english: english)
       }
       lines = [
         (english ? "Question for that reply: " : "Pergunta daquela resposta: ")
@@ -85,11 +78,7 @@ struct FlowConversationThreadEventPresentation {
         english
         ? "Meal recorded" : "Refeição registrada"
       sourceText = nil
-      lines = [
-        english
-          ? "Historical registration (\(result.receipt.localDate))."
-          : "Registro histórico (\(result.receipt.localDate))."
-      ]
+      lines = [FlowCopy.recordedOn(result.receipt.localDate, english: english) + "."]
       linkedActionGate =
         linkedMealsAvailable
         ? nil
@@ -121,7 +110,7 @@ struct FlowConversationThreadEventPresentation {
     }
     let unavailableReply =
       english
-      ? "Linked replies are not available yet. Your original report is preserved."
+      ? "You can't answer here yet. Your message is saved."
       : "Ainda não dá para responder aqui. Sua mensagem está guardada."
     observedQuestionLines =
       observedQuestion.map {

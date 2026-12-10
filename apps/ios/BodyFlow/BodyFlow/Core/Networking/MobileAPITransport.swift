@@ -6,7 +6,7 @@ struct MobileAPITransport: Sendable {
     private let session: URLSession
     private let clock: any Clock<Duration>
     private let timeout: Duration
-    private let responseBodyLimit: Int
+    private var responseBodyLimit: Int
     /// The owner/generation are retained; a rotated bearer is read at request time.
     private var boundSession: (userID: String, generation: UInt64)? = nil
     /// Read by routine actions, which the server accepts on its own clock.
@@ -704,18 +704,19 @@ extension MobileAPITransport {
 
     /// The same origin, session lifecycle and rules, accepting a larger
     /// response. Nothing else about the transport changes.
+    ///
+    /// The copy keeps the same `URLSession`, so its open connections (TLS and
+    /// HTTP/2) are reused instead of a new session paying a new handshake on
+    /// every repository read.
     func withResponseBodyLimit(_ limit: Int) -> MobileAPITransport {
-        var copy = MobileAPITransport(
-            configuration: configuration,
-            sessionLifecycle: sessionLifecycle,
-            session: session,
-            clock: clock,
-            timeout: timeout,
-            responseBodyLimit: max(limit, responseBodyLimit),
-            serverClock: serverClock
-        )
-        copy.boundSession = boundSession
+        var copy = self
+        copy.responseBodyLimit = max(limit, responseBodyLimit)
         return copy
+    }
+
+    /// Test seam: copies made by this transport share one connection pool.
+    func sharesConnections(with other: MobileAPITransport) -> Bool {
+        session === other.session
     }
 
     /// The cover proxy shares this transport's origin, session lifecycle and

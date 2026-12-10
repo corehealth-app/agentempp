@@ -5,6 +5,32 @@ import Testing
 
 @Suite("Command media preparation preserves owned assets and processing identity")
 struct ConversationMealMediaServiceTests {
+  @Test("Photo reads start at 0.4 s, grow to 1.5 s and keep the old total budget")
+  func photoPollScheduleStartsShortAndKeepsTheBudget() {
+    let delays = ConversationMediaPollSchedule.delays(
+      maximumInterval: .milliseconds(1_500), maximumPolls: 80)
+    #expect(Array(delays.prefix(5)) == [
+      .milliseconds(400), .milliseconds(600), .milliseconds(900), .milliseconds(1_350),
+      .milliseconds(1_500),
+    ])
+    #expect(delays.allSatisfy { $0 <= .milliseconds(1_500) })
+    let total = delays.reduce(Duration.zero, +)
+    #expect(total >= .milliseconds(1_500) * 79)
+    #expect(total < .milliseconds(1_500) * 80)
+    // Within the first three seconds the photo is read four times, not three.
+    var elapsed = Duration.zero
+    var readsWithinThreeSeconds = 1
+    for delay in delays {
+      elapsed += delay
+      guard elapsed <= .seconds(3) else { break }
+      readsWithinThreeSeconds += 1
+    }
+    #expect(readsWithinThreeSeconds == 4)
+    // A test clock with no interval keeps exactly the configured reads.
+    #expect(ConversationMediaPollSchedule.delays(maximumInterval: .zero, maximumPolls: 2) == [.zero])
+    #expect(ConversationMediaPollSchedule.delays(maximumInterval: .seconds(1), maximumPolls: 1).isEmpty)
+  }
+
   @Test func linkedAudioReadsOnlyItsOwnedProcessedTranscriptAndDiscardsTheTemporaryAsset() async throws {
     let f = try await Fixture.make()
     defer { f.remove() }

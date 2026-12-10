@@ -36,7 +36,12 @@ export function createSupabaseCurrentClinicalStateSource(
                 p_body: request.mode === 'signup' ? request.body : null,
                 p_expected: Object.keys(expected).length ? expected : null,
               })
-            } catch {
+            } catch (error) {
+              // Diagnostic (10/12/2026): the history read keeps failing here.
+              console.warn('[mobile-flow] current_clinical_rpc_threw', {
+                error_name: error instanceof Error ? error.name : typeof error,
+                message: error instanceof Error ? error.message.slice(0, 160) : null,
+              })
               throw currentClinicalError('unavailable')
             }
             if (
@@ -60,6 +65,12 @@ export function createSupabaseCurrentClinicalStateSource(
                 : null
               if (code === '40001') throw currentClinicalError('changed')
               if (code === '55P03') throw currentClinicalError('busy')
+              // Diagnostic (10/12/2026): the code and the SQL message, no values.
+              const detail = envelope.error as { message?: unknown }
+              console.warn('[mobile-flow] current_clinical_rpc_error', {
+                code: typeof code === 'string' ? code : null,
+                message: typeof detail.message === 'string' ? detail.message.slice(0, 160) : null,
+              })
               throw currentClinicalError('unavailable')
             }
             return envelope.data

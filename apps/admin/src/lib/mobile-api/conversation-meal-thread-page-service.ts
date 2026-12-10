@@ -461,6 +461,15 @@ export function createConversationMealThreadPageService(
         )
       } catch (error) {
         if (error instanceof MobileApiError) throw error
+        // Diagnostic (10/12/2026): where the meal page fails, never values.
+        console.warn('[mobile-flow] conversation_meal_page_unavailable_cause', {
+          error_name: error instanceof Error ? error.name : typeof error,
+          message: error instanceof Error ? error.message.slice(0, 160) : null,
+          at:
+            error instanceof Error
+              ? (error.stack ?? '').split('\n').slice(1, 4).map((l) => l.trim().slice(0, 160))
+              : [],
+        })
         return unavailable()
       }
     },

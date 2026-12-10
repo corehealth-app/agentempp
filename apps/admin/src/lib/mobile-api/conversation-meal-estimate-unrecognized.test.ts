@@ -695,3 +695,94 @@ describe('W3 with the key on: what does not change', () => {
     ).toMatchObject({ status: 'clarification_required', reason: 'unsupported_quantity' })
   })
 })
+
+describe('W3 with the key on: a household container or a bare count (simulador 10/12)', () => {
+  it('"bebi 1 copo de bebida achocolatada": the glass is the same 200 ml estimate', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { result, resolved } = await register('1 copo de bebida achocolatada', [
+      { name: DRINK, quantity: '1', unit: 'copo' },
+    ])
+    expect(result).toMatchObject({ status: 'saved' })
+    expect(resolved?.items).toEqual([
+      expect.objectContaining({ name: DRINK, quantity_g: 200, quantity_basis: 'portion_reference' }),
+    ])
+  })
+
+  it('"lanchei 1 iogurte natural": a recognized food counted without unit', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { result, resolved } = await register(
+      '1 iogurte natural',
+      [{ name: 'iogurte natural', quantity: '1' }],
+      emptyCatalog(['iogurte natural']),
+    )
+    expect(result).toMatchObject({ status: 'saved' })
+    expect(resolved?.items[0]).toMatchObject({ quantity_g: 170, quantity_basis: 'portion_reference' })
+  })
+
+  it.each([
+    ['2 copos de bebida achocolatada', { name: DRINK, quantity: '2', unit: 'copos' }, 400],
+    ['1 xícara de bebida achocolatada', { name: DRINK, quantity: '1', unit: 'xícara' }, 150],
+  ] as const)('"%s": the container times the count', async (text, item, grams) => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { result, resolved } = await register(text, [item])
+    expect(result).toMatchObject({ status: 'saved' })
+    expect(resolved?.items[0]).toMatchObject({ quantity_g: grams, quantity_basis: 'portion_reference' })
+  })
+
+  it.each([
+    ['1 copo de achocolatado em pó', { name: 'achocolatado em pó', quantity: '1', unit: 'copo' }],
+    ['1 copo de farinha', { name: 'farinha', quantity: '1', unit: 'copo' }],
+    ['1 copo de whey', { name: 'whey', quantity: '1', unit: 'copo' }],
+    ['1 xícara de whey protein', { name: 'whey protein', quantity: '1', unit: 'xícara' }],
+    ['1 xícara de leite ninho', { name: 'leite ninho', quantity: '1', unit: 'xícara' }],
+  ] as const)('"%s": a powder or an ingredient in a glass still asks', async (text, item) => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    expect(await materialize(text, [item])).toMatchObject({
+      status: 'clarification_required',
+      reason: 'unsupported_quantity',
+    })
+  })
+
+  it('a recognized whey in a glass still asks', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { result } = await register(
+      '1 copo de whey',
+      [{ name: 'whey', quantity: '1', unit: 'copo' }],
+      emptyCatalog(['whey']),
+    )
+    expect(result).toMatchObject({ status: 'not_recorded', reason: 'unsupported_quantity' })
+  })
+
+  it('an unknown container still asks', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    expect(
+      await materialize('1 balde de bebida achocolatada', [
+        { name: DRINK, quantity: '1', unit: 'balde' },
+      ]),
+    ).toMatchObject({ status: 'clarification_required' })
+  })
+
+  it('with the key off, "1 copo de leite integral" still asks the quantity (unchanged)', async () => {
+    const { result } = await register(
+      '1 copo de leite integral',
+      [{ name: 'leite integral', quantity: '1', unit: 'copo' }],
+      emptyCatalog(['leite integral']),
+    )
+    expect(result).toMatchObject({ status: 'not_recorded', reason: 'unsupported_quantity' })
+  })
+
+  it('with the key on, "1 copo de leite integral" (recognized) is one 200 g glass', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { result, resolved } = await register(
+      '1 copo de leite integral',
+      [{ name: 'leite integral', quantity: '1', unit: 'copo' }],
+      emptyCatalog(['leite integral']),
+    )
+    expect(result).toMatchObject({ status: 'saved' })
+    expect(resolved?.items[0]).toMatchObject({
+      food_db_id: 900,
+      quantity_g: 200,
+      quantity_basis: 'portion_reference',
+    })
+  })
+})

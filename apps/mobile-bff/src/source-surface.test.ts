@@ -348,7 +348,9 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-meal-materialization.ts',
-      '0ca516027d1f22b14e1a01a203eb3cd1eb8959efd58cce31fd0650fb67954073',
+      // W3 (10/12/2026): "1 copo de", "1 xícara de" and a bare "1" estimate
+      // only with MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED on.
+      '3c0aa03bb949def939b3f16360f1599923c4e91e7533653c41d8f2382e44c0bb',
     ],
     [
       'conversation-meal-registration-service.ts',

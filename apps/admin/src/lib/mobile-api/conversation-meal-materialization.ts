@@ -223,6 +223,31 @@ function canonicalUnit(unit: string): string | null {
   if (/^canecas?$/u.test(unit)) return 'caneca'
   return null
 }
+/** W3: a household container said with a number ("1 copo de", "2 xícaras
+ * de"). Grams per container, the same references the engine uses for a
+ * container inside a name; 'portion' is the food's own default portion. Only
+ * units the interpretation validator accepts are listed. */
+const HOUSEHOLD_CONTAINER_GRAMS: Readonly<Record<string, number | 'portion'>> = Object.freeze({
+  copo: 200,
+  copos: 200,
+  xicara: 150,
+  xicaras: 150,
+  colher: 15,
+  colheres: 15,
+  porcao: 'portion',
+  porcoes: 'portion',
+})
+/** A container of these is a shake or a spoonful of powder, never a glass of
+ * the food: protein and milk powders keep asking. */
+const CONTAINER_POWDER = /\b(?:whey|proteina|protein|albumina|ninho|composto lacteo|em po|po)\b/u
+/** The default portion below which a food is a scoop or a spoonful. */
+const CONTAINER_MIN_PORTION_G = 50
+function householdContainer(unit: string): number | 'portion' | null {
+  const key = unit.normalize('NFD').replace(/\p{M}/gu, '')
+  return Object.hasOwn(HOUSEHOLD_CONTAINER_GRAMS, key)
+    ? (HOUSEHOLD_CONTAINER_GRAMS[key] ?? null)
+    : null
+}
 function freshCandidate(
   raw: MealDraftRawItem,
   index: number,
@@ -1114,14 +1139,21 @@ async function materializeConversationMealCore(
             if (qualification !== 'qualified' && !estimatedName)
               return clarify(qualification, [food.index])
             let raw: MealDraftRawItem = { name },
-              reference = false
+              reference = false,
+              container: number | 'portion' | null = null
             if (n !== null) {
               if (factor !== null) raw = { name, grams_stated: n * factor }
               else {
                 const unit = u === null ? null : canonicalUnit(u)
-                if (u !== null && unit === null)
+                // W3: "1 copo de", "2 xícaras de" are estimated below, only for
+                // a food whose default portion is safe (never a powder or an
+                // ingredient, where a glass of catalogue powder is absurd).
+                container = estimate && u !== null && unit === null ? householdContainer(u) : null
+                if (u !== null && unit === null && container === null)
                   return clarify('unsupported_quantity', [food.index])
-                if (unit === 'caneca' || unit === 'medida') {
+                if (container !== null) {
+                  // The container decides the grams; the food stays bare.
+                } else if (unit === 'caneca' || unit === 'medida') {
                   // Reuse only the already qualified exact food plus its fully
                   // associated original quantity/unit; this is conversion, not
                   // a parser reinterpreting or discarding meal discourse.
@@ -1140,17 +1172,40 @@ async function materializeConversationMealCore(
               estimatedName,
             )
             if (!candidate) return clarify('ambiguous_source_group', [food.index])
-            // W3: no quantity and no unit were said. Use the food's default
-            // portion, marked as a reference portion the person edits. A
-            // recognized food gets one only when the portion is safe (not an
-            // ingredient, seasoning, powder, raw food or uncategorized dish);
-            // otherwise it still asks the quantity.
-            const portion =
-              estimate && n === null && u === null && candidate.quantity_g === null
-                ? estimatedName
-                  ? estimatedFoodPortionGrams(candidate.name, country)
-                  : defaultFoodPortionGrams(candidate.name, country)
-                : null
+            // W3: no quantity and no unit were said (or only "1", or a
+            // household container). Use the food's default portion, marked as
+            // a reference portion the person edits. A recognized food gets one
+            // only when the portion is safe (not an ingredient, seasoning,
+            // powder, raw food or uncategorized dish); otherwise it still asks.
+            const candidateName = candidate.name
+            const safePortion = () =>
+              estimatedName
+                ? estimatedFoodPortionGrams(candidateName, country)
+                : defaultFoodPortionGrams(candidateName, country)
+            let portion: number | null = null
+            if (estimate && candidate.quantity_g === null) {
+              if (n === null && u === null) portion = safePortion()
+              else if (n !== null && container !== null) {
+                // A container counts only for a food whose default portion is
+                // safe, recognized or not: never a powder, flour or other
+                // ingredient, where a glass of it would give absurd numbers.
+                const own = defaultFoodPortionGrams(candidateName, country)
+                portion =
+                  own === null ||
+                  own < CONTAINER_MIN_PORTION_G ||
+                  CONTAINER_POWDER.test(normalized(candidateName))
+                    ? null
+                    : n * (container === 'portion' ? own : container)
+                if (portion !== null && portion > 9999) portion = null
+              } else if (n === 1 && (u === null || canonicalUnit(u) === 'unidade')) {
+                // "1 iogurte natural": one item the catalogue has no unit weight
+                // for is one portion. A larger count may be pieces ("8 guiozas")
+                // and still asks.
+                portion = safePortion()
+              }
+            }
+            if (container !== null && portion === null)
+              return clarify('unsupported_quantity', [food.index])
             if (portion !== null)
               candidate = {
                 ...candidate,

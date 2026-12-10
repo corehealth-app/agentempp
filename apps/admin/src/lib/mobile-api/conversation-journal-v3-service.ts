@@ -160,6 +160,18 @@ const readonlyRPCs = new Set([
   'read_conversation_meal_prepared',
   CONVERSATION_JOURNAL_ACTIVITY_ORIGINS_RPC,
 ])
+/** Diagnostic (10/12/2026): the history kept answering 503 on staging with
+ * no trace. Logs only where and what kind of error, never values. */
+function logJournalCause(stage: string, error: unknown) {
+  const stack = error instanceof Error ? (error.stack ?? '').split('\n').slice(1, 4) : []
+  console.warn('[mobile-flow] conversation_journal_unavailable_cause', {
+    stage,
+    error_name: error instanceof Error ? error.name : typeof error,
+    code: error instanceof MobileApiError ? error.code : null,
+    message: error instanceof Error ? error.message.slice(0, 160) : null,
+    at: stack.map((line) => line.trim().replace(/^at /u, '').slice(0, 160)),
+  })
+}
 function unavailable(): MobileApiError {
   return new MobileApiError(
     503,
@@ -228,6 +240,7 @@ export function createConversationJournalV3Service(
           if (closed) throw closed
           return result
         } catch (error) {
+          if (!closed) logJournalCause('lane', error)
           closed ??= error instanceof MobileApiError ? error : unavailable()
           throw closed
         }
@@ -266,6 +279,7 @@ export function createConversationJournalV3Service(
         try {
           return workoutSnapshot(await lane.observe(identity))
         } catch (error) {
+          if (!closed) logJournalCause('lane', error)
           closed ??= error instanceof MobileApiError ? error : unavailable()
           throw closed
         }
@@ -818,6 +832,7 @@ export function createConversationJournalV3Service(
           ),
         )
       } catch (error) {
+        logJournalCause(closed ? 'closed' : 'read', error)
         if (closed) throw closed
         if (error instanceof MobileApiError) throw error
         throw unavailable()

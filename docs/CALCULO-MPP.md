@@ -3139,6 +3139,38 @@ total gravado muda.
   real com catálogo vazio, gravação) com as frases exatas, chave ligada e
   desligada, vizinho reconhecido que não muda.
 
+**Regra 1b — recipiente ou "1" separados do nome (10/12/2026).** No
+simulador, "bebi 1 copo de bebida achocolatada" e "lanchei 1 iogurte natural"
+voltavam "A quantidade de um item precisa de esclarecimento": o interpretador
+separa "1" e "copo" do nome, e o servidor do app não conhecia "copo" nem o
+peso de um iogurte. Com a chave ligada:
+- **recipiente com número** ("1 copo de", "2 xícaras de"): copo 200 g, xícara
+  150 g, colher 15 g; porção vale a porção do alimento. Multiplica pelo
+  número. Só as unidades que o interpretador já aceita: lata, pote, concha e
+  prato voltam antes, sem registro. Só vale quando a porção padrão do alimento
+  é **segura** (`defaultFoodPortionGrams` não nulo) e tem **pelo menos 50 g**,
+  mesmo para nome não reconhecido, e o nome não é pó de proteína ou de leite
+  (whey, proteína, albumina, ninho, composto lácteo, "em pó"): copo de pó,
+  farinha, aveia, "nescau" ou whey continua perguntando (revisão adversarial
+  de 10/12: "1 copo de whey" daria 200 g e uns 700 kcal). Recipiente
+  desconhecido ("balde") continua perguntando;
+- **"1" sem unidade** que o catálogo não pesa ("1 iogurte natural"): uma
+  porção padrão (iogurte 170 g), como se a quantidade não tivesse sido dita.
+  Número maior que 1 sem unidade continua perguntando ("8 guiozas" podem ser
+  peças).
+
+Os dois ficam com `quantity_basis: 'portion_reference'` e
+`review_reason: 'estimated_quantity'`, e a pessoa ajusta no lápis. Volume
+escrito em ml de bebida sem densidade ("300 ml de bebida achocolatada")
+continua perguntando, como antes. Com a chave desligada, nada muda.
+Travado em `apps/admin/src/lib/mobile-api/conversation-meal-estimate-unrecognized.test.ts`
+("household container or a bare count").
+
+> RC W3 — "1" de um alimento inteiro ("1 pizza", "1 mamão", "1 frango assado") NÃO coberto (pendência da audit 2026-12-10).
+> Vale uma porção (pizza 250 g, mamão 100 g, frango 120 g), não a peça
+> inteira. Fica marcado como estimativa para a pessoa ajustar.
+> "colher de sopa", "colher de chá" e "tigela" continuam perguntando.
+
 **Reverter:** desligar a chave. Registros já gravados não mudam.
 
 **Pendências declaradas:**

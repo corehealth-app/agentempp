@@ -45,7 +45,7 @@ struct FlowNeutralIntakeComposerContent: View {
             let image = preview.1.thumbnail
           {
             Image(decorative: image, scale: 1).resizable().scaledToFill()
-              .frame(width: 48, height: 38)
+              .frame(width: 72, height: 56)
               .clipShape(RoundedRectangle(cornerRadius: 6))
               .accessibilityHidden(true)
           }
@@ -92,6 +92,17 @@ struct FlowNeutralIntakeComposerContent: View {
               || recordingCaption != nil)
           .accessibilityLabel(attachmentMenuLabel)
           .accessibilityIdentifier("conversation.neutral.attach")
+          // The plate photo in one tap: straight to the camera.
+          if !hasMessage, recordingCaption == nil, model.captureContext != nil,
+            capture.camera.isAvailable()
+          {
+            Button { choose(.camera) } label: {
+              Image(systemName: "camera").frame(width: 44, height: 44)
+            }
+            .disabled(model.isWorking || model.isComposerLocked)
+            .accessibilityLabel(FlowCopy.takePhotoOfPlate.text(english: english))
+            .accessibilityIdentifier("conversation.neutral.camera")
+          }
         }
         if let recordingCaption {
           HStack {
@@ -189,123 +200,160 @@ struct FlowNeutralIntakeTranscriptContent: View {
   private var english: Bool {
     presentationEnglish ?? (BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates)
   }
+  /// Plain values for the one transcript (Entrega 3). The reducer keeps the
+  /// rules this list always had; this view only draws what it decides.
+  var neutralInput: FlowTranscriptReducer.NeutralInput {
+    let line = model.sendingLine
+    return .init(
+      saved: model.savedRows.map { .init(intakeID: $0.id, childID: $0.childID) },
+      terminal: model.terminalRows.map {
+        .init(
+          intakeID: $0.id, admittedAt: $0.response.intake?.admittedAt,
+          hasMealQuestion: model.mealQuestionChild(intakeID: $0.id) != nil)
+      },
+      pending: model.pendingRows.map { row in
+        let isText: Bool = if case .text = row.input.source { true } else { false }
+        return .init(
+          intakeID: row.input.intakeID, state: row.state, hold: row.hold, epoch: row.epoch,
+          isText: isText, isLatestSubmitted: model.latestSubmittedIntakeID == row.input.intakeID,
+          isResponding: model.respondingIntakeID == row.input.intakeID,
+          hasState: model.state(intakeID: row.input.intakeID) != nil)
+      },
+      workingAttachmentID: model.isWorking && model.attachment != nil
+        ? model.activePreparedIntakeID : nil,
+      sendingTextID: line.flatMap { $0.attachmentKind == nil && $0.text != nil ? $0.intakeID : nil },
+      hasHeld: model.heldCount > 0, hasOfflineQueued: model.offlineQueuedCount > 0,
+      hasFailure: model.failure != nil, isResponding: model.respondingIntakeID != nil,
+      historicalMealIDs: historicalMealIDs, historicalSavedIntakeIDs: historicalSavedIntakeIDs,
+      historicalOriginalIntakeIDs: historicalOriginalIntakeIDs,
+      historicalTerminalIntakeIDs: historicalTerminalIntakeIDs,
+      historicalQuestionIntakeIDs: historicalQuestionIntakeIDs,
+      historicalPendingEpochs: historicalPendingEpochs,
+      oldestVisibleHistoryAt: oldestVisibleHistoryAt,
+      includesEarlierMessages: includesEarlierMessages)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
-      ForEach(
-        model.savedRows.filter {
-          !historicalMealIDs.contains($0.childID) && !historicalSavedIntakeIDs.contains($0.id)
-        }
-      ) { row in
-        let review = row.feedback.map { FlowFeedbackPreview($0.presentation, english: english).pending != nil } ?? false
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
-          FlowNeutralIntakeSavedContent(
-            row: row, english: english, compact: true, media: model.mediaPreview(for: row.id),
-            photoReview: conversation?.currentGroup(commandID: row.childID)?.photoReview)
-          if case .meal = row.acknowledgement, let conversation {
-            FlowConversationMealControlsContent(
-              model: conversation, commandID: row.childID, needsPhotoReview: review)
-          }
-        }.id(FlowTranscriptPositioning.intakeAnchor(row.id))
-      }
-      ForEach(
-        model.terminalRows.filter {
-          FlowTranscriptPositioning.canAppendTerminal(
-            admittedAt: $0.response.intake?.admittedAt, oldestVisibleAt: oldestVisibleHistoryAt)
-            && (!historicalTerminalIntakeIDs.contains($0.id)
-              || (model.mealQuestionChild(intakeID: $0.id) != nil
-                && !historicalQuestionIntakeIDs.contains($0.id)))
-        }
-      ) { row in
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-          if !historicalTerminalIntakeIDs.contains(row.id) {
-            source(row.input)
-            if let reply = model.turnReply(intakeID: row.id) {
-              FlowChatBubble {
-                Text(FlowChatPresentation.turnReplyText(reply))
-                  .accessibilityIdentifier("conversation.turn.reply")
-              }
-              turnActions(intakeID: row.id)
-            } else if row.response.turnReply == nil {
-              Text(status(row.response)).accessibilityIdentifier("conversation.neutral.closed")
-            }
-          }
-          if !historicalQuestionIntakeIDs.contains(row.id),
-            model.mealQuestionChild(intakeID: row.id) != nil, let conversation,
-            !conversation.isMealQuestionClosed(intakeID: row.id)
-          {
-            if let question = conversation.neutralMealQuestion(intakeID: row.id) {
-              Text(
-                verbatim: FlowConversationThreadEventPresentation.question(
-                  question, english: english))
-            }
-            Button(FlowCopy.answerFlow.text(english: english)) {
-              Task { await conversation.beginNeutralMealReply(intakeID: row.id) }
-            }
-            .disabled(!conversation.canReadNeutralMealQuestion(intakeID: row.id))
-            .accessibilityIdentifier("conversation.neutral.answer-meal")
-          }
-        }.padding(BodyFlowSpacing.md).accessibilityElement(children: .contain)
-          .id(historicalTerminalIntakeIDs.contains(row.id)
-            ? "local-terminal/" + row.id.uuidString.lowercased()
-            : FlowTranscriptPositioning.intakeAnchor(row.id))
-      }
-      if includesEarlierMessages {
-        earlierMessages(isExpanded: $restoredQuestionsExpanded)
-      }
-      ForEach(model.pendingRows.filter {
-        !belongsWithHistoricalMessage($0) && !isEarlierMessage($0)
-          && ($0.hold != .notRecorded || !historicalQuestionIntakeIDs.contains($0.input.intakeID))
-      }, id: \.input.intakeID) {
-        pendingRow($0)
-      }
-      if model.isWorking, let id = model.activePreparedIntakeID,
-        let attachment = model.attachment,
-        !model.pendingRows.contains(where: { $0.input.intakeID == id }),
-        !model.savedRows.contains(where: { $0.id == id }),
-        !historicalOriginalIntakeIDs.contains(id)
-      {
-        FlowChatBubble(outgoing: true) {
-          FlowChatAttachmentView(
-            preview: model.mediaPreview(for: id) ?? .init(
-              kind: attachment.staged.kind, duration: attachment.staged.duration, thumbnail: nil),
-            english: english, sent: false)
-        }
-        .id(FlowTranscriptPositioning.intakeAnchor(id))
-      }
-      if let line = model.sendingLine, line.attachmentKind == nil, let text = line.text,
-        !model.pendingRows.contains(where: { $0.input.intakeID == line.intakeID }),
-        !model.savedRows.contains(where: { $0.id == line.intakeID }),
-        !model.terminalRows.contains(where: { $0.id == line.intakeID }),
-        !historicalOriginalIntakeIDs.contains(line.intakeID)
-      {
-        // The words appear on the tap, before the queue answers.
-        FlowChatBubble(outgoing: true) { Text(verbatim: text) }
-          .accessibilityIdentifier("conversation.neutral.sending")
-          .id(FlowTranscriptPositioning.intakeAnchor(line.intakeID))
-      }
-      if model.heldCount > 0 {
-        Text(
-          FlowCopy.someMessagesKept.text(english: english)
-        )
-        .accessibilityIdentifier("conversation.neutral.held")
-      }
-      if model.offlineQueuedCount > 0 {
-        Text(
-          FlowCopy.offlineMessageKept.text(english: english)
-        )
-        .accessibilityIdentifier("conversation.neutral.offline-queued")
-      }
-      if let failure = model.failure {
-        Text(failureText(failure)).foregroundStyle(BodyFlowColor.secondaryText)
-          .accessibilityIdentifier("conversation.neutral.failure")
-      }
-      if model.respondingIntakeID != nil {
-        FlowSendStageBubble(model: model, english: english, fallback: responseWaitLabel)
+      ForEach(FlowTranscriptReducer.neutralRows(neutralInput), id: \.id) { row in
+        self.row(row, earlierExpanded: $restoredQuestionsExpanded)
       }
     }
     // During a session check the last rows stay on screen without actions.
     .disabled(model.isFrozen)
     .accessibilityIdentifier("conversation.neutral.transcript")
+  }
+
+  /// One row of the neutral messages. In the one transcript each row is
+  /// drawn on its own, so each keeps the frozen state of the session check.
+  @ViewBuilder
+  func row(_ row: FlowTranscriptNeutralRow, earlierExpanded: Binding<Bool>) -> some View {
+    switch row {
+    case .saved(let id):
+      if let saved = model.savedRows.first(where: { $0.id == id }) { savedRow(saved) }
+    case .terminal(let id, _):
+      if let terminal = model.terminalRows.first(where: { $0.id == id }) { terminalRow(terminal) }
+    case .earlierMessages:
+      earlierMessages(isExpanded: earlierExpanded)
+    case .pending(let id):
+      if let pending = model.pendingRows.first(where: { $0.input.intakeID == id }) {
+        pendingRow(pending)
+      }
+    case .sendingAttachment(let id):
+      if let attachment = model.attachment {
+        FlowConversationBubble(outgoing: true) {
+          FlowChatAttachmentView(
+            preview: model.mediaPreview(for: id) ?? .init(
+              kind: attachment.staged.kind, duration: attachment.staged.duration, thumbnail: nil),
+            english: english, sent: false)
+        }
+      }
+    case .sendingText:
+      if let text = model.sendingLine?.text {
+        // The words appear on the tap, before the queue answers.
+        FlowConversationBubble(outgoing: true) { Text(verbatim: text) }
+          .accessibilityIdentifier("conversation.neutral.sending")
+      }
+    case .heldNotice:
+      Text(FlowCopy.someMessagesKept.text(english: english))
+        .accessibilityIdentifier("conversation.neutral.held")
+    case .offlineNotice:
+      Text(FlowCopy.offlineMessageKept.text(english: english))
+        .accessibilityIdentifier("conversation.neutral.offline-queued")
+    case .failure:
+      if let failure = model.failure { failureRow(failure) }
+    case .stage:
+      FlowSendStageBubble(model: model, english: english, fallback: responseWaitLabel)
+    }
+  }
+
+  private func savedRow(_ row: FlowNeutralIntakeSavedRow) -> some View {
+    let review = row.feedback.map { FlowFeedbackPreview($0.presentation, english: english).pending != nil } ?? false
+    return VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+      FlowNeutralIntakeSavedContent(
+        row: row, english: english, compact: true, media: model.mediaPreview(for: row.id),
+        photoReview: conversation?.currentGroup(commandID: row.childID)?.photoReview,
+        group: conversation?.currentGroup(commandID: row.childID))
+      if case .meal = row.acknowledgement, let conversation {
+        FlowConversationAddOrCorrectContent(model: conversation, commandID: row.childID)
+        FlowConversationMealControlsContent(
+          model: conversation, commandID: row.childID, needsPhotoReview: review)
+      }
+    }
+  }
+
+  private func terminalRow(_ row: FlowNeutralIntakeTerminalRow) -> some View {
+    VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+      if !historicalTerminalIntakeIDs.contains(row.id) {
+        source(row.input)
+        if let reply = model.turnReply(intakeID: row.id) {
+          FlowConversationBubble {
+            Text(FlowChatPresentation.turnReplyText(reply))
+              .accessibilityIdentifier("conversation.turn.reply")
+          }
+          turnActions(intakeID: row.id)
+        } else if row.response.turnReply == nil {
+          Text(status(row.response)).accessibilityIdentifier("conversation.neutral.closed")
+        }
+      }
+      if !historicalQuestionIntakeIDs.contains(row.id),
+        model.mealQuestionChild(intakeID: row.id) != nil, let conversation,
+        !conversation.isMealQuestionClosed(intakeID: row.id)
+      {
+        if let question = conversation.neutralMealQuestion(intakeID: row.id) {
+          Text(
+            verbatim: FlowConversationThreadEventPresentation.question(
+              question, english: english))
+        }
+        Button(FlowCopy.answerFlow.text(english: english)) {
+          Task { await conversation.beginNeutralMealReply(intakeID: row.id) }
+        }
+        .disabled(!conversation.canReadNeutralMealQuestion(intakeID: row.id))
+        .accessibilityIdentifier("conversation.neutral.answer-meal")
+      }
+    }.padding(BodyFlowSpacing.md).accessibilityElement(children: .contain)
+  }
+
+  /// "Não enviou." only when the message surely did not go (refused before
+  /// leaving, or not kept on this device). A timeout or an unavailable
+  /// server keeps its own words: the message may have arrived.
+  private func failureRow(_ failure: ConversationNeutralIntakeFailure) -> some View {
+    let notSent: Bool = switch failure {
+    case .invalidInput, .storage: true
+    case .offline, .unavailable, .changed, .rateLimited, .reconciliationRequired: false
+    }
+    return Label {
+      Text(verbatim: notSent
+        ? FlowCopy.notSent.text(english: english) + " " + failureText(failure)
+        : failureText(failure))
+    } icon: {
+      Image(systemName: "exclamationmark.circle.fill")
+        .foregroundStyle(BodyFlowColor.color(.feedbackWarning))
+    }
+    .font(BodyFlowTypography.supporting)
+    .foregroundStyle(BodyFlowColor.secondaryText)
+    .frame(maxWidth: .infinity, alignment: .trailing)
+    .accessibilityIdentifier("conversation.neutral.failure")
   }
 
   /// C4: "Revisar sugestão" opens the plan suggestion the Flow made (nothing
@@ -356,32 +404,26 @@ struct FlowNeutralIntakeTranscriptContent: View {
   }
 
   func pendingRowInHistory(intakeID: UUID?) -> ConversationNeutralIntakeOutboxEntry? {
-    guard let intakeID, historicalPendingEpochs[intakeID] != nil else { return nil }
-    return model.pendingRows.first {
-      $0.input.intakeID == intakeID && belongsWithHistoricalMessage($0)
+    guard let id = FlowTranscriptReducer.pendingInHistory(intakeID: intakeID, neutralInput) else {
+      return nil
     }
-  }
-
-  private func belongsWithHistoricalMessage(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
-    row.state != .queued && row.hold != .notRecorded
-      && historicalPendingEpochs[row.input.intakeID] == row.epoch
+    return model.pendingRows.first { $0.input.intakeID == id }
   }
 
   private func isEarlierMessage(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
-    if isRestoredQuestion(row) { return true }
-    guard row.hold != .notRecorded, !belongsWithHistoricalMessage(row),
-      model.latestSubmittedIntakeID != row.input.intakeID
-    else { return false }
-    // Restored attachments can be queued before an intake is admitted. Keep them with
-    // earlier messages so they do not appear after new replies. Unsent text stays visible.
-    if row.state == .queued, case .text = row.input.source { return false }
-    return true
+    let input = neutralInput
+    guard let pending = input.pending.first(where: { $0.intakeID == row.input.intakeID }) else {
+      return false
+    }
+    return FlowTranscriptReducer.isEarlierMessage(pending, input)
   }
 
   private func isRestoredQuestion(_ row: ConversationNeutralIntakeOutboxEntry) -> Bool {
-    let id = row.input.intakeID
-    return row.hold == .notRecorded && !historicalQuestionIntakeIDs.contains(id)
-      && model.respondingIntakeID != id && model.state(intakeID: id) == nil
+    let input = neutralInput
+    guard let pending = input.pending.first(where: { $0.intakeID == row.input.intakeID }) else {
+      return false
+    }
+    return FlowTranscriptReducer.isRestoredQuestion(pending, input)
   }
 
   func pendingRow(_ row: ConversationNeutralIntakeOutboxEntry) -> some View {
@@ -396,7 +438,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
       }
       if model.respondingIntakeID != row.input.intakeID {
         if let question = pendingQuestion(for: row) {
-          FlowChatBubble { Text(verbatim: question) }
+          FlowConversationBubble { Text(verbatim: question) }
         } else if !isRestoredQuestion(row) {
           Text(status(row, receivedAttachment: receivedAttachment, analysisFailed: analysisFailed))
             .accessibilityIdentifier("conversation.neutral.state")
@@ -406,7 +448,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
             if !analysisFailed {
               Button(receivedAttachment
                 ? (FlowCopy.resumeAnalysis.text(english: english))
-                : (FlowCopy.send.text(english: english))
+                : (FlowCopy.retrySameMessage.text(english: english))
               ) {
                 Task { await model.sendQueued(intakeID: row.input.intakeID) }
               }
@@ -453,7 +495,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
     return FlowCopy.stageAnalyzing.text(english: english)
   }
   private func source(_ input: FlowNeutralIntakeInput, sent: Bool = true) -> some View {
-    FlowChatBubble(outgoing: true) {
+    FlowConversationBubble(outgoing: true) {
       switch input.source {
       case .text(let text): Text(verbatim: text)
       case .media(_, let caption):
@@ -486,7 +528,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
       return FlowCopy.attachmentReceivedPending.text(english: english)
     }
     return row.state == .queued
-      ? (FlowCopy.storedAndNotSent.text(english: english))
+      ? (FlowCopy.notSent.text(english: english))
       : (FlowCopy.notSureItArrived.text(english: english))
   }
   private var clarificationStatus: String {
@@ -546,10 +588,11 @@ struct FlowNeutralIntakeSavedContent: View {
   var compact = false
   var media: FlowChatMediaPreview? = nil
   var photoReview: [ConversationMealGroupSnapshot.PhotoQuestion]? = nil
+  var group: ConversationMealGroupSnapshot? = nil
   var body: some View {
     if compact {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
-        FlowChatBubble(outgoing: true) {
+        FlowConversationBubble(outgoing: true) {
           switch row.input.source {
           case .text(let text): Text(verbatim: text)
           case .media(_, let caption):
@@ -560,9 +603,9 @@ struct FlowNeutralIntakeSavedContent: View {
           }
         }
         if let feedback = row.feedback, FlowFeedbackBubbles.bubbles(feedback) != nil {
-          FlowFeedbackBubbles(feedback: feedback)
+          FlowConversationFeedbackBubbles(feedback: feedback, english: english, group: group)
         } else {
-          FlowChatBubble {
+          FlowConversationBubble {
             if let feedback = row.feedback {
               ConversationFeedbackPresentationView(
                 feedback: feedback, compact: true, photoReview: photoReview)
@@ -573,9 +616,9 @@ struct FlowNeutralIntakeSavedContent: View {
         }
         ForEach(row.extraWorkouts) { extra in
           if let bound = extra.feedback, FlowFeedbackBubbles.bubbles(bound) != nil {
-            FlowFeedbackBubbles(feedback: bound)
+            FlowConversationFeedbackBubbles(feedback: bound, english: english)
           } else {
-            FlowChatBubble { extraWorkoutFacts(extra.saved) }
+            FlowConversationBubble { extraWorkoutFacts(extra.saved) }
           }
         }
       }

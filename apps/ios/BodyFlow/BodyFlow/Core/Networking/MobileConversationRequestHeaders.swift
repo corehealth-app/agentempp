@@ -39,6 +39,13 @@ enum MobileConversationRequestHeaders: Sendable {
     }
   }
 
+  /// W10 part 3: the journal v3 says which message each extra workout came
+  /// from (`activity_group`), only when this was asked and echoed.
+  var requestsJournalActivityGroups: Bool {
+    if case .unifiedJournal = self { return true }
+    return false
+  }
+
   /// Only an original neutral media ticket selects this response codec.
   var intakeMediaProvenance: ConversationIntakeMediaProvenanceSelection? {
     switch self {
@@ -256,6 +263,9 @@ enum MobileConversationRequestHeaders: Sendable {
       .threadJournal(let epoch, let owner), .unifiedJournal(let epoch, let owner):
       request.setValue(epoch.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Epoch")
       request.setValue(owner.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Owner")
+      if requestsJournalActivityGroups {
+        request.setValue("1", forHTTPHeaderField: ConversationJournalActivityGroupSelection.header)
+      }
     case .reconciliation(let epoch, let owner, let hash),
       .mealGroup(let epoch, let owner, let hash),
       .mealEdit(let epoch, let owner, let hash),

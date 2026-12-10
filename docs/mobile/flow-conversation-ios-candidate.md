@@ -164,3 +164,41 @@ transcrição única da Entrega 3.
 **Linguagem.** As frases da conversa ficam em `FlowCopy.swift`. Um teste
 proíbe na tela "original", "relato", "factual" e "protegid", e datas no
 formato 2026-12-07; dias e refeições usam `BodyFlowDisplayFormat`.
+
+## Entrega 3 — uma conversa só (09/12/2026, branch `ajudante/conversa-nova`)
+
+- **Uma transcrição.** Antes a tela empilhava seis listas (histórico, diário
+  antigo, conversas ligadas, registros salvos, mensagens novas e pendentes).
+  Agora uma função pura, `FlowTranscriptReducer`, decide cada linha e o lugar
+  dela, e a tela desenha cada linha num `LazyVStack`. As regras de cada lista
+  antiga foram mantidas (nada aparece duas vezes, nada some); só a ordem é
+  uma: mais antigo em cima, a pergunta aberta perto do campo de escrever.
+- **Carregador da abertura.** O esqueleto da abertura fica fora do
+  `LazyVStack` e é trocado pela lista quando o histórico chega. Assim ele não
+  fica vivo fora da tela.
+- **"Carregar mensagens anteriores"** fica no topo da conversa.
+- **Erro.** "Não enviou." com o motivo, quando a mensagem certamente não
+  saiu. "Tentar de novo" só envia quando a pessoa toca; nunca sozinho. Quando
+  não dá para saber se chegou, o texto continua dizendo isso.
+- **Card da refeição.** Usa o dado estruturado que já chega (o registro da
+  bolha C1 e a refeição atual, quando o app já tem). Nada é lido do texto por
+  prefixo e nada é somado no app.
+- **Faixa "Hoje".** Fica fixa no topo, com dois anéis: calorias que restam
+  para comida e proteína que falta. Mostra exatamente `remaining_food_kcal` e
+  `protein_status.remaining_g` do `/today`: comida SEM exercício, como diz
+  `docs/CALCULO-MPP.md`. Valor escondido pela política clínica não aparece.
+  Tocar abre o Resumo do dia.
+- **Conquista.** Aparece na conversa só quando o servidor diz
+  `protein_status.status == "target_reached"`.
+- **Bolhas.** Um estilo só: a pessoa à direita na cor da marca; o Flow à
+  esquerda com o avatar.
+- **Responder sem sair.** Para "Qual refeição?" e "Quanto?", botões de um
+  toque acima do campo. "Mais opções" abre o formulário completo. O toque
+  preenche o mesmo formulário e envia pelo mesmo caminho.
+- **Foto.** Botão de câmera direto ao lado do "+": um toque até a câmera.
+- **Conversa vazia.** Um convite e sugestões. A sugestão só preenche o campo
+  (ou abre a câmera); quem envia é a pessoa.
+- **Garantias mantidas.** Troca de conta, sessão revogada, guarda
+  criptografada e "nunca reenviar sozinho" continuam nos mesmos modelos; as
+  linhas novas só desenham e chamam as ações que já existiam.
+

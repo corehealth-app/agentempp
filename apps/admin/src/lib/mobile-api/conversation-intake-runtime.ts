@@ -78,8 +78,13 @@ export interface ConversationIntakeRuntimePorts extends ConversationCurrentScope
 export const PUBLIC_CATALOG_RPC = 'search_food_trgm'
 /** MOBILE_FLOW_FAST_SCOPE_REUSE: remembers the fresh observation that just
  * completed. It answers at most ONE later "before" check, and only within the
- * window. Any port or physical activity in between forgets it, so only the
- * immediately preceding event can be reused. "After" checks are always fresh. */
+ * window, counted from when that observation STARTED (so before its first
+ * Auth call). Any port or physical activity in between forgets it, so only
+ * the immediately preceding event can be reused. "After" checks are always
+ * fresh. Accepted risk, documented in docs/mobile/flow-fluidez-servidor.md:
+ * a revocation inside the window lets one operation run (and write); its
+ * fresh "after" check refuses and latches the request, so nothing is
+ * returned and nothing else runs. */
 export function createScopeReuse<State>(options: {
   readonly enabled: boolean
   readonly now: () => number
@@ -97,8 +102,12 @@ export function createScopeReuse<State>(options: {
       const elapsed = options.now() - value.at
       return elapsed >= 0 && elapsed <= options.windowMs ? value.state : undefined
     },
-    remember(state: State) {
-      recent = options.enabled ? { state, at: options.now() } : null
+    /** Called right before a fresh observation starts. */
+    started(): number {
+      return options.enabled ? options.now() : 0
+    },
+    remember(state: State, startedAt: number) {
+      recent = options.enabled ? { state, at: startedAt } : null
     },
   })
 }
@@ -367,9 +376,10 @@ export function createConversationIntakeRuntime(
         available()
         return recent
       }
-      const state = workoutSnapshot(await lane.observe(binding))
+      const startedAt = reuse.started(),
+        state = workoutSnapshot(await lane.observe(binding))
       available()
-      reuse.remember(state)
+      reuse.remember(state, startedAt)
       return state
     } catch (error) {
       forget()

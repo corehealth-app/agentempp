@@ -190,6 +190,20 @@ const others = [
   'E como foi meu dia de treino?',
   'Bom dia! Comi 2 ovos',
   'comi 2 ovos\ne bebi 1 suco',
+  // Found by the independent review (09/12/2026).
+  'Comi 3 ovos em vez de 2',
+  'Comi 3 ovos ao invés de 2',
+  'comi 2 pães no lugar de 3',
+  'comi 2 ovos, me enganei, 3',
+  'Comi 2 ovos, era 3',
+  'comi 2 ovos vdd 3',
+  'comi 2 ovos opa, 3',
+  'comi 2 ovos em 05/12',
+  'comi 2 fatias de peru no natal',
+  'comi 1 pão e tomei 1 dipirona',
+  'comi 0 ovos',
+  'comi 2 ovos e meu marido comeu 3',
+  'comi 2 ovos, mentira',
 ]
 
 describe('isObviousTextMeal', () => {

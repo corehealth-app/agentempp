@@ -376,6 +376,11 @@ const OBVIOUS_MEAL_BLOCKED = new RegExp(
     'corri|treinei|caminhei|pedalei|nadei|malhei|fiz|joguei|dancei|academia|treino|musculacao|corrida|caminhada|km',
     // water and medicine are not plain meals
     'agua|remedio|remedios|medicamento|vitamina|vitaminas|creatina|suplemento|suplementos|comprimido|comprimidos|capsula|capsulas|injecao',
+    // other people, holidays and other foods than the patient's own
+    'comeu|comeram|bebeu|beberam|marido|esposa|mulher|namorad\\w*|filho|filha|filhos|mae|pai|amig\\w*|natal|pascoa|ano novo|reveillon|aniversario|feriado|tomei|tomou',
+    // corrections that keep the report verb (the correction detectors skip
+    // any text with "comi", so this list is the only fence here)
+    'em vez|ao inves|no lugar|engan\\w*|era|eram|foi|foram|vdd|verdade|opa|ops|mentira|quer dizer|melhor dizendo|0',
     // a photo, a correction or a contrast
     'foto|imagem|print|digo|ou melhor|quis dizer|na verdade|alias|errad[oa]s?|corrig\\w*|corrij\\w*|troc\\w*|troqu\\w*|substitu\\w*|subistitu\\w*|apag\\w*|exclu\\w*|remov\\w*|retir\\w*|cancel\\w*|desfa\\w*|desconsider\\w*|mas|porem|so que|entretanto',
   ].join('|')})\\b`,
@@ -384,7 +389,7 @@ const OBVIOUS_MEAL_BLOCKED = new RegExp(
 const OBVIOUS_MEAL_REST_BLOCKED =
   /^(?:com|na|no|nas|nos|em|fora|cedo|tarde|bem|mal|muito|pouco|demais|la|aqui|ai)\b/u
 export function isObviousTextMeal(text: string): boolean {
-  if (text.length > 160 || /[\r\n?;:]/u.test(text)) return false
+  if (text.length > 160 || /[\r\n?;:/]/u.test(text)) return false
   const t = text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')

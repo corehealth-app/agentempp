@@ -45,6 +45,11 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
 - **O que faz:** a checagem da sessão tem duas partes: a leitura do estado
   clínico e uma segunda conferência do token e do paciente. Com a chave, as
   duas correm ao mesmo tempo, e as duas precisam terminar bem.
+- **O risco que fica:** sem a chave, a sessão é conferida de novo depois da
+  leitura clínica. Com a chave, a conferência corre junto. Se a sessão cair
+  bem no meio, a leitura clínica do próprio paciente ainda pode ser aceita
+  nessa checagem. Toda operação seguinte continua barrada, e nenhum dado de
+  outro paciente é lido.
 - **Ganho esperado:** cerca de 2 s por mensagem.
 - **Desligar:** seguro, a qualquer hora.
 
@@ -55,6 +60,11 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   terminar, a resposta já vem com ela, e o app não precisa perguntar de novo.
 - **O que não muda:** a leitura da foto em si. Se passar de 10 s, ou se der
   erro, a resposta é a mesma de hoje.
+- **O que fica a observar:** o pedido fica aberto até 10 s depois da checagem
+  do token. Um token revogado nesse tempo ainda recebe o resultado (sem a
+  chave, o app perguntaria de novo e seria barrado). E a rota pode chegar
+  perto do tempo máximo da função se a fila também demorar. Medir no
+  staging antes de deixar ligada.
 - **Ganho esperado:** cerca de 1 s por foto ou áudio.
 - **Desligar:** seguro, a qualquer hora.
 - **Não feito:** começar a leitura já na confirmação do envio. O BFF certifica
@@ -67,12 +77,16 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
 - **O que faz:** cada operação no banco checa a sessão antes e depois. Com a
   chave, a checagem "antes" de uma operação pode reaproveitar a checagem
   "depois" da operação anterior, se ela terminou há no máximo 200 ms.
-- **Limites:** só a checagem imediatamente anterior, uma vez só. Qualquer
-  outra atividade no meio apaga o que foi guardado. A checagem "depois" é
-  sempre nova.
-- **O risco que fica, e por que é aceitável:** se a sessão for revogada nesses
-  200 ms, uma operação ainda pode começar. A checagem nova logo depois dela
-  recusa o pedido: nada é devolvido ao app e nenhuma outra operação roda.
+- **Limites:** só a checagem imediatamente anterior, uma vez só. Os 200 ms
+  contam do início dessa checagem, antes da ida ao Auth. Qualquer outra
+  atividade no meio apaga o que foi guardado. A checagem "depois" é sempre
+  nova.
+- **O risco que fica:** se a sessão for revogada (ou a conta trocar) nesses
+  200 ms, uma operação ainda pode rodar, e pode gravar no banco (por
+  exemplo, admitir a mensagem ou gravar a refeição). A checagem nova logo
+  depois dela recusa o pedido: nada é devolvido ao app e nenhuma outra
+  operação roda. Uma troca de época continua barrada pelo próprio SQL.
+  Decidir se esse risco é aceitável antes de ligar.
 - **Ganho esperado:** de 6,5 s a 8 s por mensagem.
 - **Desligar:** seguro, a qualquer hora.
 

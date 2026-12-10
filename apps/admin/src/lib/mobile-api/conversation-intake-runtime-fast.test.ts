@@ -220,17 +220,20 @@ describe('fast keys of the request runtime', () => {
     expect(count(on.trace, 'clinical')).toBeLessThan(count(off.trace, 'clinical'))
   })
 
-  // The clock is read by remember() right after each fresh check. Revoke the
-  // token exactly when the check that followed the first physical call ends.
+  // The clock is read when a fresh check starts and when a "before" check
+  // looks at the remembered one. After the first physical call, the first
+  // read starts its fresh "after" check; the second read is the "before"
+  // check of the next operation: revoke the token exactly there.
   function revokedBetweenOperations(fast: Fast, late = false) {
-    let revoked = false
+    let reads = 0
     const h = harness(fast, (names) => {
-      if (!revoked && names.length === 1) {
-        revoked = true
+      if (names.length !== 1) return 0
+      reads += 1
+      if (reads === 2) {
         h.authPort.verifyAccessToken.mockResolvedValue(null)
-        return 0
+        return late ? 500 : 200
       }
-      return late ? 500 : 0
+      return 0
     })
     return h
   }
@@ -426,35 +429,43 @@ describe('scope reuse window (MOBILE_FLOW_FAST_SCOPE_REUSE)', () => {
   }
   it('off: never reuses', () => {
     const r = reuse(false)
-    r.value.remember('state')
+    r.value.remember('state', r.value.started())
     expect(r.value.take('before')).toBeUndefined()
   })
   it('on: answers one "before" within 200 ms, once', () => {
     const r = reuse(true)
-    r.value.remember('state')
+    r.value.remember('state', r.value.started())
     r.at(200)
     expect(r.value.take('before')).toBe('state')
     expect(r.value.take('before')).toBeUndefined()
   })
   it('on: never answers an "after" check, and that check consumes it', () => {
     const r = reuse(true)
-    r.value.remember('state')
+    r.value.remember('state', r.value.started())
     expect(r.value.take()).toBeUndefined()
     expect(r.value.take('before')).toBeUndefined()
   })
   it('on: expires after the window and when the clock goes backwards', () => {
     const r = reuse(true)
-    r.value.remember('state')
+    r.value.remember('state', r.value.started())
     r.at(201)
     expect(r.value.take('before')).toBeUndefined()
     r.at(1000)
-    r.value.remember('state')
+    r.value.remember('state', r.value.started())
     r.at(999)
+    expect(r.value.take('before')).toBeUndefined()
+  })
+  it('on: the window counts from when the observation started, not when it ended', () => {
+    const r = reuse(true)
+    const startedAt = r.value.started()
+    r.at(150)
+    r.value.remember('state', startedAt)
+    r.at(201)
     expect(r.value.take('before')).toBeUndefined()
   })
   it('on: any activity in between forgets it', () => {
     const r = reuse(true)
-    r.value.remember('state')
+    r.value.remember('state', r.value.started())
     r.value.forget()
     expect(r.value.take('before')).toBeUndefined()
   })

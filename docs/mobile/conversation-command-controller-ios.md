@@ -107,6 +107,17 @@ A's factual ACK; B receives no publication. In-flight close/cancel/network loss
 keeps unknown work for read reconciliation. The controller has no automatic
 background queue drain, model/extractor call, UUID renewal or legacy fallback.
 
+> **Atualização (Flow mais rápido, Entrega 2, 09/12/2026).** Na conversa nova
+> (entrada neutra), o app agora confere sozinho uma mensagem de resultado
+> desconhecido, em 2, 4, 8, 15, 30 e 60 s. A conferência é a mesma
+> reconciliação de leitura de antes (GET da mensagem, com GET da sessão só
+> quando o acesso aceito não vale mais; `reconcileKeepingScope`): nunca
+> envia, reenvia, continua nem cria nada. "Tentar de novo" continua sendo um
+> toque da pessoa, e só aparece depois de uma leitura que prove que a mensagem
+> não chegou. A conferência para na troca de conta, no logout, na sessão
+> revogada e enquanto a conversa não está visível. Detalhes em
+> `flow-conversation-ios-candidate.md`, seção "Conversa mais rápida".
+
 ## Verification and activation gates
 
 Portable tests run the actual Foundation store/parser/transport/controller with

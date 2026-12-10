@@ -42,7 +42,7 @@ struct FlowConversationView: View {
             if let reply = model.mealReplies?.presentation {
               VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
                 HStack {
-                  Button(english ? "Back to conversation" : "Voltar à conversa") {
+                  Button(FlowCopy.backToConversation.text(english: english)) {
                     reply.model.dismiss()
                   }
                   .accessibilityIdentifier("conversation.reply.close")
@@ -61,7 +61,7 @@ struct FlowConversationView: View {
             {
               VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
                 HStack {
-                  Button(english ? "Back to conversation" : "Voltar à conversa") {
+                  Button(FlowCopy.backToConversation.text(english: english)) {
                     editor.dismiss()
                   }
                   Spacer()
@@ -70,7 +70,7 @@ struct FlowConversationView: View {
                 if editor.photoVoiceNeedsQuantity,
                   editor.quantityText(language: language).isEmpty
                 {
-                  Text(english ? "How much did you have?" : "Qual foi a quantidade?")
+                  Text(FlowCopy.howMuchDidYouHave.text(english: english))
                 }
                 FlowConversationMealEditorContent(model: editor)
                   .disabled(model.linkedVoiceInProgress || linkedRecordingCaption != nil)
@@ -136,7 +136,7 @@ struct FlowConversationView: View {
       transcriptPositioning.transcriptDidDisappear(
         visibleAnchor: currentTranscriptAnchor)
       isTranscriptVisible = false
-      model.cancelTransientWork()
+      model.pauseReadsForDisappear()
     }
     .onChange(of: model.isWorking) { _, busy in if !busy { Task { await model.loadHistory() } } }
     .onChange(of: model.neutralIntake?.historyRefreshID) { _, completedWork in
@@ -153,7 +153,7 @@ struct FlowConversationView: View {
       if phase == .background { model.neutralIntake?.clearMediaPreview() }
     }
     .alert(
-      english ? "Discard unsent message?" : "Descartar mensagem não enviada?",
+      FlowCopy.discardUnsentTitle.text(english: english),
       isPresented: Binding(
         get: { discardID != nil },
         set: {
@@ -163,7 +163,7 @@ struct FlowConversationView: View {
           }
         })
     ) {
-      Button(english ? "Discard" : "Descartar", role: .destructive) {
+      Button(FlowCopy.discard.text(english: english), role: .destructive) {
         if let id = discardID {
           let prepared = discardIsPrepared
           discardID = nil
@@ -177,31 +177,29 @@ struct FlowConversationView: View {
           }
         }
       }
-      Button(english ? "Cancel" : "Cancelar", role: .cancel) {
+      Button(FlowCopy.cancel.text(english: english), role: .cancel) {
         discardID = nil
         discardIsPrepared = false
       }
     } message: {
       Text(
-        english
-          ? "Only a report that was never dispatched can be discarded."
-          : "Somente um relato que nunca foi enviado pode ser descartado.")
+        FlowCopy.discardUnsentExplanation.text(english: english))
     }
   }
 
   private func questionRevalidation(_ reply: FlowConversationMealReplyModel) -> some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
       if reply.failure == .changed {
-        Text(english ? "This question has changed." : "Essa pergunta mudou.")
+        Text(FlowCopy.questionChanged.text(english: english))
       } else if reply.failure != nil || model.failure != nil {
-        Button(english ? "Retry loading the question" : "Tentar abrir a pergunta novamente") {
+        Button(FlowCopy.retryOpenQuestion.text(english: english)) {
           Task { await model.refreshConversation() }
         }
         .disabled(model.isRefreshing)
       } else {
-        ProgressView(english ? "Opening question…" : "Abrindo pergunta…")
+        ProgressView(FlowCopy.openingQuestion.text(english: english))
       }
-      Button(english ? "Back to conversation" : "Voltar à conversa") {
+      Button(FlowCopy.backToConversation.text(english: english)) {
         reply.dismiss()
       }
     }
@@ -218,7 +216,7 @@ struct FlowConversationView: View {
         Text(linkedRecordingCaption).monospacedDigit()
       } else if model.linkedVoiceInProgress {
         ProgressView()
-          .accessibilityLabel(english ? "Listening to the answer" : "Ouvindo a resposta")
+          .accessibilityLabel(FlowCopy.listeningToAnswer.text(english: english))
       }
       FlowChatVoiceButton(
         stager: capture.stager, english: english, recordingCaption: $linkedRecordingCaption,
@@ -295,7 +293,7 @@ struct FlowConversationView: View {
             transcriptPositioning.followLatest()
             scrollTranscript(to: FlowTranscriptPositioning.latestAnchor)
           } label: {
-            Label(english ? "New message" : "Nova mensagem", systemImage: "arrow.down")
+            Label(FlowCopy.newMessage.text(english: english), systemImage: "arrow.down")
           }
           .buttonStyle(BodyFlowButtonStyle(role: .primary, isCompact: true))
           .padding(BodyFlowSpacing.md)
@@ -356,13 +354,13 @@ struct FlowConversationView: View {
   private var transcriptScrollView: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
-        Text(english ? "Performe AI assistant" : "Assistente de IA do Performe")
+        Text(FlowCopy.assistantCaption.text(english: english))
           .font(BodyFlowTypography.caption)
           .foregroundStyle(BodyFlowColor.secondaryText)
           .frame(maxWidth: .infinity)
         if showsOpeningSkeleton {
           FlowHistorySkeleton(
-            label: english ? "Opening conversation…" : "Abrindo conversa…",
+            label: FlowCopy.openingConversation.text(english: english),
             identifier: "conversation.history-loading")
         } else {
           transcriptRows(english: english, earlierMessagesExpanded: $earlierMessagesExpanded)
@@ -392,6 +390,14 @@ struct FlowConversationView: View {
       for: .sizeChanges
     )
     .refreshable { await refreshPreservingPosition() }
+    .scrollDismissesKeyboard(FlowConversationFeel.keyboardDismissal)
+    // One success haptic and one burst per new registration, never on a read.
+    .bodyFlowResultFeedback(FlowConversationFeel.result(revision:), trigger: model.registrationRevision)
+    .bodyFlowCelebration(
+      { revision in
+        FlowConversationFeel.celebration(
+          revision: revision, latest: model.neutralIntake?.savedRows.last?.acknowledgement)
+      }, trigger: model.registrationRevision)
   }
 
   @ViewBuilder func transcriptRows(
@@ -400,7 +406,7 @@ struct FlowConversationView: View {
     if let replies = model.mealReplies {
       if replies.pendingIntent != nil {
         Button(
-          english ? "Review original pending answer" : "Revisar resposta original pendente"
+          FlowCopy.reviewPendingAnswer.text(english: english)
         ) { replies.presentOriginalIntent() }
         .accessibilityIdentifier("conversation.reply.review-original")
       }
@@ -408,16 +414,14 @@ struct FlowConversationView: View {
         replies.pendingEntries.filter { $0.intent.replyID != replies.pendingIntent?.replyID },
         id: \.intent.replyID
       ) { entry in
-        Button(english ? "Review pending linked answer" : "Revisar resposta vinculada pendente")
+        Button(FlowCopy.reviewAnotherPendingAnswer.text(english: english))
         { try? replies.presentPending(replyID: entry.intent.replyID) }
         .disabled(replies.isWorking || replies.pendingIntent != nil).accessibilityIdentifier(
           "conversation.reply.restore")
       }
       if replies.heldCount > 0 {
         Text(
-          english
-            ? "A protected answer is preserved for its original account and meal context."
-            : "Uma resposta protegida está preservada para a conta e o contexto originais."
+          FlowCopy.answerHeld.text(english: english)
         )
         .foregroundStyle(BodyFlowColor.secondaryText)
       }
@@ -425,9 +429,7 @@ struct FlowConversationView: View {
       if let row = model.unpublishedLinkedMeal {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
           Text(
-            english
-              ? "Meal recorded"
-              : "Refeição registrada"
+            FlowCopy.mealRecorded.text(english: english)
           )
           .font(BodyFlowTypography.headline)
           linkedCard(row)
@@ -444,7 +446,7 @@ struct FlowConversationView: View {
             verbatim: FlowConversationThreadEventPresentation.question(
               question, english: english)
           )
-          Button(english ? "Answer Flow" : "Responder ao Flow") {
+          Button(FlowCopy.answerFlow.text(english: english)) {
             try? replies.beginNextQuestion()
           }
           .disabled(!replies.canBegin).accessibilityIdentifier(
@@ -459,7 +461,7 @@ struct FlowConversationView: View {
     if let editor = model.mealEditor {
       if editor.hasPreparedIntent {
         Button(
-          english ? "Review the original pending edit" : "Revisar edição original pendente"
+          FlowCopy.reviewPendingChange.text(english: english)
         ) {
           editor.presentOriginalIntent()
         }.accessibilityIdentifier("conversation.edit.resume")
@@ -469,16 +471,14 @@ struct FlowConversationView: View {
           $0.id != editor.pendingOperation.map { .init(operation: $0) }
         }, id: \.id
       ) { entry in
-        Button(english ? "Review pending meal edit" : "Revisar edição de refeição pendente") {
+        Button(FlowCopy.reviewAnotherPendingChange.text(english: english)) {
           try? editor.presentPending(id: entry.id)
         }.disabled(editor.isWorking || editor.hasPreparedIntent).accessibilityIdentifier(
           "conversation.edit.restore")
       }
       if editor.heldCount > 0 {
         Text(
-          english
-            ? "A protected edit is preserved for its original account and meal context."
-            : "Uma edição protegida está preservada para a conta e o contexto originais."
+          FlowCopy.changeHeld.text(english: english)
         )
         .foregroundStyle(BodyFlowColor.secondaryText)
       }
@@ -488,9 +488,7 @@ struct FlowConversationView: View {
       }
       if editor.historicalNotice != nil {
         Label(
-          english
-            ? "An earlier edit was found in history."
-            : "Uma edição anterior foi encontrada no histórico.",
+          FlowCopy.earlierChangeFound.text(english: english),
           systemImage: "clock.arrow.circlepath"
         )
         .accessibilityIdentifier("conversation.edit.historical-notice")
@@ -506,20 +504,18 @@ struct FlowConversationView: View {
         let canAnswerQuestion = model.canAnswerLinkedQuestion(parentID: question.commandID)
         if !canAnswerQuestion && (model.mealReplies == nil || question.observedQuestion == nil) {
           Text(
-            english
-              ? "A linked reply is unavailable right now. Your original report is preserved and has not recorded a meal."
-              : "Ainda não dá para responder aqui. Sua mensagem está guardada e não registrou uma refeição."
+            FlowCopy.cannotAnswerHereYet.text(english: english)
           )
         }
         BodyFlowActionGroup {
           if canAnswerQuestion {
-            Button(english ? "Answer Flow" : "Responder ao Flow") {
+            Button(FlowCopy.answerFlow.text(english: english)) {
               model.beginLinkedReply(parentID: question.commandID)
             }
             .buttonStyle(BodyFlowButtonStyle(role: .primary))
             .accessibilityIdentifier("conversation.reply.answer-question")
           }
-          Button(english ? "Write another message" : "Escrever outra mensagem") {
+          Button(FlowCopy.writeAnotherMessage.text(english: english)) {
             model.beginIndependentReport()
           }
           .buttonStyle(BodyFlowButtonStyle(role: canAnswerQuestion ? .secondary : .primary))
@@ -529,7 +525,7 @@ struct FlowConversationView: View {
       .accessibilityIdentifier("conversation.terminal-question")
     }
     if model.hasMoreHistory {
-      Button(english ? "Load earlier reports" : "Carregar relatos anteriores") {
+      Button(FlowCopy.loadEarlierMessages.text(english: english)) {
         Task {
           isLoadingEarlierHistory = true
           defer { isLoadingEarlierHistory = false }
@@ -539,7 +535,7 @@ struct FlowConversationView: View {
       .disabled(model.isLoadingHistory || model.isLoadingUnifiedHistory)
       if isLoadingEarlierHistory {
         FlowWaitingBubble(
-          label: english ? "Loading earlier messages…" : "Carregando mensagens anteriores…",
+          label: FlowCopy.loadingEarlierMessages.text(english: english),
           identifier: "conversation.earlier-loading")
       }
     }
@@ -591,7 +587,7 @@ struct FlowConversationView: View {
         if let row = model.threadOriginalSavedRow(eventID: entry.eventID) {
           savedCard(row)
           if model.hasLocalUnresolved(commandID: row.id) {
-            Button(english ? "Sync confirmation" : "Sincronizar confirmação") {
+            Button(FlowCopy.checkRecord.text(english: english)) {
               Task { await model.reconcile(commandID: row.id) }
             }.disabled(model.isWorking)
           }
@@ -606,7 +602,7 @@ struct FlowConversationView: View {
           if model.observedThreadQuestion(eventID: entry.eventID) != nil,
             model.canAnswerLinkedQuestion(parentID: entry.threadID)
           {
-            Button(english ? "Answer Flow" : "Responder ao Flow") {
+            Button(FlowCopy.answerFlow.text(english: english)) {
               model.beginLinkedReply(parentID: entry.threadID)
             }
             .accessibilityIdentifier("conversation.reply.history-question")
@@ -624,23 +620,23 @@ struct FlowConversationView: View {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
         Text(pendingText(row)).font(BodyFlowTypography.body)
         if row.state == .queued && row.hold == nil {
-          Button(english ? "Send report" : "Enviar relato") {
+          Button(FlowCopy.sendMessage.text(english: english)) {
             Task { await model.sendQueued(commandID: row.id) }
           }
         } else if row.hold != .notRecorded && row.hold != .reset && row.hold != .staleEpoch
           && row.hold != .serverChanged
         {
-          Button(english ? "Check if it was recorded" : "Ver se já foi registrada") {
+          Button(FlowCopy.checkIfRecorded.text(english: english)) {
             Task { await model.reconcile(commandID: row.id) }
           }
           if model.canResubmit(commandID: row.id) {
-            Button(english ? "Resend the same report" : "Reenviar o mesmo relato") {
+            Button(FlowCopy.resendSameMessage.text(english: english)) {
               Task { await model.resubmit(commandID: row.id) }
             }
           }
         }
         if row.state == .queued {
-          Button(english ? "Discard" : "Descartar", role: .destructive) {
+          Button(FlowCopy.discard.text(english: english), role: .destructive) {
             discardIsPrepared = false
             discardID = row.id
           }
@@ -653,12 +649,10 @@ struct FlowConversationView: View {
     ForEach(model.heldRows, id: \.commandID) { held in
       VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
         Text(
-          english
-            ? "One of your messages needs your attention."
-            : "Uma mensagem sua precisa da sua atenção.")
+          FlowCopy.messageNeedsAttention.text(english: english))
         if held.canDiscardUnsent {
           Button(
-            english ? "Discard unsent message" : "Descartar mensagem não enviada",
+            FlowCopy.discardUnsentMessage.text(english: english),
             role: .destructive
           ) {
             discardIsPrepared = false
@@ -670,23 +664,21 @@ struct FlowConversationView: View {
     }
     ForEach(model.queuedMetadata, id: \.self) { _ in
       Text(
-        english
-          ? "Report stored on this device. Connection is required to continue."
-          : "Relato guardado neste dispositivo. É necessária conexão para continuar."
+        FlowCopy.storedOfflineNeedsConnection.text(english: english)
       )
       .accessibilityIdentifier("conversation.queued-offline")
     }
     if model.isWorking {
       FlowWaitingBubble(
         label: model.mediaPhase == .uploading
-          ? (english ? "Sending…" : "Enviando…")
-          : (english ? "Waiting for Flow…" : "Aguardando o Flow…"))
+          ? (FlowCopy.stageSending.text(english: english))
+          : FlowCopy.stageAnalyzing.text(english: english))
     }
     if let failure = model.failure {
       Text(failureText(failure)).foregroundStyle(BodyFlowColor.secondaryText)
         .accessibilityIdentifier("conversation.failure")
       if model.acceptedIdentity == nil && (failure == .offline || failure == .unavailable) {
-        Button(english ? "Try again" : "Tentar novamente") {
+        Button(FlowCopy.tryAgain.text(english: english)) {
           Task { await refreshPreservingPosition() }
         }
         .disabled(model.isRefreshing)
@@ -810,7 +802,7 @@ struct FlowConversationView: View {
       if let row = model.journalSavedRow(value) {
         savedCard(row)
         if model.hasLocalUnresolved(commandID: row.id) {
-          Button(english ? "Sync confirmation" : "Sincronizar confirmação") {
+          Button(FlowCopy.checkRecord.text(english: english)) {
             Task { await model.reconcile(commandID: row.id) }
           }
           .disabled(model.isWorking)
@@ -819,18 +811,16 @@ struct FlowConversationView: View {
         source(value.originalCommand.source)
         VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
           if state.status == .notRecorded {
-            Text(english ? "Meal not recorded" : "Refeição não registrada").font(
+            Text(FlowCopy.mealNotRecorded.text(english: english)).font(
               BodyFlowTypography.headline)
             Text(questionText(state.reason))
             Text(
-              english
-                ? "The original report is preserved. A linked reply is not available yet."
-                : "Sua mensagem está guardada. Ainda não dá para responder aqui."
+              FlowCopy.savedCannotAnswerYet.text(english: english)
             )
           } else {
-            Text(english ? "Awaiting confirmation" : "Aguardando confirmação")
+            Text(FlowCopy.awaitingConfirmation.text(english: english))
             if model.hasLocalUnresolved(commandID: value.originalCommand.commandID) {
-              Button(english ? "Check if it was recorded" : "Ver se já foi registrada") {
+              Button(FlowCopy.checkIfRecorded.text(english: english)) {
                 Task { await model.reconcile(commandID: value.originalCommand.commandID) }
               }
             }
@@ -841,7 +831,7 @@ struct FlowConversationView: View {
       }
     case .mediaIntake(let value):
       source(value.origin.source)
-      Text(english ? "Message with attachment" : "Mensagem com anexo")
+      Text(FlowCopy.messageWithAttachment.text(english: english))
         .font(BodyFlowTypography.caption)
       // Historical origin is deliberately not a client command or local ACK.
       // The V3 conversation reads current facts through its scoped ports.
@@ -854,20 +844,18 @@ struct FlowConversationView: View {
   private func editNotice(_ kind: ConversationMealEditEffectSnapshot.Kind) -> String {
     switch kind {
     case .saved:
-      english
-        ? "A meal edit was saved. See current meal details."
-        : "Uma edição da refeição foi salva. Consulte os dados atuais."
-    case .saveUndone: english ? "A meal edit was undone." : "Uma edição da refeição foi desfeita."
+      FlowCopy.editSaved.text(english: english)
+    case .saveUndone: FlowCopy.editUndone.text(english: english)
     case .registrationUndone:
-      english ? "The meal registration was undone." : "O registro da refeição foi desfeito."
+      FlowCopy.registrationUndone.text(english: english)
     case .placementSaved:
-      english ? "Meal updated." : "Refeição atualizada."
+      FlowCopy.placementSaved.text(english: english)
     case .placementUndone:
-      english ? "The meal change was undone." : "A alteração da refeição foi desfeita."
+      FlowCopy.placementUndone.text(english: english)
     case .itemRemoved:
-      english ? "A food was removed from the meal." : "Um alimento saiu da refeição."
+      FlowCopy.itemRemoved.text(english: english)
     case .itemRemoveUndone:
-      english ? "The food is back in the meal." : "O alimento voltou para a refeição."
+      FlowCopy.itemRemoveUndone.text(english: english)
     }
   }
 
@@ -879,12 +867,11 @@ struct FlowConversationView: View {
   private func questionText(_ reason: String?) -> String {
     switch reason {
     case "missing_quantity":
-      english ? "What quantity did you consume?" : "Qual quantidade você consumiu?"
-    case "meal_type_required": english ? "Which meal was this?" : "Qual foi a refeição?"
+      FlowCopy.questionQuantity.text(english: english)
+    case "meal_type_required": FlowCopy.questionMealType.text(english: english)
     case "nutrition_label_confirmation_required":
-      english
-        ? "The nutrition label needs your review." : "O rótulo nutricional precisa da sua revisão."
-    default: english ? "This report needs your review." : "Este relato precisa da sua revisão."
+      FlowCopy.questionLabel.text(english: english)
+    default: FlowCopy.questionGeneric.text(english: english)
     }
   }
   private func source(_ source: ConversationMealCommand.Source) -> some View {
@@ -894,7 +881,7 @@ struct FlowConversationView: View {
       case .media(_, let caption):
         VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
           Label(
-            english ? "Attached meal media" : "Mídia da refeição anexada", systemImage: "paperclip")
+            FlowCopy.mealAttachment.text(english: english), systemImage: "paperclip")
           if let caption { Text(verbatim: caption) }
         }
       }
@@ -907,51 +894,33 @@ struct FlowConversationView: View {
   }
   private func pendingText(_ row: FlowConversationPendingRow) -> String {
     if row.hold == .notRecorded {
-      return english
-        ? "This report was not recorded. More information is needed."
-        : "Este relato não foi registrado. São necessárias mais informações."
+      return FlowCopy.pendingNotRecorded.text(english: english)
     }
     if row.hold == .reset || row.hold == .staleEpoch || row.hold == .serverChanged {
-      return english
-        ? "This report is protected and cannot be sent again."
-        : "Este relato está protegido e não pode ser enviado novamente."
+      return FlowCopy.pendingKept.text(english: english)
     }
     return row.state == .queued
-      ? (english
-        ? "Stored on this device; not sent yet." : "Guardado neste dispositivo; ainda não enviado.")
-      : (english
-        ? "The outcome is not confirmed. Check its status."
-        : "O resultado ainda não foi confirmado. Consulte o status.")
+      ? (FlowCopy.storedNotSentYet.text(english: english))
+      : (FlowCopy.notConfirmedYet.text(english: english))
   }
   private func failureText(_ failure: FlowConversationFailure) -> String {
     switch failure {
     case .offline:
-      english ? "I couldn’t reach Flow right now." : "Não consegui acessar o Flow agora."
+      FlowCopy.failureOffline.text(english: english)
     case .storage:
       model.pendingDraftID != nil
-        ? (english
-          ? "Could not store the report. Your text is still in the message field."
-          : "Não foi possível guardar o relato. Seu texto continua no campo de mensagem.")
-        : (english
-          ? "Could not update the report. Check its status."
-          : "Não foi possível atualizar o relato. Consulte o status.")
+        ? (FlowCopy.failureStorageDraft.text(english: english))
+        : (FlowCopy.failureStorageUpdate.text(english: english))
     case .invalidInput:
-      english ? "Review the report before sending." : "Revise o relato antes de enviar."
+      FlowCopy.failureInvalidMessage.text(english: english)
     case .reconciliationRequired:
-      english
-        ? "Check the original report's status before retrying."
-        : "Confira se a mensagem foi registrada antes de tentar de novo."
+      FlowCopy.failureCheckBeforeRetry.text(english: english)
     case .rateLimited:
-      english
-        ? "Please wait before sending another report." : "Aguarde antes de enviar outro relato."
+      FlowCopy.failureWaitBeforeSending.text(english: english)
     case .changed:
-      english
-        ? "The session changed. Update before continuing."
-        : "A sessão foi alterada. Atualize antes de continuar."
+      FlowCopy.failureSessionChanged.text(english: english)
     case .unavailable:
-      english
-        ? "Flow is unavailable right now. Try updating again."
-        : "O Flow está indisponível no momento. Tente atualizar novamente."
+      FlowCopy.failureUnavailable.text(english: english)
     }
   }
 }
@@ -968,17 +937,15 @@ struct FlowConversationHistoryRecoveryContent: View {
     Group {
       if historyUnavailable {
         Text(
-          english
-            ? "History is unavailable right now. Your pending reports are preserved."
-            : "O histórico está indisponível no momento. Seus relatos pendentes estão preservados."
+          FlowCopy.historyUnavailable.text(english: english)
         )
         .foregroundStyle(BodyFlowColor.secondaryText)
       }
       if historyUnavailable || hasOfflineReports {
         Button(
           hasOfflineReports
-            ? (english ? "Restore conversation" : "Retomar conversa")
-            : (english ? "Retry history" : "Tentar carregar histórico novamente")
+            ? (FlowCopy.restoreConversation.text(english: english))
+            : (FlowCopy.retryHistory.text(english: english))
         ) {
           Task { await model.retryHistory() }
         }

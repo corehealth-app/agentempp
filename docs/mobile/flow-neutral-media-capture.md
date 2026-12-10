@@ -29,6 +29,14 @@ Foreground refresh requests during a neutral operation coalesce until it settles
 the root then revalidates the same account and restores queue controls. Lifecycle
 invalidation remains immediate, including while an upload is suspended.
 
+> **Atualização (Flow mais rápido, Entrega 2, 09/12/2026).** Durante a
+> verificação de sessão, as linhas que estavam na tela (fila, registradas,
+> encerradas e a foto da mesma conta) ficam como um quadro congelado e sem
+> ações, em vez de sumirem e voltarem. O quadro é só apresentação: não
+> autoriza envio, upload nem registro. Ele some quando a verificação termina,
+> quando ela não devolve o acesso, na troca de conta e no logout. Ver
+> `flow-conversation-ios-candidate.md`, seção "Conversa mais rápida".
+
 ## Original-send lifecycle
 
 1. Freeze and encrypt the original attachment bytes, caption, optional meal hint,

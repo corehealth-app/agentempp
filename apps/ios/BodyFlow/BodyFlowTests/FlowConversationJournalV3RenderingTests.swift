@@ -117,7 +117,9 @@ import Testing
       if originalIsLoaded {
         let original = try #require(nodes.first { $0.label == banana })
         let warning = try #require(warnings.first)
-        let action = try #require(nodes.first { $0.label == "Ver se já foi registrada" })
+        // The row is checked automatically (read-only) instead of a button.
+        let action = try #require(
+          nodes.first { $0.label == FlowCopy.checkingIfItArrived.text(english: false) })
         #expect(warnings.count == 1 && nodes.filter { $0.label == banana }.count == 1)
         #expect(original.frame.minY < warning.frame.minY && action.frame.maxY < newest.frame.minY)
       } else {

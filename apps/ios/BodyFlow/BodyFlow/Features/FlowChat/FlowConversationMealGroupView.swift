@@ -35,8 +35,7 @@ struct FlowConversationMealGroupView: View {
       FlowConversationMealPlacementView(group: group, editing: editing, english: english)
       if (showsFacts || showsCurrentQuantity) && group.revision > 0 {
         Label(
-          english
-            ? "Updated after the original registration" : "Atualizada após o registro original",
+          FlowCopy.changedAfterRecording.text(english: english),
           systemImage: "pencil"
         )
         .font(BodyFlowTypography.caption).foregroundStyle(BodyFlowColor.secondaryText)

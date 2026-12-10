@@ -42,7 +42,7 @@ struct FlowConversationMealEditorContent: View {
         if model.isLocked || !model.isItemForm {
           Text(
             model.hasPreparedIntent
-              ? (english ? "Original edit preserved" : "Edição original preservada")
+              ? (FlowCopy.changeKept.text(english: english))
               : (english ? "Selected change" : "Alteração selecionada")
           )
           .font(BodyFlowTypography.cardTitle)
@@ -62,11 +62,11 @@ struct FlowConversationMealEditorContent: View {
           if let action = model.formAction {
             switch action {
             case .save: EmptyView()
-            case .undoSave: Text(english ? "Undo the original edit" : "Desfazer a edição original")
+            case .undoSave: Text(FlowCopy.undoChange.text(english: english))
             case .undoRegistration:
-              Text(english ? "Undo the original registration" : "Desfazer o registro original")
+              Text(FlowCopy.undoRecord.text(english: english))
             case let .placement(localDate, _):
-              Text(english ? "Move this meal to \(localDate)" : "Mover esta refeição para \(localDate)")
+              Text(verbatim: FlowCopy.moveMeal(to: localDate, english: english))
             case .undoPlacement:
               Text(english ? "Undo the change to date or meal" : "Desfazer a mudança de data ou refeição")
             case .remove:
@@ -130,16 +130,14 @@ struct FlowConversationMealEditorContent: View {
           if model.canToggleQuantityUnit(language: language) {
             Button(
               model.quantityUnit == "g"
-                ? (english ? "Use original unit" : "Usar unidade original")
+                ? (FlowCopy.usePreviousUnit.text(english: english))
                 : (english ? "Enter grams" : "Informar gramas")
             ) { model.toggleQuantityUnit(language: language) }
             .accessibilityIdentifier("conversation.edit.toggle-unit")
           }
           if model.referenceChanged {
             Text(
-              english
-                ? "Quantity kept in grams using the original food reference."
-                : "Quantidade preservada em gramas pela referência do alimento original."
+              FlowCopy.quantityKeptInGrams.text(english: english)
             )
             .foregroundStyle(BodyFlowColor.secondaryText)
           } else if model.usesPhotoEstimate {
@@ -165,7 +163,7 @@ struct FlowConversationMealEditorContent: View {
         if model.canSave(language: language) || (!model.isLocked && model.isItemForm) {
           Button(
             model.hasPreparedIntent
-              ? (english ? "Continue the original edit" : "Continuar edição original")
+              ? (FlowCopy.continueChange.text(english: english))
               : model.isPhotoAnswerForm
                 ? (english ? "Confirm food" : "Confirmar alimento")
                 : (english ? "Save edit" : "Salvar edição")
@@ -216,25 +214,17 @@ struct FlowConversationMealEditorContent: View {
   private func failureText(_ value: FlowConversationFailure) -> String {
     switch value {
     case .offline:
-      english
-        ? "Connection unavailable. The original edit is preserved."
-        : "Sem conexão. A edição original está preservada."
+      FlowCopy.editOffline.text(english: english)
     case .storage:
-      english
-        ? "Could not save the edit on this device. Its original intent is preserved here."
-        : "Não foi possível guardar a edição neste dispositivo. A intenção original está preservada aqui."
+      FlowCopy.editStorage.text(english: english)
     case .changed:
-      english
-        ? "The meal or account changed. The original edit is preserved for review."
-        : "A refeição ou a conta mudou. A edição original está preservada para revisão."
+      FlowCopy.editChanged.text(english: english)
     case .rateLimited:
       english
         ? "Please wait before checking again. The edit is preserved."
         : "Aguarde antes de consultar novamente. A edição está preservada."
     case .reconciliationRequired:
-      english
-        ? "Check the original edit's status before continuing."
-        : "Consulte o status da edição original antes de continuar."
+      FlowCopy.editCheckBeforeContinuing.text(english: english)
     case .unavailable, .invalidInput:
       english
         ? "The edit is unavailable right now. No success was assumed."

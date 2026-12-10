@@ -49,7 +49,8 @@ struct FlowConversationModelTests {
         }, diagnostic)
       #expect(
         nodes.contains {
-          $0.identifier == "conversation.send" && $0.label == "Continue with the original report"
+          $0.identifier == "conversation.send"
+            && $0.label == FlowCopy.continueWithMessage.text(english: true)
         }, diagnostic)
       #expect(
         m.mealType == .cafe && m.composer == "original breakfast source" && m.pendingDraftID != nil)

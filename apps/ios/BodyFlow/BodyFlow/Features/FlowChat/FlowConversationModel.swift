@@ -166,6 +166,10 @@ final class FlowConversationModel {
   private(set) var queuedMetadata: [UUID] = []
   private(set) var failure: FlowConversationFailure?
   private(set) var savedEffectRevision: UInt64 = 0
+  /// Advances only when a new message of this session is recorded (meal or
+  /// activity). Edits, undo, replies and history reads never move it; it
+  /// drives the success haptic and burst.
+  private(set) var registrationRevision: UInt64 = 0
   private(set) var authoritySuspensionRevision: UInt64 = 0
   var acceptedIdentity: ConversationCommandContext.Identity? {
     hasCurrentScope ? context?.identity : nil
@@ -699,11 +703,35 @@ final class FlowConversationModel {
       }
       try await lifecycle.validate(expectedLease)
     }
-    let history = try await MobileConversationHistoryRepository.scoped(
-      transport: transport, lifecycle: lifecycle, lease: lease, feedbackPresentation: neutralIntakeEnabled ? .v2 : nil)
-    let controller = try await ConversationMealCommandController.open(
-      transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault,
-      expectedLease: lease)
+    // The neutral controller checks the same lease and session on its own,
+    // so it opens alongside the rest instead of after it. Until it is handed
+    // to its model, every failure below closes it.
+    let neutralOpening: Task<ConversationNeutralIntakeController, any Error>? =
+      neutralIntakeEnabled
+      ? Task {
+        try await ConversationNeutralIntakeController.open(
+          transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault,
+          expectedLease: lease)
+      } : nil
+    var neutralHandedOff = false
+    func discardNeutralOpening() async {
+      guard !neutralHandedOff, let neutralOpening else { return }
+      neutralHandedOff = true
+      neutralOpening.cancel()
+      if let opened = try? await neutralOpening.value { await opened.close() }
+    }
+    let history: MobileConversationHistoryRepository
+    let controller: ConversationMealCommandController
+    do {
+      history = try await MobileConversationHistoryRepository.scoped(
+        transport: transport, lifecycle: lifecycle, lease: lease, feedbackPresentation: neutralIntakeEnabled ? .v2 : nil)
+      controller = try await ConversationMealCommandController.open(
+        transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault,
+        expectedLease: lease)
+    } catch {
+      await discardNeutralOpening()
+      throw error
+    }
     let model = FlowConversationModel(
       controller: controller, lifecycle: lifecycle, lease: lease, media: media, history: history,
       historyPageSize: historyPageSize, historyVersion: historyVersion)
@@ -780,15 +808,22 @@ final class FlowConversationModel {
         }
       }
       if neutralIntakeEnabled {
-        guard let current = model.context else { throw ConversationOutboxError.invalidServerObservation }
-        model.neutralIntake = try await FlowNeutralIntakeModel.open(transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault, expectedLease: lease, parentIdentity: current.identity,
+        guard let current = model.context, let neutralOpening else { throw ConversationOutboxError.invalidServerObservation }
+        neutralHandedOff = true
+        let neutralController = try await neutralOpening.value
+        model.neutralIntake = try await FlowNeutralIntakeModel.open(transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault, expectedLease: lease, opened: neutralController, parentIdentity: current.identity,
           parentIsCurrent: { [weak model] identity in model?.hasCurrentScope == true && model?.context?.identity == identity },
           mediaService: model.mediaService, mediaStaging: media?.staging, originalFileWorker: media?.originalFileWorker ?? ConversationOriginalFileWorker(),
           onWorkSettled: { [weak model] in
             guard let model, model.deferredConversationRefresh else { return }
             await model.refreshConversation()
           },
-          onFactualEffect: { [weak model] in guard let model, model.hasCurrentScope else { return }; model.savedEffectRevision &+= 1 })
+          onFactualEffect: { [weak model] in
+            guard let model, model.hasCurrentScope else { return }
+            model.savedEffectRevision &+= 1
+            model.registrationRevision &+= 1
+          })
+        model.neutralIntake?.parentIsAlive = { [weak model] in model?.isClosed == false }
         if linkedReplies {
           let origins = try await MobileConversationIntakeRepository.scoped(transport: transport, lease: lease)
           model.mealQuestionOrigins = .init(repository: origins, lifecycle: lifecycle)
@@ -801,6 +836,7 @@ final class FlowConversationModel {
       opened = true
       return model
     } catch {
+      await discardNeutralOpening()
       await model.close()
       throw error
     }
@@ -1796,9 +1832,13 @@ final class FlowConversationModel {
     if hasCurrentScope {
       if let identity = context?.identity { neutralIntake?.acceptParent(identity) }
       await loadConversationContent()
+    } else {
+      // The check did not bring the scope back: stop showing the last frame.
+      neutralIntake?.dropFrozenFrame()
     }
   }
   func resumeConversationView() async {
+    defer { neutralIntake?.resumeAutomaticCheck() }
     // Returning from another tab does not invalidate the authenticated scope.
     // Keep it while refreshing the transcript so existing rows stay visible.
     guard historyVersion == .v3, hasCurrentScope, neutralIntake?.isWorking != true else {
@@ -2020,6 +2060,17 @@ final class FlowConversationModel {
       try await self.controller.holdForLocalReset(
         commandID: commandID, publish: self.publisher(for: id))
     }
+  }
+  /// Leaving the conversation (another tab) pauses only its reads. A send in
+  /// progress — text, photo upload or photo processing, or a legacy report —
+  /// keeps going and settles by itself; coming back shows its result. Logout
+  /// and account change still cancel everything through `invalidateSynchronously`.
+  func pauseReadsForDisappear() {
+    neutralIntake?.pauseAutomaticCheck()
+    parentQuestionRequests.removeAll()
+    parentQuestionReads.removeAll()
+    mealQuestionOrigins?.cancel()
+    unifiedHistory.cancel()
   }
   func cancelTransientWork() {
     parentQuestionRequests.removeAll()

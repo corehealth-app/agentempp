@@ -60,14 +60,12 @@ struct FlowConversationCaptureView: View {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
         Text(
           presentation.neutral
-            ? (english ? "Attach to Flow" : "Anexar ao Flow")
-            : (english ? "Attach a meal report" : "Anexar relato de refeição")
+            ? (FlowCopy.attachToFlow.text(english: english))
+            : (FlowCopy.attachToMeal.text(english: english))
         )
         .font(BodyFlowTypography.cardTitle)
         Text(
-          english
-            ? "Review your message and send when ready. Only a clear report with enough information can be recorded."
-            : "Revise sua mensagem e envie quando estiver pronta. Somente um relato claro e com as informações necessárias pode ser registrado."
+          FlowCopy.captureExplanation.text(english: english)
         )
         .foregroundStyle(BodyFlowColor.secondaryText)
         if presentation.choice == .recording {

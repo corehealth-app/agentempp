@@ -68,13 +68,6 @@ struct FlowConversationMealPlacementView: View {
   }
 
   private func label(_ type: ConversationMealCommand.MealType) -> String {
-    switch type {
-    case .cafe: english ? "Breakfast" : "Café da manhã"
-    case .almoco: english ? "Lunch" : "Almoço"
-    case .lanche: english ? "Snack" : "Lanche"
-    case .jantar: english ? "Dinner" : "Jantar"
-    case .ceia: english ? "Supper" : "Ceia"
-    case .outro: english ? "Other" : "Outra"
-    }
+    FlowCopy.meal(type, english: english)
   }
 }

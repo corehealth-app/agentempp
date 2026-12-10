@@ -266,8 +266,10 @@ actor ConversationMealMediaService {
   private func poll(
     _ media: MobileConversationMediaRepository, assetID: UUID, photoKind: MediaUploadKind
   ) async throws {
-    for index in 0..<maximumPolls {
-      if index > 0 { try await clock.sleep(for: pollInterval) }
+    let delays = ConversationMediaPollSchedule.delays(
+      maximumInterval: pollInterval, maximumPolls: maximumPolls)
+    for index in 0...delays.count {
+      if index > 0 { try await clock.sleep(for: delays[index - 1]) }
       try cancellation.check()
       try Task.checkCancellation()
       let value = try await media.asset(id: assetID.uuidString.lowercased())
@@ -436,5 +438,33 @@ private final class ConversationMediaCancellation: @unchecked Sendable {
       return values
     }
     for cancel in values { cancel() }
+  }
+}
+
+/// Reads of a photo being processed start close together and slow down:
+/// 0.4 s, 0.6 s, 0.9 s, 1.35 s, then `maximumInterval` (1.5 s). Most photos
+/// are read in a few seconds, so the first answer arrives sooner; the total
+/// wait is never shorter than the old fixed budget of
+/// `maximumInterval × (maximumPolls − 1)`. Only GETs; nothing is re-sent.
+enum ConversationMediaPollSchedule {
+  static let firstInterval: Duration = .milliseconds(400)
+  static let growth = 1.5
+
+  /// The sleeps between consecutive reads (one fewer than the reads).
+  static func delays(maximumInterval: Duration, maximumPolls: Int) -> [Duration] {
+    guard maximumPolls > 1 else { return [] }
+    guard maximumInterval > .zero else {
+      return Array(repeating: .zero, count: maximumPolls - 1)
+    }
+    let budget = maximumInterval * (maximumPolls - 1)
+    var delays: [Duration] = []
+    var total: Duration = .zero
+    var next = min(firstInterval, maximumInterval)
+    while total < budget {
+      delays.append(next)
+      total += next
+      next = min(next * growth, maximumInterval)
+    }
+    return delays
   }
 }

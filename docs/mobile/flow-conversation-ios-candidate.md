@@ -112,3 +112,55 @@ Independent-review product rules are implemented as follows:
 The separate encrypted edit store/session core is present. Actual edit HTTP,
 controller, replay/ACK composition and Save/Undo UI still require qualification,
 as do linked clarification and release activation. No route or flag is enabled.
+
+## Conversa mais rápida (Entregas 1 e 2 do app, 09/12/2026)
+
+O que mudou para a pessoa e as garantias que continuam valendo.
+
+**Bolha na hora.** Ao tocar em enviar, a frase aparece como bolha de saída
+antes da resposta do servidor (`FlowNeutralIntakeModel.sendingLine`). A
+linha de espera diz em que passo o envio está: "Enviando…", "Enviando foto…",
+"Lendo a foto…", "Flow está analisando…"; aos 8 s, "Ainda analisando, só mais
+um pouco…"; aos 30 s, avisa que a mensagem está guardada e não se perde
+(`sendStage`, `FlowCopy.sendStage`). A bolha some no logout e na troca de
+conta, e não é permissão para enviar nada.
+
+**Quadro congelado.** Enquanto a sessão é verificada, as linhas que estavam
+na tela continuam lá, sem botões (`isFrozen`). Só valem para a mesma conta.
+O quadro não mostra comentário clínico (só fatos e as palavras da pessoa) e
+some assim que a sessão é revogada. Ele cai quando a verificação termina,
+quando ela não devolve o acesso
+(`dropFrozenFrame`), na troca de conta (`acceptParent`) e no logout
+(`invalidateSynchronously`).
+
+**Conferência automática.** Uma mensagem de resultado desconhecido (enviada
+sem resposta, ou com `unknownOutcome`) é conferida sozinha em 2, 4, 8, 15, 30
+e 60 s. É só a reconciliação de leitura: o GET da mensagem, reaproveitando o
+acesso já aceito enquanto ele vale (sem esconder a tela); se não houver
+acesso válido, faz antes o GET da sessão, como a conferência manual
+(`reconcileKeepingScope`).
+Nunca envia, reenvia ou continua: "Tentar de novo" segue sendo um toque da
+pessoa, depois de uma leitura que prove ausência. Mensagens na fila, retidas,
+não registradas ou já resolvidas não são conferidas. A conferência não troca
+o aviso de erro que a pessoa está lendo (só apaga um aviso de conexão
+depois de chegar ao servidor), para na troca de conta, no logout e na sessão
+revogada, e pausa quando a pessoa sai da conversa. Quando as tentativas
+acabam, o botão manual "Ver se já foi registrada" volta.
+
+**Menos espera.** Trocar de aba não cancela o envio (só pausa leituras). As
+cópias do transporte com limite de resposta maior usam a mesma conexão. A
+leitura da foto pergunta em intervalos curtos (0,4 s subindo até 1,5 s, com o
+mesmo prazo total). O controle da entrada neutra abre em paralelo com o resto
+da conversa e é fechado em qualquer falha da abertura. Com páginas antigas
+abertas, a atualização do histórico lê só a página mais nova e mantém as
+antigas, desde que ela ainda alcance a mensagem mais nova da tela; se não
+alcançar, lê tudo como antes, com as mesmas travas de pino. As miniaturas de
+foto ficam num cache só em memória, esvaziado no segundo plano, no logout e
+na troca de conta (uma leitura iniciada antes não volta a preencher o cache).
+A lista preguiçosa (`LazyVStack`) ficou para depois: com as seis listas atuais
+ela mantém vivo o carregador da abertura fora da tela; entra junto com a
+transcrição única da Entrega 3.
+
+**Linguagem.** As frases da conversa ficam em `FlowCopy.swift`. Um teste
+proíbe na tela "original", "relato", "factual" e "protegid", e datas no
+formato 2026-12-07; dias e refeições usam `BodyFlowDisplayFormat`.

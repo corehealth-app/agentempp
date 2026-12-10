@@ -19,9 +19,9 @@ struct FlowNeutralIntakeComposerContent: View {
     @Bindable var model = model
     VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
       if !model.isWorking, let held = model.heldOriginalIntakeID {
-        Text(english ? "This attachment will not be sent." : "Este anexo não será enviado.")
+        Text(FlowCopy.attachmentNotSent.text(english: english))
         Button(
-          english ? "Discard preserved attachment" : "Descartar anexo preservado",
+          FlowCopy.discardKeptAttachment.text(english: english),
           role: .destructive
         ) {
           Task { await model.discardUnsent(intakeID: held) }
@@ -30,11 +30,11 @@ struct FlowNeutralIntakeComposerContent: View {
       if !model.isWorking, let original = model.activePreparedIntakeID {
         HStack {
           if model.preparedInput != nil {
-            Button(english ? "Check message" : "Ver mensagem") {
+            Button(FlowCopy.checkMessage.text(english: english)) {
               Task { await model.reconcile(intakeID: original) }
             }
           }
-          Button(english ? "Discard unsent" : "Descartar não enviado", role: .destructive) {
+          Button(FlowCopy.discardUnsentShort.text(english: english), role: .destructive) {
             Task { await model.discardUnsent(intakeID: original) }
           }
         }
@@ -55,11 +55,11 @@ struct FlowNeutralIntakeComposerContent: View {
           }
           Label(
             attachment.staged.kind == .audioNote
-              ? (english ? "Audio attached" : "Áudio anexado")
-              : (english ? "Photo attached" : "Foto anexada"),
+              ? (FlowCopy.audioAttached.text(english: english))
+              : (FlowCopy.photoAttached.text(english: english)),
             systemImage: attachment.staged.kind == .audioNote ? "waveform" : "photo")
           Spacer()
-          Button(english ? "Remove" : "Remover") { Task { await model.removeAttachment() } }
+          Button(FlowCopy.remove.text(english: english)) { Task { await model.removeAttachment() } }
             .disabled(model.isWorking || model.isComposerLocked)
         }
         .task(id: attachment.id) {
@@ -75,12 +75,12 @@ struct FlowNeutralIntakeComposerContent: View {
           Menu {
             if model.captureContext != nil {
               if capture.camera.isAvailable() {
-                Button(english ? "Take photo" : "Tirar foto", systemImage: "camera") {
+                Button(FlowCopy.takePhoto.text(english: english), systemImage: "camera") {
                   choose(.camera)
                 }
               }
-              Button(english ? "Photo library" : "Galeria", systemImage: "photo") { choose(.gallery) }
-              Button(english ? "Choose audio" : "Selecionar áudio", systemImage: "waveform") {
+              Button(FlowCopy.photoLibrary.text(english: english), systemImage: "photo") { choose(.gallery) }
+              Button(FlowCopy.chooseAudio.text(english: english), systemImage: "waveform") {
                 choose(.audioFile)
               }
             }
@@ -99,7 +99,7 @@ struct FlowNeutralIntakeComposerContent: View {
               .monospacedDigit()
               .foregroundStyle(BodyFlowColor.accent)
             Spacer(minLength: 0)
-            Text(english ? "Swipe left to cancel" : "Deslize para cancelar")
+            Text(FlowCopy.swipeToCancel.text(english: english))
               .font(BodyFlowTypography.caption)
           }
           .frame(maxWidth: .infinity, minHeight: 44)
@@ -108,14 +108,14 @@ struct FlowNeutralIntakeComposerContent: View {
           Text(verbatim: model.composer).frame(maxWidth: .infinity, alignment: .leading)
         } else {
           TextField(
-            english ? "Message to Flow" : "Mensagem ao Flow", text: $model.composer,
+            FlowCopy.messageToFlow.text(english: english), text: $model.composer,
             axis: .vertical
           )
           .lineLimit(1...5).focused($focused)
           .padding(BodyFlowSpacing.sm)
           .frame(minHeight: 44)
           .background(BodyFlowColor.background, in: RoundedRectangle(cornerRadius: 16))
-          .accessibilityLabel(english ? "Message to Flow" : "Mensagem ao Flow")
+          .accessibilityLabel(FlowCopy.messageToFlow.text(english: english))
           .accessibilityIdentifier(
             "conversation.neutral.composer")
         }
@@ -131,7 +131,7 @@ struct FlowNeutralIntakeComposerContent: View {
             Image(systemName: "paperplane.fill")
           }
           .buttonStyle(BodyFlowButtonStyle(role: .primary, isCompact: true)).disabled(!model.canSubmit)
-          .accessibilityLabel(english ? "Send message" : "Enviar mensagem")
+          .accessibilityLabel(FlowCopy.sendMessageAccessibility.text(english: english))
           .accessibilityIdentifier("conversation.neutral.send")
         }
       }
@@ -147,13 +147,13 @@ struct FlowNeutralIntakeComposerContent: View {
       .onChange(of: focused, initial: true) { _, value in focusChanged(value) }
   }
   private var attachmentMenuLabel: String {
-    if model.captureContext != nil { return english ? "Attach photo or audio" : "Anexar foto ou áudio" }
-    return english ? "Attachments unavailable" : "Anexos indisponíveis"
+    if model.captureContext != nil { return FlowCopy.attachPhotoOrAudio.text(english: english) }
+    return FlowCopy.attachmentsUnavailable.text(english: english)
   }
   private var mealContextPicker: some View {
     @Bindable var model = model
-    return Picker(english ? "Meal" : "Refeição", selection: $model.mealTypeHint) {
-      Text(english ? "No meal hint" : "Sem indicação de refeição")
+    return Picker(FlowCopy.meal.text(english: english), selection: $model.mealTypeHint) {
+      Text(FlowCopy.noMealHint.text(english: english))
         .tag(nil as ConversationMealCommand.MealType?)
       ForEach(ConversationMealCommand.MealType.allCases, id: \.self) {
         Text(mealName($0)).tag(Optional($0))
@@ -165,14 +165,7 @@ struct FlowNeutralIntakeComposerContent: View {
     captureAction(choice)
   }
   private func mealName(_ value: ConversationMealCommand.MealType) -> String {
-    switch value {
-    case .cafe: english ? "Breakfast" : "Café da manhã"
-    case .almoco: english ? "Lunch" : "Almoço"
-    case .lanche: english ? "Snack" : "Lanche"
-    case .jantar: english ? "Dinner" : "Jantar"
-    case .ceia: english ? "Supper" : "Ceia"
-    case .outro: english ? "Other" : "Outra"
-    }
+    FlowCopy.meal(value, english: english)
   }
 }
 
@@ -245,7 +238,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
                 verbatim: FlowConversationThreadEventPresentation.question(
                   question, english: english))
             }
-            Button(english ? "Answer Flow" : "Responder ao Flow") {
+            Button(FlowCopy.answerFlow.text(english: english)) {
               Task { await conversation.beginNeutralMealReply(intakeID: row.id) }
             }
             .disabled(!conversation.canReadNeutralMealQuestion(intakeID: row.id))
@@ -279,19 +272,26 @@ struct FlowNeutralIntakeTranscriptContent: View {
         }
         .id(FlowTranscriptPositioning.intakeAnchor(id))
       }
+      if let line = model.sendingLine, line.attachmentKind == nil, let text = line.text,
+        !model.pendingRows.contains(where: { $0.input.intakeID == line.intakeID }),
+        !model.savedRows.contains(where: { $0.id == line.intakeID }),
+        !model.terminalRows.contains(where: { $0.id == line.intakeID }),
+        !historicalOriginalIntakeIDs.contains(line.intakeID)
+      {
+        // The words appear on the tap, before the queue answers.
+        FlowChatBubble(outgoing: true) { Text(verbatim: text) }
+          .accessibilityIdentifier("conversation.neutral.sending")
+          .id(FlowTranscriptPositioning.intakeAnchor(line.intakeID))
+      }
       if model.heldCount > 0 {
         Text(
-          english
-            ? "Protected messages remain stored for their original account and period."
-            : "Mensagens protegidas continuam guardadas para a conta e o período originais."
+          FlowCopy.someMessagesKept.text(english: english)
         )
         .accessibilityIdentifier("conversation.neutral.held")
       }
       if model.offlineQueuedCount > 0 {
         Text(
-          english
-            ? "Original message stored on this device. Reconnect to verify its status."
-            : "Mensagem original guardada neste dispositivo. Conecte para consultar seu status."
+          FlowCopy.offlineMessageKept.text(english: english)
         )
         .accessibilityIdentifier("conversation.neutral.offline-queued")
       }
@@ -300,9 +300,12 @@ struct FlowNeutralIntakeTranscriptContent: View {
           .accessibilityIdentifier("conversation.neutral.failure")
       }
       if model.respondingIntakeID != nil {
-        FlowWaitingBubble(label: responseWaitLabel)
+        FlowSendStageBubble(model: model, english: english, fallback: responseWaitLabel)
       }
-    }.accessibilityIdentifier("conversation.neutral.transcript")
+    }
+    // During a session check the last rows stay on screen without actions.
+    .disabled(model.isFrozen)
+    .accessibilityIdentifier("conversation.neutral.transcript")
   }
 
   /// C4: "Revisar sugestão" opens the plan suggestion the Flow made (nothing
@@ -314,7 +317,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
       NavigationLink(
         value: AppRoute.planDraft(PlanDraftRoute(draftID: draft.id, origin: .flow))
       ) {
-        Label(english ? "Review suggestion" : "Revisar sugestão", systemImage: "doc.text.magnifyingglass")
+        Label(FlowCopy.reviewSuggestion.text(english: english), systemImage: "doc.text.magnifyingglass")
       }
       .buttonStyle(BodyFlowButtonStyle(role: .secondary))
       .accessibilityIdentifier("conversation.turn.draft")
@@ -324,9 +327,8 @@ struct FlowNeutralIntakeTranscriptContent: View {
     {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
         Text(
-          verbatim: english
-            ? "Swap \(edit.before) for \(edit.to)?" : "Trocar \(edit.before) por \(edit.to)?")
-        Button(english ? "Apply" : "Aplicar") {
+          verbatim: FlowCopy.swap(edit.before, for: edit.to, english: english))
+        Button(FlowCopy.apply.text(english: english)) {
           Task { await conversation.applyCorrection(edit) }
         }
         .buttonStyle(BodyFlowButtonStyle(role: .primary))
@@ -343,11 +345,12 @@ struct FlowNeutralIntakeTranscriptContent: View {
     let earlier = model.pendingRows.filter(isEarlierMessage)
     if !earlier.isEmpty {
       DisclosureGroup(
-        english ? "Earlier messages to review" : "Mensagens anteriores para revisar",
+        FlowCopy.earlierMessagesToReview.text(english: english),
         isExpanded: isExpanded
       ) {
         ForEach(earlier, id: \.input.intakeID) { pendingRow($0) }
       }
+      .disabled(model.isFrozen)
       .accessibilityIdentifier("conversation.neutral.restored-questions")
     }
   }
@@ -402,28 +405,33 @@ struct FlowNeutralIntakeTranscriptContent: View {
           if row.state == .queued && row.hold == nil {
             if !analysisFailed {
               Button(receivedAttachment
-                ? (english ? "Resume analysis" : "Retomar análise")
-                : (english ? "Send original" : "Enviar original")
+                ? (FlowCopy.resumeAnalysis.text(english: english))
+                : (FlowCopy.send.text(english: english))
               ) {
                 Task { await model.sendQueued(intakeID: row.input.intakeID) }
               }
               .buttonStyle(BodyFlowButtonStyle(role: .primary))
             }
             Button(receivedAttachment
-              ? (english ? "Remove from queue" : "Remover pendência")
-              : (english ? "Discard unsent" : "Descartar não enviado"),
+              ? (FlowCopy.removeFromQueue.text(english: english))
+              : (FlowCopy.discardUnsentShort.text(english: english)),
               role: .destructive
             ) {
               Task { await model.discardUnsent(intakeID: row.input.intakeID) }
             }
             .buttonStyle(BodyFlowButtonStyle(role: .destructive))
+          } else if model.isCheckingAutomatically(intakeID: row.input.intakeID) {
+            Text(FlowCopy.checkingIfItArrived.text(english: english))
+              .font(BodyFlowTypography.supporting)
+              .foregroundStyle(BodyFlowColor.secondaryText)
+              .accessibilityIdentifier("conversation.neutral.auto-check")
           } else {
             Button(reviewButtonLabel(row)) {
               Task { await model.reconcile(intakeID: row.input.intakeID) }
             }
             .buttonStyle(BodyFlowButtonStyle(role: .secondary))
             if model.canContinue(intakeID: row.input.intakeID) {
-              Button(english ? "Continue the same original" : "Continuar o mesmo original") {
+              Button(FlowCopy.retrySameMessage.text(english: english)) {
                 Task { await model.continueOriginal(intakeID: row.input.intakeID) }
               }
               .buttonStyle(BodyFlowButtonStyle(role: .primary))
@@ -432,7 +440,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
           }
         }
       }
-    }.disabled(model.isWorking).padding(BodyFlowSpacing.md)
+    }.disabled(model.isWorking || model.isFrozen).padding(BodyFlowSpacing.md)
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier(
         "conversation.neutral.pending.\(row.input.intakeID.uuidString.lowercased())")
@@ -440,9 +448,9 @@ struct FlowNeutralIntakeTranscriptContent: View {
 
   private var responseWaitLabel: String {
     if model.mediaPhase == .uploading || (model.mediaPhase == nil && model.attachment != nil) {
-      return english ? "Sending…" : "Enviando…"
+      return FlowCopy.stageSending.text(english: english)
     }
-    return english ? "Waiting for Flow…" : "Aguardando o Flow…"
+    return FlowCopy.stageAnalyzing.text(english: english)
   }
   private func source(_ input: FlowNeutralIntakeInput, sent: Bool = true) -> some View {
     FlowChatBubble(outgoing: true) {
@@ -467,40 +475,30 @@ struct FlowNeutralIntakeTranscriptContent: View {
     _ row: ConversationNeutralIntakeOutboxEntry, receivedAttachment: Bool, analysisFailed: Bool
   ) -> String {
     if row.hold == .dayClosed {
-      return english
-        ? "The diary for this day is closed. This message was not recorded."
-        : "O diário desse dia está fechado. Este envio não foi registrado."
+      return FlowCopy.dayClosed.text(english: english)
     }
     if let value = model.state(intakeID: row.input.intakeID) { return status(value) }
     if row.hold == .notRecorded { return clarificationStatus }
     if analysisFailed {
-      return english
-        ? "I couldn't analyze this attachment. You can send another one or tell me in a message."
-        : "Não consegui analisar este anexo. Você pode mandar outro ou me contar por texto."
+      return FlowCopy.attachmentAnalysisFailed.text(english: english)
     }
     if receivedAttachment && row.state == .queued {
-      return english
-        ? "Attachment received. No entry has been recorded yet."
-        : "Anexo recebido. O registro ainda está pendente."
+      return FlowCopy.attachmentReceivedPending.text(english: english)
     }
     return row.state == .queued
-      ? (english ? "Stored and not dispatched." : "Guardado e ainda não enviado.")
-      : (english
-        ? "Not sure the message arrived. Check if it was recorded."
-        : "Não sei se a mensagem chegou. Confira se foi registrada.")
+      ? (FlowCopy.storedAndNotSent.text(english: english))
+      : (FlowCopy.notSureItArrived.text(english: english))
   }
   private var clarificationStatus: String {
-    english
-      ? "Tell me a little more about this message."
-      : "Pode me contar um pouco mais sobre essa mensagem?"
+    FlowCopy.tellMeMore.text(english: english)
   }
   private func reviewButtonLabel(_ row: ConversationNeutralIntakeOutboxEntry) -> String {
-    if row.hold == .notRecorded { return english ? "Resume message" : "Retomar mensagem" }
-    return english ? "Check if it was recorded" : "Ver se já foi registrada"
+    if row.hold == .notRecorded { return FlowCopy.resumeMessage.text(english: english) }
+    return FlowCopy.checkIfRecorded.text(english: english)
   }
   private func status(_ value: FlowNeutralIntakeResponseSnapshot) -> String {
     if value.reason == "conversation_reply_pending" {
-      return english ? "Flow is preparing a reply." : "O Flow está preparando uma resposta."
+      return FlowCopy.preparingReply.text(english: english)
     }
     switch value.deliveryState {
     case .notRecorded:
@@ -509,59 +507,35 @@ struct FlowNeutralIntakeTranscriptContent: View {
       if let explanation = FlowConversationJournalV3Presentation.notRecordedReason(
         reason, english: english)
       { return explanation }
-      return english
-        ? "This message did not record a meal or activity."
-        : "Esta mensagem não registrou refeição nem atividade."
+      return FlowCopy.didNotRecordAnything.text(english: english)
     case .clarificationRequired:
       return clarificationStatus
     case .needsReply:
-      return english
-        ? "Flow needs an answer. No registration was confirmed."
-        : "O Flow precisa de uma resposta. Nenhum registro foi confirmado."
+      return FlowCopy.needsAnswer.text(english: english)
     case .held:
-      return english
-        ? "Original preserved. Registration is not confirmed."
-        : "Sua mensagem está guardada. O registro ainda não foi confirmado."
+      return FlowCopy.messageKeptNotConfirmed.text(english: english)
     case .absent:
-      return english
-        ? "No registration was found for this original."
-        : "Não encontrei registro para esta mensagem."
+      return FlowCopy.noRecordFound.text(english: english)
     case .pending, .unconfirmed:
-      return english
-        ? "Waiting for the record to be confirmed."
-        : "Aguardando a confirmação do registro."
+      return FlowCopy.waitingRecordConfirmation.text(english: english)
     }
   }
   private func failureText(_ failure: ConversationNeutralIntakeFailure) -> String {
     switch failure {
     case .offline:
-      english
-        ? "Connection interrupted. The original message is preserved."
-        : "Sem conexão. Sua mensagem está guardada."
+      FlowCopy.neutralOffline.text(english: english)
     case .storage:
-      english
-        ? "Protected storage is unavailable or full. The original text is preserved."
-        : "O espaço do aparelho está cheio ou indisponível. Seu texto continua aqui."
+      FlowCopy.neutralStorage.text(english: english)
     case .changed:
-      english
-        ? "The original account or period changed. No new delivery is authorized."
-        : "A conta ou o dia mudou. Esta mensagem não será enviada de novo."
+      FlowCopy.neutralChanged.text(english: english)
     case .rateLimited:
-      english
-        ? "Please wait before checking this original again."
-        : "Aguarde um pouco antes de conferir de novo."
+      FlowCopy.neutralWait.text(english: english)
     case .invalidInput:
-      english
-        ? "Write a valid report of up to 2,000 characters."
-        : "Escreva um relato válido de até 2.000 caracteres."
+      FlowCopy.neutralInvalid.text(english: english)
     case .reconciliationRequired:
-      english
-        ? "Check the original status before continuing."
-        : "Confira se a mensagem foi registrada antes de continuar."
+      FlowCopy.neutralCheckBeforeContinuing.text(english: english)
     case .unavailable:
-      english
-        ? "Confirmation is unavailable. The original delivery is preserved."
-        : "Não consegui confirmar agora. Sua mensagem está guardada."
+      FlowCopy.neutralUnavailable.text(english: english)
     }
   }
 }
@@ -615,11 +589,13 @@ struct FlowNeutralIntakeSavedContent: View {
   private func extraWorkoutFacts(_ saved: SavedConversationWorkoutCommandResultSnapshot) -> some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
       Label(
-        english ? "Activity recorded" : "Atividade registrada", systemImage: "checkmark.circle.fill"
+        FlowCopy.activityRecorded.text(english: english), systemImage: "checkmark.circle.fill"
       ).font(BodyFlowTypography.headline)
-      Text(verbatim: "\(saved.activity.workoutType) · \(saved.activity.durationMin) min")
+      Text(
+        verbatim: FlowCopy.workout(
+          saved.activity.workoutType, minutes: saved.activity.durationMin, english: english))
       if let energy = saved.activity.estimatedKcal {
-        Text(english ? "Estimated expenditure: \(energy) kcal" : "Gasto estimado: \(energy) kcal")
+        Text(FlowCopy.estimatedExpenditure(energy, english: english))
       }
     }
     .accessibilityIdentifier("conversation.neutral.extra-workout.\(saved.commandID.uuidString.lowercased())")
@@ -631,24 +607,28 @@ struct FlowNeutralIntakeSavedContent: View {
       switch row.acknowledgement {
       case .meal(let saved):
         Label(
-          english ? "Meal recorded" : "Refeição registrada", systemImage: "checkmark.circle.fill"
+          FlowCopy.mealRecorded.text(english: english), systemImage: "checkmark.circle.fill"
         ).font(BodyFlowTypography.headline)
-        Text(verbatim: saved.receipt.localDate)
+        if let day = FlowCopy.day(saved.receipt.localDate, english: english) {
+          Text(verbatim: day)
+        }
       case .workout(let saved):
         Label(
-          english ? "Activity recorded" : "Atividade registrada",
+          FlowCopy.activityRecorded.text(english: english),
           systemImage: "checkmark.circle.fill"
         ).font(BodyFlowTypography.headline)
-        Text(verbatim: saved.activity.workoutType)
-        Text("\(saved.activity.durationMin) min")
+        Text(verbatim: FlowCopy.workout(saved.activity.workoutType, english: english))
+        Text(verbatim: "\(saved.activity.durationMin) min")
         // This is a factual estimate on the receipt, independent of guidance
         // and the food budget. A missing estimate has no numerical value.
         if compact, let energy = saved.activity.estimatedKcal {
-          Text(english ? "Estimated expenditure: \(energy) kcal" : "Gasto estimado: \(energy) kcal")
+          Text(FlowCopy.estimatedExpenditure(energy, english: english))
         } else if saved.activity.estimatedKcal == nil {
-          Text(english ? "Estimated expenditure unavailable" : "Gasto estimado indisponível")
+          Text(FlowCopy.expenditureUnavailable.text(english: english))
         }
-        Text(verbatim: saved.registration.localDate)
+        if let day = FlowCopy.day(saved.registration.localDate, english: english) {
+          Text(verbatim: day)
+        }
       }
       if let feedback = row.feedback {
         ConversationFeedbackPresentationView(feedback: feedback)
@@ -658,5 +638,24 @@ struct FlowNeutralIntakeSavedContent: View {
       .background(BodyFlowColor.color(.backgroundSecondary), in: RoundedRectangle(cornerRadius: 20))
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("conversation.neutral.saved.\(row.id.uuidString.lowercased())")
+  }
+}
+
+/// The waiting line of the current send: what is happening now, then a
+/// patience line at 8 s and 30 s. Presentation only.
+struct FlowSendStageBubble: View {
+  let model: FlowNeutralIntakeModel
+  let english: Bool
+  let fallback: String
+
+  var body: some View {
+    if let stage = model.sendStage, let start = model.sendStartedAt {
+      TimelineView(.periodic(from: .now, by: 1)) { _ in
+        FlowWaitingBubble(
+          label: FlowCopy.sendStage(stage, elapsed: ContinuousClock.now - start, english: english))
+      }
+    } else {
+      FlowWaitingBubble(label: fallback)
+    }
   }
 }

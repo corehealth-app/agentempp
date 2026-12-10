@@ -21,7 +21,7 @@ struct FlowConversationMealQuestionOriginsContent: View {
             switch origin.source {
             case .text(let text): Text(verbatim: text)
             case .media(let caption):
-              Text(english ? "Report with an attachment" : "Relato com anexo")
+              Text(FlowCopy.messageWithAttachment.text(english: english))
               if let caption { Text(verbatim: caption) }
             }
             Button(english ? "Resume this message" : "Retomar esta mensagem") {
@@ -32,7 +32,7 @@ struct FlowConversationMealQuestionOriginsContent: View {
           }.padding(BodyFlowSpacing.sm)
         }
         if origins.unavailable {
-          Text(english ? "Previous reports are unavailable right now." : "Não foi possível consultar os relatos anteriores agora.")
+          Text(FlowCopy.couldNotLoadEarlierMessages.text(english: english))
           Button(english ? "Try again" : "Tentar novamente") {
             Task { await model.loadMealQuestionOrigins() }
           }.accessibilityIdentifier("conversation.origins.retry")
@@ -42,10 +42,10 @@ struct FlowConversationMealQuestionOriginsContent: View {
             Task { await model.loadMealQuestionOrigins(reset: false) }
           } label: {
             HStack(spacing: BodyFlowSpacing.sm) {
-              Text(english ? "Check older reports" : "Consultar relatos mais antigos")
+              Text(FlowCopy.seeOlderMessages.text(english: english))
               if origins.isLoadingMore {
                 ProgressView().controlSize(.mini)
-                  .accessibilityLabel(english ? "Loading earlier reports" : "Carregando relatos anteriores")
+                  .accessibilityLabel(FlowCopy.loadingEarlierMessagesShort.text(english: english))
                   .accessibilityIdentifier("conversation.origins.loading")
               }
             }

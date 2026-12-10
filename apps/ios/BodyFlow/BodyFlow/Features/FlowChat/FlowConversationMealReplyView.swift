@@ -15,7 +15,7 @@ import SwiftUI
         Text(verbatim: FlowConversationThreadEventPresentation.question(question, english: english))
           .font(BodyFlowTypography.headline).accessibilityIdentifier("conversation.reply.question")
         if model.isLocked {
-          Text(english ? "Original answer preserved" : "Resposta original preservada")
+          Text(FlowCopy.answerKept.text(english: english))
             .font(BodyFlowTypography.cardTitle)
           if question.kind == "food_name" {
             Text(verbatim: FoodDisplayLocalization.name(model.amountText, english: english))
@@ -66,9 +66,7 @@ import SwiftUI
             }
           if question.quantityReference != nil && !inline {
             Text(
-              english
-                ? "Flow will use the original food's portion reference."
-                : "O Flow usará a referência de porção do alimento original."
+              FlowCopy.flowUsesPortionReference.text(english: english)
             )
             .foregroundStyle(BodyFlowColor.secondaryText)
           }
@@ -107,7 +105,7 @@ import SwiftUI
         if !model.isLocked || model.canSubmit {
           Button(
             model.isLocked
-              ? (english ? "Continue the original answer" : "Continuar resposta original")
+              ? (FlowCopy.continueAnswer.text(english: english))
               : (english ? "Send answer" : "Enviar resposta")
           ) { Task { await model.submit(language: language) } }
           .disabled(!model.canSubmit).buttonStyle(.borderedProminent).accessibilityIdentifier(
@@ -119,7 +117,7 @@ import SwiftUI
           }.accessibilityIdentifier("conversation.reply.reconcile")
         }
         if model.canResume {
-          Button(english ? "Resume the original answer" : "Retomar resposta original") {
+          Button(FlowCopy.resumeAnswer.text(english: english)) {
             Task { await model.resume() }
           }.accessibilityIdentifier("conversation.reply.resume")
         }
@@ -130,9 +128,7 @@ import SwiftUI
         }
         if !inline {
           Text(
-            english
-              ? "Your original report stays preserved. This answer is linked to its question."
-              : "Sua mensagem continua guardada. Esta resposta vai junto com a pergunta."
+            FlowCopy.answerGoesWithQuestion.text(english: english)
           )
           .foregroundStyle(BodyFlowColor.secondaryText)
         }
@@ -157,41 +153,26 @@ import SwiftUI
     }
   }
   private func mealLabel(_ value: ConversationMealCommand.MealType) -> String {
-    switch value {
-    case .cafe: english ? "Breakfast" : "Café da manhã"
-    case .almoco: english ? "Lunch" : "Almoço"
-    case .lanche: english ? "Snack" : "Lanche"
-    case .jantar: english ? "Dinner" : "Jantar"
-    case .ceia: english ? "Late meal" : "Ceia"
-    case .outro: english ? "Other meal" : "Outra refeição"
-    }
+    FlowCopy.meal(value, english: english)
   }
   private func failureText(_ value: FlowConversationFailure) -> String {
     switch value {
     case .storage:
-      english
-        ? "The protected answer could not be stored. Its original content is preserved."
-        : "Não foi possível guardar a resposta protegida. O conteúdo original está preservado."
+      FlowCopy.answerStorage.text(english: english)
     case .offline:
-      english
-        ? "Connection unavailable. Check the original answer's status when connected."
-        : "Sem conexão. Consulte o status da resposta original quando estiver conectado."
+      FlowCopy.answerOffline.text(english: english)
     case .rateLimited:
       english
         ? "Please wait before checking the answer again."
         : "Aguarde antes de consultar a resposta novamente."
     case .changed:
-      english
-        ? "The meal context changed. Your original answer remains protected."
-        : "O contexto da refeição mudou. Sua resposta original permanece protegida."
+      FlowCopy.answerChanged.text(english: english)
     case .invalidInput:
       english
         ? "Enter a valid quantity or select the meal."
         : "Informe uma quantidade válida ou selecione a refeição."
     case .reconciliationRequired, .unavailable:
-      english
-        ? "Confirmation is unavailable. Your original answer is preserved; check its status."
-        : "A confirmação está indisponível. Sua resposta original está preservada; consulte o status."
+      FlowCopy.answerUnavailable.text(english: english)
     }
   }
 }
@@ -207,10 +188,7 @@ import SwiftUI
           english
             ? "Meal recorded" : "Refeição registrada"
         ).font(BodyFlowTypography.headline)
-        Text(
-          english
-            ? "Historical registration (\(receipt.localDate))."
-            : "Registro histórico (\(receipt.localDate)).")
+        Text(verbatim: FlowCopy.recordedOn(receipt.localDate, english: english) + ".")
         if let feedback { ConversationFeedbackPresentationView(feedback: feedback) }
         Text(
           english
@@ -251,9 +229,7 @@ import SwiftUI
       }
     } message: {
       Text(
-        english
-          ? "This answer was never sent. Its protected content will be removed from this device."
-          : "Esta resposta nunca foi enviada. O conteúdo protegido será removido deste aparelho.")
+        FlowCopy.unsentAnswerWillBeErased.text(english: english))
     }
   }
 }

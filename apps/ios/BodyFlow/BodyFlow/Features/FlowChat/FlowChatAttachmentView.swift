@@ -13,7 +13,10 @@ struct FlowChatMediaPreview: Sendable {
     let thumbnail: CGImage?
     if staged.kind == .audioNote {
       thumbnail = nil
+    } else if let cached = FlowChatThumbnailCache.shared.image(for: staged.fileURL) {
+      thumbnail = cached
     } else {
+      let generation = FlowChatThumbnailCache.shared.generation
       thumbnail = await Task.detached(priority: .utility) {
         guard let source = CGImageSourceCreateWithURL(
           staged.fileURL as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
@@ -26,6 +29,9 @@ struct FlowChatMediaPreview: Sendable {
             kCGImageSourceThumbnailMaxPixelSize: 540,
           ] as CFDictionary)
       }.value
+      if let thumbnail {
+        FlowChatThumbnailCache.shared.store(thumbnail, for: staged.fileURL, generation: generation)
+      }
     }
     return .init(kind: staged.kind, duration: staged.duration, thumbnail: thumbnail)
   }

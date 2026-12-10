@@ -23,6 +23,17 @@ struct FlowNeutralIntakeExtraWorkout: Identifiable, Sendable {
   var id: UUID { saved.commandID }
 }
 
+/// The outgoing bubble of a message being sent, shown from the tap until the
+/// same intake appears in the queue, the saved rows or the history. Only the
+/// person's own words (or the kind of attachment) of the current account;
+/// never a grant to send, retry or record anything.
+struct FlowSendingLine: Equatable, Sendable {
+  let intakeID: UUID
+  let text: String?
+  let attachmentKind: MediaUploadKind?
+  let attachmentDuration: TimeInterval?
+}
+
 /// Recent readonly decision, not queued work or a replacement for remote history.
 struct FlowNeutralIntakeTerminalRow: Identifiable, Sendable {
   let input: FlowNeutralIntakeInput
@@ -81,6 +92,32 @@ final class FlowNeutralIntakeModel {
   private var queuedIDs: Set<UUID> = []
   private var failedMediaAnalysisIDs: Set<UUID> = []
   private var task: Task<Void, Never>?
+  /// The rows that were on screen when a session check began. Shown frozen
+  /// and without actions only while that check runs for the same account;
+  /// dropped on account change, logout, close, or when the check ends.
+  private struct FrozenFrame {
+    let identity: ConversationCommandContext.Identity
+    let entries: [ConversationNeutralIntakeOutboxEntry]
+    let records: [FlowNeutralIntakeSavedRow]
+    let terminal: [FlowNeutralIntakeTerminalRow]
+    let turnReplies: Set<UUID>
+  }
+  private var frozen: FrozenFrame?
+  /// False as soon as the conversation's lifetime closes (revoked session,
+  /// logout), before the asynchronous close reaches this model.
+  var parentIsAlive: @MainActor () -> Bool = { true }
+  private var presentationIsAlive: Bool { !closed && parentIsAlive() }
+  /// Automatic check of a message whose outcome is unknown: only the
+  /// read-only reconciliation (session GET + intake GET). It never sends,
+  /// resends or continues anything; "Tentar de novo" stays the person's tap.
+  static let automaticCheckSchedule: [Duration] = [2, 4, 8, 15, 30, 60].map { .seconds($0) }
+  var automaticCheckDelays = FlowNeutralIntakeModel.automaticCheckSchedule
+  private var automaticCheck: (token: UUID, task: Task<Void, Never>)?
+  private var automaticCheckAttempts: [UUID: Int] = [:]
+  private var inFlight: (line: FlowSendingLine, identity: ConversationCommandContext.Identity)?
+  private var sendPhase: FlowSendStage?
+  /// When the current send began; the view counts the patience lines from it.
+  private(set) var sendStartedAt: ContinuousClock.Instant?
   private var operationID = UUID()
   private var closed = false
   private(set) var isWorking = false
@@ -116,7 +153,8 @@ final class FlowNeutralIntakeModel {
   static func open(
     transport: MobileAPITransport, lifecycle: any SessionLifecycleProviding,
     store: EncryptedConversationOutboxStore, keyVault: ConversationOutboxKeyVault,
-    expectedLease: SessionLease, parentIdentity: ConversationCommandContext.Identity,
+    expectedLease: SessionLease, opened: ConversationNeutralIntakeController? = nil,
+    parentIdentity: ConversationCommandContext.Identity,
     parentIsCurrent: @escaping @MainActor (ConversationCommandContext.Identity) -> Bool,
     mediaService: ConversationMealMediaService? = nil, mediaStaging: MediaStagingStore? = nil,
     originalFileWorker: any ConversationOriginalFileWorking = ConversationOriginalFileWorker(),
@@ -124,11 +162,19 @@ final class FlowNeutralIntakeModel {
     onFactualEffect: @escaping @MainActor () -> Void
   ) async throws -> FlowNeutralIntakeModel {
     guard (mediaService == nil) == (mediaStaging == nil) else {
+      await opened?.close()
       throw ConversationOutboxError.invalidServerObservation
     }
-    let controller = try await ConversationNeutralIntakeController.open(
-      transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault,
-      expectedLease: expectedLease)
+    // A controller opened in parallel by the conversation is used as is; it
+    // was opened for this same lease and is closed below on any failure.
+    let controller: ConversationNeutralIntakeController
+    if let opened {
+      controller = opened
+    } else {
+      controller = try await ConversationNeutralIntakeController.open(
+        transport: transport, lifecycle: lifecycle, store: store, keyVault: keyVault,
+        expectedLease: expectedLease)
+    }
     let originals: ConversationNeutralIntakeOutboxSession?
     do {
       let needsOriginals: Bool
@@ -198,14 +244,18 @@ final class FlowNeutralIntakeModel {
   }
   var attachment: FlowConversationAttachment? { isVisible ? selectedAttachment : nil }
   func mediaPreview(for intakeID: UUID?) -> FlowChatMediaPreview? {
-    guard isVisible, let intakeID, let recentMedia, intakeID == recentMedia.intakeID,
-      recentMedia.identity == context?.identity
+    guard let intakeID, let recentMedia, intakeID == recentMedia.intakeID else { return nil }
+    if isVisible, recentMedia.identity == context?.identity { return recentMedia.preview }
+    // The same account's photo stays in its bubble during a session check.
+    guard presentationIsAlive, recentMedia.identity == parentIdentity,
+      isFrozen || sendingLine?.intakeID == intakeID
     else { return nil }
     return recentMedia.preview
   }
   func clearMediaPreview() {
     mediaPreviewGeneration &+= 1
     recentMedia = nil
+    FlowChatThumbnailCache.shared.removeAll()
   }
   func attach(_ staged: StagedMedia, expectedContext: ConversationCommandContext.Identity) throws {
     guard !isWorking, !isComposerLocked, captureContext == expectedContext,
@@ -265,13 +315,45 @@ final class FlowNeutralIntakeModel {
     }
     return neutralText(draft, limit: 2000)
   }
-  var pendingRows: [ConversationNeutralIntakeOutboxEntry] { isVisible ? entries : [] }
+  /// True while a session check runs: the last rows stay on screen, frozen
+  /// and not interactive, instead of disappearing and coming back.
+  var isFrozen: Bool {
+    guard presentationIsAlive, !isVisible, let frozen else { return false }
+    return frozen.identity == parentIdentity
+  }
+  private var frozenFrame: FrozenFrame? { isFrozen ? frozen : nil }
+  func dropFrozenFrame() { frozen = nil }
+  /// The bubble of the message being sent, from the tap on (see FlowSendingLine).
+  var sendingLine: FlowSendingLine? {
+    guard presentationIsAlive, let inFlight, inFlight.identity == parentIdentity,
+      respondingIntakeID == inFlight.line.intakeID
+    else { return nil }
+    return inFlight.line
+  }
+  /// The step the current send is in. Presentation only.
+  var sendStage: FlowSendStage? {
+    guard !closed, respondingIntakeID != nil else { return nil }
+    switch mediaPhase {
+    case .uploading: return .sendingPhoto
+    case .processing: return .readingPhoto
+    case nil: return sendPhase ?? .analyzing
+    }
+  }
+  var pendingRows: [ConversationNeutralIntakeOutboxEntry] {
+    isVisible ? entries : (frozenFrame?.entries ?? [])
+  }
   func mediaAnalysisFailed(intakeID: UUID) -> Bool {
     isVisible && failedMediaAnalysisIDs.contains(intakeID)
   }
-  var savedRows: [FlowNeutralIntakeSavedRow] { isVisible ? records : [] }
-  var terminalRows: [FlowNeutralIntakeTerminalRow] { isVisible ? terminalRecords : [] }
+  var savedRows: [FlowNeutralIntakeSavedRow] { isVisible ? records : (frozenFrame?.records ?? []) }
+  var terminalRows: [FlowNeutralIntakeTerminalRow] {
+    isVisible ? terminalRecords : (frozenFrame?.terminal ?? [])
+  }
   func turnReply(intakeID: UUID) -> String? {
+    if let frozen = frozenFrame {
+      guard frozen.turnReplies.contains(intakeID) else { return nil }
+      return frozen.terminal.first { $0.id == intakeID }?.response.turnReply
+    }
     guard isVisible, let context, parentIsCurrent(context.identity),
       visibleTurnReplies.contains(intakeID)
     else { return nil }
@@ -302,6 +384,87 @@ final class FlowNeutralIntakeModel {
   func state(intakeID: UUID) -> FlowNeutralIntakeResponseSnapshot? {
     isVisible ? states[intakeID] : nil
   }
+  /// True while the automatic check still has attempts left for this row;
+  /// the view then shows "Conferindo…" instead of the manual check button.
+  func isCheckingAutomatically(intakeID: UUID) -> Bool {
+    isVisible && automaticCheckApplies(intakeID)
+      && (automaticCheckAttempts[intakeID] ?? 0) < automaticCheckDelays.count
+  }
+  private func automaticCheckApplies(_ intakeID: UUID) -> Bool {
+    guard respondingIntakeID != intakeID,
+      let row = entries.first(where: { $0.input.intakeID == intakeID })
+    else { return false }
+    return Self.outcomeIsUnknown(
+      row, state: states[intakeID], canContinue: continuationIDs.contains(intakeID))
+  }
+  /// Only a message that may have reached the server without an answer.
+  /// Queued, held, not-recorded or "absent" (continuable) rows are never
+  /// checked automatically.
+  static func outcomeIsUnknown(
+    _ row: ConversationNeutralIntakeOutboxEntry, state: FlowNeutralIntakeResponseSnapshot?,
+    canContinue: Bool
+  ) -> Bool {
+    guard !canContinue else { return false }
+    switch row.hold {
+    case nil: guard row.state != .queued else { return false }
+    case .unknownOutcome: break
+    default: return false
+    }
+    guard let state else { return true }
+    switch state.deliveryState {
+    case .pending, .unconfirmed: return true
+    default: return false
+    }
+  }
+  private func scheduleAutomaticCheck() {
+    guard automaticCheck == nil, !closed, isVisible, nextAutomaticCheck() != nil else { return }
+    let token = UUID()
+    let identity = parentIdentity
+    let task = Task { [weak self] in
+      await self?.runAutomaticChecks(identity: identity)
+      guard let self, self.automaticCheck?.token == token else { return }
+      self.automaticCheck = nil
+    }
+    automaticCheck = (token, task)
+  }
+  /// Leaving the conversation pauses the checks; attempts already made count.
+  func pauseAutomaticCheck() {
+    automaticCheck?.task.cancel()
+    automaticCheck = nil
+  }
+  func resumeAutomaticCheck() { scheduleAutomaticCheck() }
+  private func cancelAutomaticCheck() {
+    automaticCheck?.task.cancel()
+    automaticCheck = nil
+    automaticCheckAttempts.removeAll()
+  }
+  private func nextAutomaticCheck() -> UUID? {
+    entries.map(\.input.intakeID)
+      .filter {
+        automaticCheckApplies($0) && (automaticCheckAttempts[$0] ?? 0) < automaticCheckDelays.count
+      }
+      .min { (automaticCheckAttempts[$0] ?? 0) < (automaticCheckAttempts[$1] ?? 0) }
+  }
+  private func runAutomaticChecks(identity: ConversationCommandContext.Identity) async {
+    while !Task.isCancelled {
+      guard !closed, parentIdentity == identity, isVisible, let id = nextAutomaticCheck() else {
+        return
+      }
+      let attempt = automaticCheckAttempts[id] ?? 0
+      do { try await Task.sleep(for: automaticCheckDelays[attempt]) } catch { return }
+      // Account change, logout, revoked or suspended session: stop here.
+      guard !Task.isCancelled, !closed, parentIdentity == identity, isVisible else { return }
+      guard automaticCheckApplies(id), !isWorking else { continue }
+      automaticCheckAttempts[id] = attempt + 1
+      await run(refreshHistory: false, quiet: true) { op in
+        try await self.controller.reconcileKeepingScope(intakeID: id, publish: self.publisher(op))
+      }
+      // The outcome settled: read the history once to show it.
+      if !closed, parentIdentity == identity, !automaticCheckApplies(id) {
+        historyRefreshID = UUID()
+      }
+    }
+  }
   func canContinue(intakeID: UUID) -> Bool {
     isVisible && continuationIDs.contains(intakeID) && !isWorking
   }
@@ -309,6 +472,10 @@ final class FlowNeutralIntakeModel {
     guard parentIdentity != identity else { return }
     parentIdentity = identity
     latestSubmittedIntakeID = nil
+    frozen = nil
+    inFlight = nil
+    cancelAutomaticCheck()
+    FlowChatThumbnailCache.shared.removeAll()
     task?.cancel()
     context = nil
     prepared = nil
@@ -327,6 +494,18 @@ final class FlowNeutralIntakeModel {
     interruptedWork = false
   }
   func suspendVisibility() {
+    if !closed, let context, context.identity == parentIdentity {
+      // Commentary is withheld during a grant check, as everywhere else;
+      // the frame keeps only facts and the person's own words.
+      frozen = .init(
+        identity: context.identity, entries: entries,
+        records: records.map {
+          var row = $0
+          row.feedback = nil
+          return row
+        },
+        terminal: terminalRecords, turnReplies: visibleTurnReplies)
+    }
     context = nil
     continuationIDs.removeAll()
     visibleTurnReplies.removeAll()
@@ -367,6 +546,30 @@ final class FlowNeutralIntakeModel {
         failure = .invalidInput
         return
       }
+    }
+    if let ready = prepared, ready.identity == identity {
+      let text: String?
+      switch ready.input.source {
+      case .text(let value): text = value
+      case .media(_, let caption): text = caption
+      }
+      inFlight = (
+        .init(
+          intakeID: ready.input.intakeID, text: text, attachmentKind: nil,
+          attachmentDuration: nil), identity
+      )
+    } else if let capture = preparedCapture {
+      inFlight = (
+        .init(
+          intakeID: capture.attachment.commandID, text: capture.caption,
+          attachmentKind: capture.attachment.staged.kind,
+          attachmentDuration: capture.attachment.staged.duration), capture.attachment.identity
+      )
+    }
+    sendPhase = preparedCapture == nil ? .sending : .sendingPhoto
+    defer {
+      inFlight = nil
+      sendPhase = nil
     }
     let timeline = FlowTimeline.begin(preparedCapture == nil ? .sendText : .sendPhoto)
     defer { FlowTimeline.end(timeline, outcome: failure.map { "\($0)" } ?? "ok") }
@@ -484,13 +687,14 @@ final class FlowNeutralIntakeModel {
       self.selectedAttachment = nil
       self.durableOriginal = nil
       guard try await self.process(original.input, identity: original.identity) else { return }
+      self.sendPhase = .analyzing
       try await self.controller.send(intakeID: id, publish: publish)
       FlowTimeline.mark(timeline, .response)
     }
   }
   func sendQueued(intakeID: UUID) async {
-    guard !mediaAnalysisFailed(intakeID: intakeID),
-      let row = pendingRows.first(where: {
+    guard isVisible, !mediaAnalysisFailed(intakeID: intakeID),
+      let row = entries.first(where: {
         $0.input.intakeID == intakeID && $0.state == .queued && $0.hold == nil
       })
     else { return }
@@ -573,6 +777,12 @@ final class FlowNeutralIntakeModel {
   }
   func invalidateSynchronously() {
     closed = true
+    FlowChatThumbnailCache.shared.removeAll()
+    cancelAutomaticCheck()
+    frozen = nil
+    inFlight = nil
+    sendPhase = nil
+    sendStartedAt = nil
     operationID = UUID()
     respondingIntakeID = nil
     latestSubmittedIntakeID = nil
@@ -692,6 +902,8 @@ final class FlowNeutralIntakeModel {
       guard value.identity == parentIdentity, (try? value.withCurrentAuthority { true }) == true
       else {
         context = nil
+        frozen = nil
+        inFlight = nil
         failure = .changed
         return
       }
@@ -711,6 +923,8 @@ final class FlowNeutralIntakeModel {
       }
       lastIdentity = value.identity
       context = value
+      frozen = nil
+      scheduleAutomaticCheck()
     case .snapshot(let snapshot):
       guard snapshot.context.identity == parentIdentity,
         (try? snapshot.context.withCurrentAuthority { true }) == true
@@ -719,6 +933,7 @@ final class FlowNeutralIntakeModel {
       heldIntakeCount = snapshot.heldIDs.count
       queuedIDs = Set(entries.map { $0.input.intakeID })
       failedMediaAnalysisIDs.formIntersection(queuedIDs)
+      scheduleAutomaticCheck()
     case .queued(let id): queuedIDs.insert(id)
     case .saved(let publication):
       guard publication.context.identity == parentIdentity,
@@ -788,18 +1003,34 @@ final class FlowNeutralIntakeModel {
     refreshHistory: Bool = true,
     respondingTo intakeID: UUID? = nil,
     isNewSubmission: Bool = false,
+    quiet: Bool = false,
     _ action: @escaping @MainActor @Sendable (UUID) async throws -> Void
   ) async {
-    guard !closed, !isWorking, !Task.isCancelled else { return }
+    guard !closed, !isWorking, !Task.isCancelled else {
+      if !isWorking, !isVisible { frozen = nil }
+      return
+    }
     let id = UUID()
     operationID = id
     isWorking = true
     respondingIntakeID = intakeID
+    sendStartedAt = intakeID == nil ? nil : .now
     if isNewSubmission { latestSubmittedIntakeID = intakeID }
-    failure = nil
+    // An automatic check never replaces what the person is reading.
+    if !quiet { failure = nil }
     let operation = Task {
-      do { try await action(id) } catch is CancellationError {} catch {
-        guard !self.closed, self.operationID == id else { return }
+      do {
+        try await action(id)
+        // A check that reached the server clears an old connection warning.
+        if quiet, !self.closed, self.operationID == id,
+          self.failure == .offline || self.failure == .unavailable
+        {
+          self.failure = nil
+        }
+      } catch is CancellationError {} catch {
+        // A quiet check stays quiet while the screen is still current; if
+        // the scope was lost, the person is told why the rows went away.
+        guard !self.closed, self.operationID == id, !quiet || !self.isVisible else { return }
         if case MobileAPITransportError.network = error {
           self.failure = .offline
         } else if case MobileAPITransportError.timeout = error {
@@ -825,9 +1056,14 @@ final class FlowNeutralIntakeModel {
       task = nil
       isWorking = false
       respondingIntakeID = nil
+      sendStartedAt = nil
       mediaPhase = nil
+      // The work ended without the scope coming back (offline, refused):
+      // the last frame is no longer a session check in progress.
+      if !isVisible { frozen = nil }
       if !closed && refreshHistory { historyRefreshID = id }
       if !closed { await onWorkSettled() }
+      if !closed { scheduleAutomaticCheck() }
     }
   }
 }

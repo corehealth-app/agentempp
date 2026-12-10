@@ -134,6 +134,22 @@ struct ConversationHTTPTransportTests {
         #expect(try await f.transport.withResponseBodyLimit(262_144).executeHTTP(request).data.value.count == 100_000)
         await #expect(throws: MobileAPITransportError.responseTooLarge(limit: 65_536)) { try await f.transport.executeHTTP(request) }
     }
+
+    @Test("A larger response limit reuses the same connections and keeps the scope")
+    func largerResponseLimitReusesTheSameURLSession() async throws {
+        let f = try ConversationHTTPFixture()
+        let larger = f.transport.withResponseBodyLimit(262_144)
+        let again = larger.withResponseBodyLimit(1_024 * 1_024)
+        #expect(larger.sharesConnections(with: f.transport))
+        #expect(again.sharesConnections(with: f.transport))
+        // A smaller request never lowers the limit already granted.
+        let body = try JSONSerialization.data(withJSONObject: ["data": ["value": String(repeating: "x", count: 100_000)], "meta": ["api_version": "v1", "request_id": "conversation-success-0001"]])
+        await f.stub.respond { _, _ in .init(status: 200, body: body) }
+        let request = try MobileAPIRequest<ConversationHTTPValue>(method: .get, path: "/api/mobile/v1/conversation/session", conversation: .session)
+        #expect(try await larger.withResponseBodyLimit(1_000).executeHTTP(request).data.value.count == 100_000)
+        let sent = await f.stub.requests
+        #expect(sent.count == 1)
+    }
 }
 
 struct ConversationHTTPValue: Decodable, Sendable { let value: String }

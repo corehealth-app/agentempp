@@ -32,21 +32,19 @@ struct FlowConversationComposerContent: View {
       if let prepared = model.preparedIntent, !model.isWorking {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
           Label(
-            english ? "Message saved" : "Mensagem guardada",
+            FlowCopy.messageSaved.text(english: english),
             systemImage: "lock"
           )
           .font(BodyFlowTypography.headline)
           Text(
-            english
-              ? "The meal and message stay locked for this same report. To change them, discard only a report that was never sent."
-              : "Esta mensagem fica como está. Para mudar, descarte-a se ela ainda não foi enviada."
+            FlowCopy.messageLockedExplanation.text(english: english)
           )
           .font(BodyFlowTypography.caption)
-          Button(english ? "Check if it was recorded" : "Ver se já foi registrada") {
+          Button(FlowCopy.checkIfRecorded.text(english: english)) {
             Task { await model.reconcile(commandID: prepared.commandID) }
           }
           Button(
-            english ? "Discard unsent message" : "Descartar mensagem não enviada", role: .destructive
+            FlowCopy.discardUnsentMessage.text(english: english), role: .destructive
           ) {
             discardAction(prepared.commandID, true)
           }
@@ -58,11 +56,11 @@ struct FlowConversationComposerContent: View {
         HStack {
           Label(
             attached.staged.kind == .audioNote
-              ? (english ? "Audio attached" : "Áudio anexado")
-              : (english ? "Photo attached" : "Foto anexada"),
+              ? (FlowCopy.audioAttached.text(english: english))
+              : (FlowCopy.photoAttached.text(english: english)),
             systemImage: attached.staged.kind == .audioNote ? "waveform" : "photo")
           Spacer()
-          Button(english ? "Remove" : "Remover") { Task { await model.removeAttachment() } }
+          Button(FlowCopy.remove.text(english: english)) { Task { await model.removeAttachment() } }
             .disabled(model.isWorking || model.isComposerLocked)
         }
         .accessibilityIdentifier("conversation.attachment")
@@ -71,37 +69,37 @@ struct FlowConversationComposerContent: View {
         if let capture, model.captureContext != nil {
           Menu {
             if capture.camera.isAvailable() {
-              Button(english ? "Take photo" : "Tirar foto", systemImage: "camera") {
+              Button(FlowCopy.takePhoto.text(english: english), systemImage: "camera") {
                 captureChoice(.camera)
               }
             }
-            Button(english ? "Photo library" : "Galeria", systemImage: "photo") {
+            Button(FlowCopy.photoLibrary.text(english: english), systemImage: "photo") {
               captureChoice(.gallery)
             }
-            Button(english ? "Record audio" : "Gravar áudio", systemImage: "mic") {
+            Button(FlowCopy.recordAudio.text(english: english), systemImage: "mic") {
               captureChoice(.recording)
             }
-            Button(english ? "Choose audio" : "Selecionar áudio", systemImage: "waveform") {
+            Button(FlowCopy.chooseAudio.text(english: english), systemImage: "waveform") {
               captureChoice(.audioFile)
             }
           } label: {
             Image(systemName: "plus").frame(width: 44, height: 44)
           }
           .disabled(model.isWorking || model.isComposerLocked || model.terminalQuestion != nil)
-          .accessibilityLabel(english ? "Attach photo or audio" : "Anexar foto ou áudio")
+          .accessibilityLabel(FlowCopy.attachPhotoOrAudio.text(english: english))
           .accessibilityIdentifier("conversation.attach")
         }
         if model.isComposerLocked {
           Text(
             model.composer.isEmpty
-              ? (english ? "Attachment without a caption" : "Anexo sem legenda") : model.composer
+              ? (FlowCopy.attachmentWithoutCaption.text(english: english)) : model.composer
           )
           .font(BodyFlowTypography.body)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityIdentifier("conversation.composer.locked")
         } else {
           TextField(
-            english ? "Tell Flow what you ate…" : "Conte ao Flow o que você comeu…",
+            FlowCopy.tellFlowWhatYouAte.text(english: english),
             text: $model.composer, axis: .vertical
           )
           .lineLimit(1...6)
@@ -122,23 +120,23 @@ struct FlowConversationComposerContent: View {
         .disabled(!model.canSubmit)
         .accessibilityLabel(
           model.isComposerLocked
-            ? (english ? "Continue with the original report" : "Continuar com a mensagem")
-            : (english ? "Send meal report" : "Enviar relato de refeição")
+            ? (FlowCopy.continueWithMessage.text(english: english))
+            : (FlowCopy.sendMeal.text(english: english))
         )
         .accessibilityIdentifier("conversation.send")
       }
       if model.isComposerLocked {
         Text(
           model.mealType.map(mealName)
-            ?? (english ? "Meal not selected" : "Refeição não selecionada")
+            ?? (FlowCopy.mealNotSelected.text(english: english))
         )
         .font(BodyFlowTypography.caption)
         .accessibilityIdentifier("conversation.meal-selector.locked")
       } else {
         Picker(
-          english ? "Meal (optional)" : "Refeição (opcional)", selection: $model.mealType
+          FlowCopy.mealOptional.text(english: english), selection: $model.mealType
         ) {
-          Text(english ? "Meal (optional)" : "Refeição (opcional)").tag(
+          Text(FlowCopy.mealOptional.text(english: english)).tag(
             nil as ConversationMealCommand.MealType?)
           ForEach(ConversationMealCommand.MealType.allCases, id: \.self) { type in
             Text(mealName(type)).tag(Optional(type))
@@ -156,13 +154,6 @@ struct FlowConversationComposerContent: View {
     captureAction(choice)
   }
   private func mealName(_ type: ConversationMealCommand.MealType) -> String {
-    switch type {
-    case .cafe: english ? "Breakfast" : "Café da manhã"
-    case .almoco: english ? "Lunch" : "Almoço"
-    case .lanche: english ? "Snack" : "Lanche"
-    case .jantar: english ? "Dinner" : "Jantar"
-    case .ceia: english ? "Supper" : "Ceia"
-    case .outro: english ? "Other" : "Outra"
-    }
+    FlowCopy.meal(type, english: english)
   }
 }

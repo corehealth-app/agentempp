@@ -606,7 +606,12 @@ O app escolhe a apresentação pelo cabeçalho `X-Conversation-Feedback-Presenta
 - **iOS:** nada além da C1. Na v3 o comentário é texto de seção como os outros; a validação byte a byte do catálogo v1 fica só no leitor v2.
 - **Autorização:** migration no staging só com o ok do Eduardo nomeando o alvo.
 
-**Estado em 09/12/2026: gerador, migration e servidor prontos no repositório; migration NÃO aplicada; chave desligada.**
+**Estado em 09/12/2026 (noite): migration APLICADA no staging; chave ainda desligada no preview.**
+
+- **Aplicação no staging** (ok do Eduardo nomeando `xitugspwfxkcluxvrdeg`, 09/12 noite): pré-checagem só de leitura (tabela `private.mobile_registration_feedback_v3` com a chave primária esperada, 199 linhas; nada da C2 existia), ensaio da migration exata com rollback, aplicação numa transação com o registro em `supabase_migrations.schema_migrations`. Conferência: tabela com RLS e vazia; as três funções existem; só `service_role` executa (`anon` e `authenticated` não). Sem `db push`.
+- A chave `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED` entra no próximo preview.
+
+Antes: gerador, migration e servidor prontos no repositório.
 
 - **Gerador** (`packages/agent/src/flow-registration-education.ts`, commit e3290922 e revisão do mesmo dia): pedido sem persona e sem método.
   - Guardas, em ordem: vazio, tamanho (700), formatação (lista, emoji, mais de 2 parágrafos, caractere de controle), método ou persona, moralização, frase pronta ("refeição prática"), "aquele item".

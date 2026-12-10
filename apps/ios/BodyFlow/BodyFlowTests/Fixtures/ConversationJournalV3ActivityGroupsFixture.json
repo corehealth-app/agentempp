@@ -1,0 +1,411 @@
+{
+  "schema": "w10.public-journal-activity-groups.v1",
+  "evidence": "Final conversation-journal-v3-service output over the actual rollback SQL page, reconciles and origins of supabase/tests/conversation_journal_activity_origins.sql (P08-067 exact phrase, synthetic ids), with synthetic unit Auth/current policy. Not HTTP/device QA.",
+  "request_header": {
+    "name": "X-Conversation-Workout-Activities",
+    "value": "1"
+  },
+  "without_header": {
+    "schema": "conversation.journal-page.v3",
+    "mode": "historical",
+    "auth_user_id": "10000000-0000-4000-8000-000000000002",
+    "owner_id": "d1060000-0000-4000-8000-000000000001",
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "observed_at": "2026-12-10T01:46:58.616315Z",
+    "items": [
+      {
+        "event_id": "intake/d1060000-0000-4000-8000-000000000011",
+        "at": "2026-12-10T01:46:58.299275Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000011",
+        "kind": "intake",
+        "lineage": {
+          "kind": "intake",
+          "intake_id": "d1060000-0000-4000-8000-000000000011",
+          "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "caminhei 30 min"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+              "workout_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "performed_at": "2026-12-10T01:46:58.406756Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.541819Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "intensity": null,
+              "duration_min": 30,
+              "workout_type": "caminhada",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "workout/8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "at": "2026-12-10T01:46:57.941946Z",
+        "thread_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "kind": "workout",
+        "lineage": {
+          "kind": "workout.report",
+          "intake_id": null,
+          "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+              "workout_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "performed_at": "2026-12-10T01:46:57.941946Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.268193Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "intensity": null,
+              "duration_min": 18,
+              "workout_type": "bicicleta",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "intake/d1060000-0000-4000-8000-000000000010",
+        "at": "2026-12-10T01:46:57.808927Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000010",
+        "kind": "intake",
+        "lineage": {
+          "kind": "intake",
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+              "workout_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "performed_at": "2026-12-10T01:46:57.940329Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.108997Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "intensity": null,
+              "duration_min": 40,
+              "workout_type": "musculacao",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "command/d1060000-0000-4000-8000-000000000003",
+        "at": "2026-12-10T01:46:57.668081Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000003",
+        "kind": "report",
+        "lineage": {
+          "kind": "meal.report",
+          "intake_id": null,
+          "command_id": "d1060000-0000-4000-8000-000000000003",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "Comi 100g de arroz sintetico"
+        },
+        "outcome": {
+          "status": "not_recorded",
+          "reason": "meal_type_required",
+          "observed_question": {
+            "kind": "meal_type",
+            "food_index": null,
+            "food_name": null,
+            "allowed_units": [],
+            "quantity_reference": null
+          },
+          "feedback": null
+        }
+      }
+    ],
+    "has_more": false,
+    "next_cursor": null
+  },
+  "with_header": {
+    "schema": "conversation.journal-page.v3",
+    "mode": "historical",
+    "auth_user_id": "10000000-0000-4000-8000-000000000002",
+    "owner_id": "d1060000-0000-4000-8000-000000000001",
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "observed_at": "2026-12-10T01:46:58.616315Z",
+    "items": [
+      {
+        "event_id": "intake/d1060000-0000-4000-8000-000000000011",
+        "at": "2026-12-10T01:46:58.299275Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000011",
+        "kind": "intake",
+        "lineage": {
+          "kind": "intake",
+          "intake_id": "d1060000-0000-4000-8000-000000000011",
+          "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "caminhei 30 min"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+              "workout_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "performed_at": "2026-12-10T01:46:58.406756Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.541819Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "intensity": null,
+              "duration_min": 30,
+              "workout_type": "caminhada",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "workout/8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "at": "2026-12-10T01:46:57.941946Z",
+        "thread_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "kind": "workout",
+        "lineage": {
+          "kind": "workout.report",
+          "intake_id": null,
+          "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+              "workout_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "performed_at": "2026-12-10T01:46:57.941946Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.268193Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "intensity": null,
+              "duration_min": 18,
+              "workout_type": "bicicleta",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        },
+        "activity_group": {
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "index": 1,
+          "count": 2
+        }
+      },
+      {
+        "event_id": "intake/d1060000-0000-4000-8000-000000000010",
+        "at": "2026-12-10T01:46:57.808927Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000010",
+        "kind": "intake",
+        "lineage": {
+          "kind": "intake",
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+              "workout_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "performed_at": "2026-12-10T01:46:57.940329Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.108997Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "intensity": null,
+              "duration_min": 40,
+              "workout_type": "musculacao",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        },
+        "activity_group": {
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "index": 0,
+          "count": 2
+        }
+      },
+      {
+        "event_id": "command/d1060000-0000-4000-8000-000000000003",
+        "at": "2026-12-10T01:46:57.668081Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000003",
+        "kind": "report",
+        "lineage": {
+          "kind": "meal.report",
+          "intake_id": null,
+          "command_id": "d1060000-0000-4000-8000-000000000003",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "Comi 100g de arroz sintetico"
+        },
+        "outcome": {
+          "status": "not_recorded",
+          "reason": "meal_type_required",
+          "observed_question": {
+            "kind": "meal_type",
+            "food_index": null,
+            "food_name": null,
+            "allowed_units": [],
+            "quantity_reference": null
+          },
+          "feedback": null
+        }
+      }
+    ],
+    "has_more": false,
+    "next_cursor": null
+  },
+  "with_header_extra_alone_limit_1": {
+    "schema": "conversation.journal-page.v3",
+    "mode": "historical",
+    "auth_user_id": "10000000-0000-4000-8000-000000000002",
+    "owner_id": "d1060000-0000-4000-8000-000000000001",
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "observed_at": "2026-12-10T01:46:58.616315Z",
+    "items": [
+      {
+        "event_id": "workout/8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "at": "2026-12-10T01:46:57.941946Z",
+        "thread_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "kind": "workout",
+        "lineage": {
+          "kind": "workout.report",
+          "intake_id": null,
+          "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+              "workout_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "performed_at": "2026-12-10T01:46:57.941946Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.268193Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "intensity": null,
+              "duration_min": 18,
+              "workout_type": "bicicleta",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        },
+        "activity_group": {
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "index": 1,
+          "count": 2
+        }
+      }
+    ],
+    "has_more": true,
+    "next_cursor": "eyJ2IjozLCJvd25lcl9pZCI6ImQxMDYwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVwb2NoIjoiZDEyNTE0YjctYzBiNS00YzUxLTlmM2YtNDE3NTExYTcwNzExIiwiYXQiOiIyMDI2LTEyLTEwVDAxOjQ2OjU3Ljk0MTk0NloiLCJpZCI6IndvcmtvdXQvOGQ0YjU4ZDEtZWE0Mi00NGQxLTgwYTMtOGY3MTc0MzM4M2JkIn0"
+  }
+}

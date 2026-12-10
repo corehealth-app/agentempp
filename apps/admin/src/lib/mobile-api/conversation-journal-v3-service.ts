@@ -13,6 +13,11 @@ import {
 } from './conversation-current-scope'
 import type { ConversationFeedbackPresentation } from './conversation-feedback-presentation-v2'
 import { createConversationFeedbackPublicComposition } from './conversation-feedback-public-composition'
+import {
+  CONVERSATION_JOURNAL_ACTIVITY_ORIGINS_RPC,
+  type ConversationJournalActivityGroup,
+  parseConversationJournalActivityOrigins,
+} from './conversation-journal-activity-origins'
 import { createConversationJournalCurrentScope } from './conversation-journal-current-scope'
 import {
   type ConversationJournalV3Page,
@@ -54,6 +59,8 @@ export interface ConversationJournalV3Request {
   readonly limit: number
   readonly cursor: string | null
   readonly turnReplies?: boolean
+  /** W10: the client groups split workouts (X-Conversation-Workout-Activities). */
+  readonly workoutActivities?: boolean
 }
 type MealEvent = NegotiatedPublicConversationMealThreadEvent
 type MealQuestion = NonNullable<ConversationMealThreadDescriptor['continuation']>['question']
@@ -119,6 +126,9 @@ export interface PublicConversationJournalV3Entry {
     feedback: ConversationFeedbackPresentation | ConversationMealFeedbackPresentation | null
     turn_reply?: ConversationTurnReply
   }>
+  /** W10, only when requested: this entry is activity `index` of the message
+   * `intake_id` that named `count` activities. Absent otherwise. */
+  readonly activity_group?: ConversationJournalActivityGroup
 }
 export interface PublicConversationJournalV3Page {
   readonly schema: 'conversation.journal-page.v3'
@@ -137,6 +147,7 @@ const requestSchema = z
     limit: z.number().int().min(1).max(25),
     cursor: z.string().min(1).max(1024).nullable(),
     turnReplies: z.boolean().optional(),
+    workoutActivities: z.boolean().optional(),
   })
   .strict()
 const readonlyRPCs = new Set([
@@ -147,6 +158,7 @@ const readonlyRPCs = new Set([
   'read_conversation_meal_feedback_source',
   'read_conversation_meal_feedback_v2',
   'read_conversation_meal_prepared',
+  CONVERSATION_JOURNAL_ACTIVITY_ORIGINS_RPC,
 ])
 function unavailable(): MobileApiError {
   return new MobileApiError(
@@ -535,6 +547,85 @@ export function createConversationJournalV3Service(
         await Promise.all(
           Array.from({ length: Math.min(4, workoutCommands.length) }, () => hydrateWorkouts()),
         )
+        // W10: only a client that asked learns which message each split
+        // workout belongs to. The message's own entry is activity 0 (its
+        // sealed selection lists every command); every extra 'workout' entry
+        // is located by one read-only RPC, since its message may be on
+        // another page. Without the request, nothing here runs.
+        const activityGroups = new Map<string, ConversationJournalActivityGroup>()
+        if (request.workoutActivities) {
+          const extras: { eventId: string; commandId: string; index: number; count: number }[] = []
+          for (const item of actualPage.items) {
+            if (item.kind === 'intake') {
+              const commands = requireValue(intakes.get(item.intake_id)).selection?.commands
+              if (commands)
+                activityGroups.set(item.event_id, {
+                  intake_id: item.intake_id,
+                  index: 0,
+                  count: commands.length,
+                })
+            } else if (item.kind === 'workout') {
+              const command = requireValue(workouts.get(item.command_id)).bound.command
+              if ('activity' in command) {
+                if (command.activity.index < 1) throw unavailable()
+                extras.push({
+                  eventId: item.event_id,
+                  commandId: item.command_id,
+                  index: command.activity.index,
+                  count: command.activity.count,
+                })
+              }
+            }
+          }
+          if (extras.length) {
+            const commandIds = extras.map((e) => e.commandId),
+              read = rpc as unknown as (
+                name: string,
+                args: Readonly<Record<string, unknown>>,
+              ) => Promise<unknown>,
+              envelope = z
+                .object({ data: z.unknown(), error: z.unknown() })
+                .passthrough()
+                .parse(
+                  await read(
+                    CONVERSATION_JOURNAL_ACTIVITY_ORIGINS_RPC,
+                    workoutSnapshot({
+                      p_user_id: owner,
+                      p_expected_epoch: request.epoch,
+                      p_command_ids: commandIds,
+                    }),
+                  ),
+                )
+            if (envelope.error !== null) throw unavailable()
+            const origins = parseConversationJournalActivityOrigins(envelope.data, {
+              ownerId: owner,
+              epoch: request.epoch,
+              commandIds,
+            })
+            if (origins.action !== 'available')
+              throw origins.action === 'event_conflict' ? unavailable() : changed()
+            for (const extra of extras) {
+              // When the message is on this page too, its own selection must
+              // list this command at the same position.
+              // The reader already proved the id is the one derived from
+              // (owner, message, primary, index).
+              const { group, primaryCommandId } = requireValue(
+                  origins.origins.get(extra.commandId),
+                ),
+                message = intakes.get(group.intake_id)
+              if (
+                group.index !== extra.index ||
+                group.count !== extra.count ||
+                (message !== undefined &&
+                  (message.selection?.command?.command_id !== primaryCommandId ||
+                    message.selection.commands?.length !== group.count ||
+                    message.selection.commands[group.index]?.command_id !== extra.commandId))
+              )
+                throw unavailable()
+              activityGroups.set(extra.eventId, group)
+            }
+          }
+        }
         const turnBindings = request.turnReplies
           ? actualPage.intakes
               .filter(
@@ -657,7 +748,8 @@ export function createConversationJournalV3Service(
               outcome: mealOutcome(e, t),
             }
           }
-          entries.push(workoutSnapshot(entry))
+          const group = activityGroups.get(item.event_id)
+          entries.push(workoutSnapshot(group ? { ...entry, activity_group: group } : entry))
         }
         const after = await observe(),
           instant = conversationJournalInstant

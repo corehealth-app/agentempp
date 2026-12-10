@@ -123,10 +123,133 @@ Diferenças do desenho abaixo, decididas ao escrever:
 - **O diário** mostra a mensagem com a primeira atividade, e as outras como
   treinos próprios (eventos `workout`), cada uma com o seu resultado. O app
   precisa juntar as atividades com `activity.index > 0` à mensagem, para não
-  repetir o balão do paciente. Isso é trabalho do iOS.
+  repetir o balão do paciente. O campo público que diz isso está na parte 3,
+  abaixo.
 - **A resposta** `conversation.intake-result.v3` traz `selection` sem
   `command` e `results[]` com `{command, result}` em ordem. Só vai para quem
   mandou o cabeçalho com a chave ligada.
+
+## Parte 3 — o diário diz de qual mensagem vem cada treino (escrita em 09/12/2026, não aplicada)
+
+**Problema.** Na hora do envio o app mostra os treinos juntos. Ao reabrir o
+app, o diário público (`GET /api/mobile/v1/conversation/journal?version=3`)
+lista a mensagem com a primeira atividade e cada extra como um treino
+próprio (`kind: "workout"`), sem dizer de qual mensagem ele veio. O
+`activity.index` fica só no comando privado. E o extra pode estar em outra
+página: ele é selado depois da mensagem, então vem antes dela na ordem do
+diário (mais novo primeiro). Com `limit=1`, a página 1 tem só o extra, e a
+mensagem fica na página 2.
+
+**O campo novo** (aditivo, só para quem pede), em cada item do diário:
+
+```json
+"activity_group": { "intake_id": "<id da mensagem>", "index": 1, "count": 2 }
+```
+
+- Na mensagem (`kind: "intake"`) que virou vários treinos: `index` 0.
+  `lineage.command_id` dessa entrada é o treino principal.
+- Em cada treino extra (`kind: "workout"`): `index` de 1 a `count − 1`, e
+  `intake_id` é o `thread_id`/`lineage.intake_id` da entrada da mensagem.
+- `count` é o número de treinos da mensagem (2 a 4).
+- Item que não veio de uma mensagem com várias atividades não tem o campo
+  (a chave não aparece; nunca vem `null`).
+- Só ids técnicos e posições. Nenhum dado novo de paciente.
+
+**Como pedir.** O app manda no GET do diário o mesmo cabeçalho do envio,
+`X-Conversation-Workout-Activities: 1`. Sem ele, a resposta é **byte a
+byte** a de antes (teste com a saída do serviço anterior guardada na golden).
+Isso importa porque o decodificador atual do iOS recusa chave desconhecida
+na entrada. Não há chave nova no servidor: juntar mensagens já separadas é só
+leitura e continua valendo se `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED`
+for desligada.
+
+**Como o servidor acha a mensagem.**
+- A mensagem na página: vem da própria seleção v3 (`commands[]`).
+- O extra: uma leitura nova, só para o backend,
+  `public.read_conversation_journal_activity_origins_v1(user, época, ids[])`
+  (migration `20261210031000_conversation_journal_activity_origins.sql`).
+  Numa passada só, ela acha as entradas marcadas, vivas e da época atual
+  cuja seleção v3 lista algum comando pedido. Confere cada entrada uma vez:
+  o binding da seleção, `selected_at`, o comando principal (vivo, da época,
+  com o hash da seleção) e os extras, pela mesma função do diário
+  (`conversation_journal_activities_v3`). Devolve, na ordem do pedido,
+  `{command_id, intake_id, primary_command_id, index, count}`. Comando que
+  não é atividade, comando em duas mensagens, ou seleção que não confere, dá
+  `event_conflict`. As páginas v3/v4 do diário não mudam. A conferência é a
+  da parte v3 do diário, não a da página inteira (cápsula, decisão).
+- O servidor só chama essa leitura quando o app pediu E a página tem um extra.
+  Ele confere:
+  - que o id do extra é o derivado de (dono, mensagem, principal, posição),
+    como no selo (`conversationIntakeActivityChildId`). Assim a resposta não
+    consegue ligar o extra a outra mensagem, mesmo quando a mensagem está em
+    outra página;
+  - que `index` e `count` batem com o `activity` do comando privado;
+  - se a mensagem estiver na mesma página, o principal e a posição em
+    `commands[]`.
+  Qualquer diferença derruba a página inteira (503
+  `conversation_journal_unavailable`); época trocada dá 409
+  `conversation_journal_changed`, como o resto do diário.
+  `primary_command_id` fica só no servidor; não vai para o app.
+
+**O que o iOS precisa fazer** (outra sessão):
+
+1. Mandar `X-Conversation-Workout-Activities: 1` no GET do diário v3 e só
+   aceitar o campo quando a resposta devolver o mesmo cabeçalho com `1`
+   (como já faz no envio).
+2. Aceitar a chave opcional `activity_group` na entrada
+   (`ConversationJournalV3PageSnapshot`), com `intake_id` (UUID),
+   `index` (0…3) e `count` (2…4), `index < count`. Sem o cabeçalho, continuar
+   recusando a chave como hoje.
+3. Juntar por `activity_group.intake_id`: um balão do paciente (o texto vem
+   na entrada `index` 0), e os registros de cada treino em ordem de `index`.
+   O treino extra não repete o balão do paciente.
+4. O extra pode chegar antes da mensagem, até em outra página. Guardar o
+   extra até a mensagem chegar (rolando para trás) e só então juntar; se a
+   mensagem nunca chegar (fim do histórico), mostrar o extra sozinho, como
+   hoje.
+5. Fixture para os testes:
+   `apps/ios/BodyFlow/BodyFlowTests/Fixtures/ConversationJournalV3ActivityGroupsFixture.json`,
+   com três páginas reais do serviço: `without_header` (bytes de hoje),
+   `with_header` (mensagem `index` 0 e extra `index` 1, frase exata do
+   P08-067) e `with_header_extra_alone_limit_1` (o extra sozinho na página 1,
+   com `has_more`). O teste do servidor
+   (`conversation-journal-activity-origins.test.ts`) confere que a fixture é a
+   saída atual do serviço.
+
+**Para valer no app falta:**
+- Na rota do diário (`conversation-meal-journal-routes.ts`, arquivo de outra
+  frente): ler o cabeçalho com `conversationJournalActivitiesRequested`,
+  passar `workoutActivities: true` ao serviço v3, devolver o cabeçalho com
+  `1` e incluí-lo no `Vary`.
+- Aplicar a migration `20261210031000` no staging **antes** de publicar o
+  servidor com a rota que lê o cabeçalho, e antes de o iOS mandar o cabeçalho
+  no GET do diário. Sem a migration, um app que pede o campo e tem um extra no
+  diário recebe 503 no diário inteiro (não só perde o agrupamento). Sem
+  extras, a leitura nova nem é chamada. A falha é fechada de propósito, como
+  o resto do diário: nada de página meio conferida.
+- O iOS (itens 1 a 4 acima).
+
+**Testes.**
+- `supabase/tests/conversation_journal_activity_origins.sql`: 28 verificações
+  no Postgres local, com as RPCs reais e a frase exata do P08-067. Inclui o
+  extra sozinho na página 1, a ordem da resposta, treino comum, comando
+  inexistente, seleção adulterada, data corrompida, `selected_at` faltando,
+  principal com outro hash,
+  entrada invalidada, outro paciente (nos dois sentidos), época errada,
+  argumentos inválidos e permissões. Com `-v capture=1`, imprime os envelopes
+  da golden do servidor. Não coberto: o mesmo comando em duas mensagens (não
+  há como criar sem adulterar duas seleções; o código recusa).
+- `apps/admin/src/lib/mobile-api/conversation-journal-activity-origins.test.ts`:
+  sem o pedido, bytes iguais aos do serviço como estava em `cd3da3de` (saída
+  guardada na golden) e nenhuma chamada nova; com o pedido, o campo certo nos
+  dois treinos; o extra sozinho na página; as recusas (event_conflict,
+  stale_epoch, erro do banco, posição, mensagem ou principal errados — também
+  com a mensagem fora da página —, outro dono, exceção).
+
+> RC P08-067 — a frase exata está coberta no diário (SQL e servidor). Os
+> casos P08-052 e P09-017 usam o mesmo caminho e não têm golden própria no
+> diário nesta mudança (pendência da audit 2026-12-09). No app, o campo só
+> aparece depois da rota, da migration no staging e do iOS.
 
 ### Desenho original
 

@@ -1,0 +1,3511 @@
+{
+  "schema": "w10.actual-journal-activity-origins.v1",
+  "evidence": {
+    "scope": "actual local PostgreSQL rollback (psql -v capture=1 supabase/tests/conversation_journal_activity_origins.sql); synthetic domain data; no provider/HTTP/E2E",
+    "phrase": "P08-067 exata: fiz 40 min de musculação e 18 min de bike",
+    "sources": [
+      {
+        "path": "supabase/migrations/20261210000000_conversation_workout_activities_v3.sql",
+        "sha256": "a117bfd065d0a8140121a9883936aec65894d419299dc6ee641b547736a967ec"
+      },
+      {
+        "path": "supabase/migrations/20261210010000_conversation_workout_activities_wiring.sql",
+        "sha256": "babb84b4c44ca7c774ac020f17005db7c093b6934c57c7f77885106f2a2b502e"
+      },
+      {
+        "path": "supabase/migrations/20261210031000_conversation_journal_activity_origins.sql",
+        "sha256": "6562cbb9155170c3c39bd903635523aa07ca55791cc48f3df042bab606e1eb12"
+      },
+      {
+        "path": "supabase/tests/conversation_journal_activity_origins.sql",
+        "sha256": "edf53b85430a4e9fe2176528a1ceeaed64ecf5407380e5f8ef5a716236c5396d"
+      }
+    ],
+    "public_without_header": "output of conversation-journal-v3-service.ts exactly as at cd3da3de (before W10 journal origins), same harness as conversation-journal-activity-origins.test.ts"
+  },
+  "ids": {
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "extra": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+    "single": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+    "primary": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+    "owner_id": "d1060000-0000-4000-8000-000000000001",
+    "intake_id": "d1060000-0000-4000-8000-000000000010",
+    "single_intake_id": "d1060000-0000-4000-8000-000000000011"
+  },
+  "page": {
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "items": [
+      {
+        "at": "2026-12-10T01:46:58.299275Z",
+        "kind": "intake",
+        "event_id": "intake/d1060000-0000-4000-8000-000000000011",
+        "intake_id": "d1060000-0000-4000-8000-000000000011"
+      },
+      {
+        "at": "2026-12-10T01:46:57.941946Z",
+        "kind": "workout",
+        "event_id": "workout/8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd"
+      },
+      {
+        "at": "2026-12-10T01:46:57.808927Z",
+        "kind": "intake",
+        "event_id": "intake/d1060000-0000-4000-8000-000000000010",
+        "intake_id": "d1060000-0000-4000-8000-000000000010"
+      },
+      {
+        "at": "2026-12-10T01:46:57.668081Z",
+        "kind": "meal",
+        "event_id": "command/d1060000-0000-4000-8000-000000000003",
+        "intake_id": null
+      }
+    ],
+    "action": "available",
+    "schema": "conversation.journal-page-private.v3",
+    "intakes": [
+      {
+        "action": "available",
+        "intake": {
+          "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+          "owner_id": "d1060000-0000-4000-8000-000000000001",
+          "intake_id": "d1060000-0000-4000-8000-000000000011",
+          "input_hash": "1d405126d9706776df99cf63643d79ae6c12e1695499ba9169b72b61eb7763ee",
+          "admitted_at": "2026-12-10T01:46:58.299275Z"
+        },
+        "claimed": true,
+        "selection": {
+          "intake": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "intake_id": "d1060000-0000-4000-8000-000000000011",
+            "input_hash": "1d405126d9706776df99cf63643d79ae6c12e1695499ba9169b72b61eb7763ee",
+            "admitted_at": "2026-12-10T01:46:58.299275Z"
+          },
+          "schema": "conversation.intake-selection.v1",
+          "command": {
+            "kind": "workout.report",
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "input": {
+              "kind": "workout.report",
+              "source": {
+                "text": "caminhei 30 min",
+                "channel": "text"
+              },
+              "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+              "command_protocol": "conversation.command.v1"
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+            "input_hash": "e7933dce004d9080794abe8681da8df9476d18227e792e6dd675f67ffe4598c6",
+            "admitted_at": "2026-12-10T01:46:58.406756Z"
+          },
+          "decision": {
+            "kind": "workout.report",
+            "reason": "performed_activity",
+            "schema": "conversation.intake-routing.v1"
+          },
+          "selected_at": "2026-12-10T01:46:58.438850Z",
+          "source_hash": "64c1dba3c106d931f87322d4ebe031041ebdf0577f44d42a980c35a538ef5137",
+          "decision_hash": "45fa270e311da3872895adcb18bac775e743741b90fedd9ab54028a7dfc77b94"
+        },
+        "source_hash": "64c1dba3c106d931f87322d4ebe031041ebdf0577f44d42a980c35a538ef5137",
+        "source_input": {
+          "source": {
+            "text": "caminhei 30 min",
+            "channel": "text"
+          },
+          "intake_id": "d1060000-0000-4000-8000-000000000011",
+          "intake_protocol": "conversation.intake.v1"
+        }
+      },
+      {
+        "action": "available",
+        "intake": {
+          "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+          "owner_id": "d1060000-0000-4000-8000-000000000001",
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "input_hash": "cfec906c46d7977f40e7257ed42e2949bc39e8e7dc9262f209b755ec0e14662f",
+          "admitted_at": "2026-12-10T01:46:57.808927Z"
+        },
+        "claimed": true,
+        "selection": {
+          "intake": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "intake_id": "d1060000-0000-4000-8000-000000000010",
+            "input_hash": "cfec906c46d7977f40e7257ed42e2949bc39e8e7dc9262f209b755ec0e14662f",
+            "admitted_at": "2026-12-10T01:46:57.808927Z"
+          },
+          "schema": "conversation.intake-selection.v3",
+          "command": {
+            "kind": "workout.report",
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "input": {
+              "kind": "workout.report",
+              "source": {
+                "text": "fiz 40 min de musculação e 18 min de bike",
+                "channel": "text"
+              },
+              "activity": {
+                "count": 2,
+                "index": 0
+              },
+              "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+              "command_protocol": "conversation.command.v1"
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+            "input_hash": "3ae4912c751288decc05ce0ae2739ec256017957c36663a30d6ed504e009af55",
+            "admitted_at": "2026-12-10T01:46:57.940329Z"
+          },
+          "commands": [
+            {
+              "kind": "workout.report",
+              "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+              "input": {
+                "kind": "workout.report",
+                "source": {
+                  "text": "fiz 40 min de musculação e 18 min de bike",
+                  "channel": "text"
+                },
+                "activity": {
+                  "count": 2,
+                  "index": 0
+                },
+                "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+                "command_protocol": "conversation.command.v1"
+              },
+              "owner_id": "d1060000-0000-4000-8000-000000000001",
+              "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+              "input_hash": "3ae4912c751288decc05ce0ae2739ec256017957c36663a30d6ed504e009af55",
+              "admitted_at": "2026-12-10T01:46:57.940329Z"
+            },
+            {
+              "kind": "workout.report",
+              "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+              "input": {
+                "kind": "workout.report",
+                "source": {
+                  "text": "fiz 40 min de musculação e 18 min de bike",
+                  "channel": "text"
+                },
+                "activity": {
+                  "count": 2,
+                  "index": 1
+                },
+                "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+                "command_protocol": "conversation.command.v1"
+              },
+              "owner_id": "d1060000-0000-4000-8000-000000000001",
+              "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+              "input_hash": "7c494b8adacab0c3b9cd0d830cf10db24f62e31a0f3831aed86f0c23ce5db5af",
+              "admitted_at": "2026-12-10T01:46:57.941946Z"
+            }
+          ],
+          "decision": {
+            "kind": "workout.report",
+            "reason": "performed_activity",
+            "schema": "conversation.intake-routing.v1"
+          },
+          "selected_at": "2026-12-10T01:46:57.986967Z",
+          "source_hash": "b19a06a8b8cf531a18703b1837262cfed650e83bf860628fcb32c1ec70e03252",
+          "decision_hash": "45fa270e311da3872895adcb18bac775e743741b90fedd9ab54028a7dfc77b94"
+        },
+        "source_hash": "b19a06a8b8cf531a18703b1837262cfed650e83bf860628fcb32c1ec70e03252",
+        "source_input": {
+          "source": {
+            "text": "fiz 40 min de musculação e 18 min de bike",
+            "channel": "text"
+          },
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "intake_protocol": "conversation.intake.v1"
+        }
+      }
+    ],
+    "has_more": false,
+    "owner_id": "d1060000-0000-4000-8000-000000000001",
+    "workouts": [
+      {
+        "binding": {
+          "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+          "owner_id": "d1060000-0000-4000-8000-000000000001",
+          "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+          "input_hash": "e7933dce004d9080794abe8681da8df9476d18227e792e6dd675f67ffe4598c6",
+          "admitted_at": "2026-12-10T01:46:58.406756Z"
+        },
+        "source_input": {
+          "kind": "workout.report",
+          "source": {
+            "text": "caminhei 30 min",
+            "channel": "text"
+          },
+          "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+          "command_protocol": "conversation.command.v1"
+        }
+      },
+      {
+        "binding": {
+          "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+          "owner_id": "d1060000-0000-4000-8000-000000000001",
+          "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+          "input_hash": "7c494b8adacab0c3b9cd0d830cf10db24f62e31a0f3831aed86f0c23ce5db5af",
+          "admitted_at": "2026-12-10T01:46:57.941946Z"
+        },
+        "source_input": {
+          "kind": "workout.report",
+          "source": {
+            "text": "fiz 40 min de musculação e 18 min de bike",
+            "channel": "text"
+          },
+          "activity": {
+            "count": 2,
+            "index": 1
+          },
+          "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+          "command_protocol": "conversation.command.v1"
+        }
+      },
+      {
+        "binding": {
+          "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+          "owner_id": "d1060000-0000-4000-8000-000000000001",
+          "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+          "input_hash": "3ae4912c751288decc05ce0ae2739ec256017957c36663a30d6ed504e009af55",
+          "admitted_at": "2026-12-10T01:46:57.940329Z"
+        },
+        "source_input": {
+          "kind": "workout.report",
+          "source": {
+            "text": "fiz 40 min de musculação e 18 min de bike",
+            "channel": "text"
+          },
+          "activity": {
+            "count": 2,
+            "index": 0
+          },
+          "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+          "command_protocol": "conversation.command.v1"
+        }
+      }
+    ],
+    "meal_page": {
+      "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+      "items": [
+        {
+          "at": "2026-12-10T01:46:57.668081Z",
+          "kind": "report",
+          "status": "not_recorded",
+          "receipt": null,
+          "event_id": "command/d1060000-0000-4000-8000-000000000003",
+          "thread_id": "d1060000-0000-4000-8000-000000000003",
+          "feedback_ref": null
+        }
+      ],
+      "action": "available",
+      "schema": "conversation.journal-page-private.v2",
+      "threads": [
+        {
+          "schema": "conversation.meal-thread.v1",
+          "thread_id": "d1060000-0000-4000-8000-000000000003",
+          "continuation": {
+            "question": {
+              "kind": "meal_type",
+              "schema": "conversation.meal-question.v1",
+              "revision": 0,
+              "food_name": null,
+              "food_index": null,
+              "question_key": "8b42f3277f4410a5bfe0fe02c230c2ad5b293e3ad97e7819972aebaaeb23fcb0",
+              "allowed_units": [],
+              "quantity_reference": null
+            },
+            "revision": 0,
+            "fulfilled_by": null
+          },
+          "parent_binding": {
+            "kind": "meal.report",
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "command_id": "d1060000-0000-4000-8000-000000000003",
+            "input_hash": "2476dc02a07e43636f16ca97522a61a88cd776820536fbad3ae9ddc61faaf243",
+            "admitted_at": "2026-12-10T01:46:57.668081Z",
+            "command_protocol": "conversation.command.v1"
+          },
+          "original_command": {
+            "kind": "meal.report",
+            "source": {
+              "text": "Comi 100g de arroz sintetico",
+              "channel": "text"
+            },
+            "command_id": "d1060000-0000-4000-8000-000000000003",
+            "command_protocol": "conversation.command.v1"
+          },
+          "terminal_receipt": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "reason": "meal_type_required",
+            "schema": "conversation.meal-decision-public.v1",
+            "status": "not_recorded",
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "sealed_at": "2026-12-10T01:46:57.806235Z",
+            "command_id": "d1060000-0000-4000-8000-000000000003",
+            "input_hash": "2476dc02a07e43636f16ca97522a61a88cd776820536fbad3ae9ddc61faaf243",
+            "food_indexes": [],
+            "decision_hash": "339df8cf99b8f0c80f90997d0a43fa8de377a27f74d3d7fbb34126d2dc168454"
+          }
+        }
+      ],
+      "has_more": false,
+      "owner_id": "d1060000-0000-4000-8000-000000000001",
+      "next_cursor": null,
+      "observed_at": "2026-12-10T01:46:58.616315Z"
+    },
+    "next_cursor": null,
+    "observed_at": "2026-12-10T01:46:58.616315Z"
+  },
+  "origins": {
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "action": "available",
+    "schema": "conversation.journal-activity-origins.v1",
+    "origins": [
+      {
+        "count": 2,
+        "index": 1,
+        "intake_id": "d1060000-0000-4000-8000-000000000010",
+        "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "primary_command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b"
+      }
+    ],
+    "owner_id": "d1060000-0000-4000-8000-000000000001"
+  },
+  "reconciles": [
+    {
+      "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+      "response": {
+        "action": "available",
+        "effect": {
+          "receipt": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "schema": "conversation.workout-effect.v1",
+            "activity": {
+              "intensity": null,
+              "duration_min": 30,
+              "workout_type": "caminhada",
+              "estimated_kcal": null
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "time_zone": "UTC",
+            "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+            "input_hash": "e7933dce004d9080794abe8681da8df9476d18227e792e6dd675f67ffe4598c6",
+            "local_date": "2026-12-10",
+            "provenance": "conversation.workout.v1",
+            "workout_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+            "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "source_hash": "91c06c68eba2eb51d389f2f692931cb8b34636d784f2f9de973ea545c2cf7a6a",
+            "committed_at": "2026-12-10T01:46:58.541819Z",
+            "performed_at": "2026-12-10T01:46:58.406756Z",
+            "lifecycle_key": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+            "operation_key": "cwork1:318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+            "prepared_hash": "a35e8cc7c53ea119d58bf3feffcedf3118e382886ab8f06f9612e9c8dc645e36",
+            "effect_version": 1,
+            "registration_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737"
+          },
+          "original_facts": {
+            "workout": {
+              "id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "user_id": "d1060000-0000-4000-8000-000000000001",
+              "intensity": null,
+              "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+              "duration_min": 30,
+              "performed_at": "2026-12-10T01:46:58.406756Z",
+              "workout_type": "caminhada",
+              "estimated_kcal": null,
+              "raw_provider_message_id": "cwork1:318c150b-4a5d-40cf-9a2b-7a5ce95de737"
+            },
+            "snapshot": {
+              "id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+              "date": "2026-12-10",
+              "user_id": "d1060000-0000-4000-8000-000000000001"
+            },
+            "strength_capture": {
+              "fact": {
+                "anchor": {
+                  "ownerID": "d1060000-0000-4000-8000-000000000001",
+                  "snapshotID": "66796995-a1a8-4678-bc6e-f8376b78493d",
+                  "performedAt": "2026-12-10T01:46:58.406756Z",
+                  "lifecycleKey": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+                  "snapshotDate": "2026-12-10",
+                  "workoutLogID": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+                  "storedWorkoutType": "caminhada"
+                },
+                "calendar": {
+                  "status": "proven",
+                  "timeZone": "UTC",
+                  "localDate": "2026-12-10",
+                  "snapshotID": "66796995-a1a8-4678-bc6e-f8376b78493d",
+                  "zoneSource": "official_owner_zone_at_recording",
+                  "performedAt": "2026-12-10T01:46:58.406756Z",
+                  "snapshotDate": "2026-12-10",
+                  "zoneObservedAt": "2026-12-10T01:46:58.541819Z"
+                },
+                "revision": 0,
+                "clarification": {
+                  "status": "not_applicable"
+                },
+                "classification": {
+                  "method": "active_slug",
+                  "status": "matched",
+                  "catalogue": {
+                    "id": "e55d011f-e46e-4217-b1e1-e24371ca7606",
+                    "slug": "caminhada",
+                    "category": "cardio",
+                    "isActive": true,
+                    "displayName": "Caminhada",
+                    "updatedAtLiteral": "2026-12-09T20:07:10.170293Z"
+                  },
+                  "observation": {
+                    "observedAt": "2026-12-10T01:46:58.541819Z",
+                    "matcherVersion": "active_slug_then_unique_canonical_display_v1",
+                    "observationKey": "b03c6dda-6de7-4667-b6bf-5ee3657e8e02"
+                  }
+                }
+              },
+              "status": "committed",
+              "binding": {
+                "ownerID": "d1060000-0000-4000-8000-000000000001",
+                "resolution": "sql_insert",
+                "lifecycleKey": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+                "operationKey": "cwork1:318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+                "workoutLogID": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+                "originalOperationType": "caminhada"
+              }
+            }
+          }
+        },
+        "source": {
+          "context": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "media": null,
+            "schema": "conversation.workout-source.v1",
+            "clinical": {
+              "body": {
+                "sex": null,
+                "locale": "pt-BR",
+                "timezone": "UTC",
+                "height_cm": null,
+                "weight_kg": null,
+                "birth_date": null,
+                "body_fat_percent": null,
+                "training_frequency": null
+              },
+              "date": "2026-12-10",
+              "mode": "profile",
+              "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+              "safety": null,
+              "missing": [
+                "birth_date",
+                "height_cm",
+                "weight_kg"
+              ],
+              "user_id": "d1060000-0000-4000-8000-000000000001",
+              "version": 1,
+              "timezone": "UTC",
+              "assessment": "incomplete",
+              "observed_at": "2026-12-10T01:46:58.439240Z",
+              "context_hash": "0538415afc6c71340d0028d5e50f50f16e094c2f04a4cb20e734011f2ab14c89",
+              "health_state": {
+                "items": [],
+                "user_id": "d1060000-0000-4000-8000-000000000001",
+                "version": 1,
+                "hold_active": false,
+                "hide_protein": false,
+                "safety_revision": "0",
+                "declared_no_plan": false,
+                "last_declared_at": null
+              },
+              "phase_origin": {
+                "kind": "not_completed"
+              },
+              "profile_hash": "8f7e490fd47b9b1db1beff2c5eabe6dfc88cb39116145a2b4c97e4d802d6380d",
+              "profile_present": false,
+              "first_completion": true,
+              "generation_token": null,
+              "signup_generation": null,
+              "calculation_config": [
+                {
+                  "key": "calc.activity_factors",
+                  "value": {
+                    "alto": 1.725,
+                    "leve": 1.375,
+                    "atleta": 1.9,
+                    "moderado": 1.55,
+                    "sedentario": 1.2
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.badges",
+                  "value": [
+                    {
+                      "key": "Primeira Semana",
+                      "type": "streak",
+                      "threshold": 7
+                    },
+                    {
+                      "key": "Mês de Ferro",
+                      "type": "streak",
+                      "threshold": 30
+                    },
+                    {
+                      "key": "Atleta Real",
+                      "type": "streak",
+                      "threshold": 90
+                    },
+                    {
+                      "key": "Primeiro Bloco",
+                      "type": "blocks",
+                      "threshold": 1
+                    },
+                    {
+                      "key": "XP Master",
+                      "type": "xp",
+                      "threshold": 1000
+                    },
+                    {
+                      "key": "Elite",
+                      "type": "xp",
+                      "threshold": 3500
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bf_goal_rules",
+                  "value": [
+                    {
+                      "above": 30,
+                      "subtract": 10
+                    },
+                    {
+                      "above": 20,
+                      "target": 20
+                    },
+                    {
+                      "above": 18,
+                      "target": 18
+                    },
+                    {
+                      "above": 15,
+                      "target": 15
+                    },
+                    {
+                      "above": 0,
+                      "target": 10
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bf_limits",
+                  "value": {
+                    "feminino": {
+                      "gain": 27,
+                      "recomp": 28
+                    },
+                    "masculino": {
+                      "gain": 19,
+                      "recomp": 20
+                    }
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bmr_katch",
+                  "value": {
+                    "base": 370,
+                    "lbm_coef": 21.6
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bmr_mifflin",
+                  "value": {
+                    "age_coef": 5,
+                    "height_coef": 6.25,
+                    "male_offset": 5,
+                    "weight_coef": 10,
+                    "female_offset": -161
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.imc_goal_steps",
+                  "value": [
+                    30,
+                    25,
+                    23,
+                    22,
+                    21
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.imc_limit_recomp",
+                  "value": 25,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.kcal_block",
+                  "value": 7700,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.levels",
+                  "value": [
+                    {
+                      "max": 99,
+                      "min": 0,
+                      "name": "Início",
+                      "level": 1
+                    },
+                    {
+                      "max": 299,
+                      "min": 100,
+                      "name": "Constância",
+                      "level": 2
+                    },
+                    {
+                      "max": 599,
+                      "min": 300,
+                      "name": "Foco",
+                      "level": 3
+                    },
+                    {
+                      "max": 999,
+                      "min": 600,
+                      "name": "Disciplina",
+                      "level": 4
+                    },
+                    {
+                      "max": 1499,
+                      "min": 1000,
+                      "name": "Performance",
+                      "level": 5
+                    },
+                    {
+                      "max": 2199,
+                      "min": 1500,
+                      "name": "Domínio",
+                      "level": 6
+                    },
+                    {
+                      "max": 2999,
+                      "min": 2200,
+                      "name": "Elite MPP",
+                      "level": 7
+                    },
+                    {
+                      "max": null,
+                      "min": 3000,
+                      "name": "Lenda MPP",
+                      "level": 8
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.protein_factors",
+                  "value": {
+                    "muita": 1.6,
+                    "pouca": 1.8,
+                    "moderada": 1.8,
+                    "training_low": 1.7,
+                    "optimal_mid_training": 1.9,
+                    "optimal_high_training": 2.0
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.sleep_min_hours",
+                  "value": 6.5,
+                  "updated_at": "2026-12-09T20:07:10.481202Z"
+                },
+                {
+                  "key": "calc.training_min",
+                  "value": 3,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.xp_rules",
+                  "value": {
+                    "base": 10,
+                    "protein_bonus": 5,
+                    "training_bonus": 5,
+                    "protein_threshold_g": 100
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                }
+              ]
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "catalogue": [
+              {
+                "id": "003352b5-5e7f-45b1-ae1b-5b944e13c41b",
+                "slug": "danca",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Dança",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "01198177-96f9-4271-856c-766efb2da015",
+                "slug": "outro",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Outro",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "03697c0b-e9c5-4381-a876-05f0817917fd",
+                "slug": "remo",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Remo / Remoergômetro",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "0acb294a-c060-4a15-ada5-c4575ae0d0ba",
+                "slug": "futebol",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Futebol",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "0ce2f5c0-f9c4-488b-b723-8916f24d95f1",
+                "slug": "cardio",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Cardio (genérico)",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "0dc0aad7-e6d2-499a-949d-eccca8a000e3",
+                "slug": "mobility",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Mobility / mobilidade",
+                "kcal_per_min": 3.0
+              },
+              {
+                "id": "45dd4993-95e0-443b-831a-32d0c2eb206d",
+                "slug": "flex",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Flexibilidade (alias)",
+                "kcal_per_min": 2.5
+              },
+              {
+                "id": "4713bf4e-62d9-4f20-9852-5a7090aef2da",
+                "slug": "jiu_jitsu",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Jiu-jitsu (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "48cd0b45-bd5f-42c1-a49e-cfeab2471371",
+                "slug": "aerobico",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Aeróbico (alias)",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "4a4cefc3-770c-474a-9f1b-4a9f14f5d8d8",
+                "slug": "ombros",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Ombros (alias)",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "4bf0c1cc-631a-42d4-aa26-0bf027cc46e4",
+                "slug": "yoga",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Yoga",
+                "kcal_per_min": 3.0
+              },
+              {
+                "id": "56b62242-b27e-47ed-9657-645ec58134a6",
+                "slug": "calistenia",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Calistenia",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "56c90bf4-5783-4a13-8b01-2116b02c1a06",
+                "slug": "pilates",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Pilates",
+                "kcal_per_min": 4.0
+              },
+              {
+                "id": "58a33dce-081f-41a5-8127-eb5739a3e80b",
+                "slug": "crossfit",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "CrossFit / Funcional",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "5b4ba230-69cf-4df1-9673-253ce4a6e20f",
+                "slug": "volei",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Vôlei",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "5c10366e-d33f-4ff2-8f2e-ec9384236492",
+                "slug": "escalada",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Escalada",
+                "kcal_per_min": 9.5
+              },
+              {
+                "id": "60946b14-797a-48ae-9c18-0bb7cb57a8d0",
+                "slug": "beach_tennis",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Beach tennis",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "621b19c2-6ea8-43e9-a945-aee093dd1125",
+                "slug": "ombro_trapezio",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Ombro e trapézio",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "62edc4ed-b5f3-4fc1-886c-2361f4055b28",
+                "slug": "basquete",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Basquete",
+                "kcal_per_min": 8.5
+              },
+              {
+                "id": "68d88f91-79f3-40b4-8b3f-e0ae227aa134",
+                "slug": "jumping_jacks",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Polichinelos",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "6c65523d-907c-442d-9fcf-c88b8d85f640",
+                "slug": "boxe",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Boxe (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "71d4b430-1d49-43aa-b012-1a9aabc9c691",
+                "slug": "corrida_leve",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Corrida leve",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "77559919-3738-409a-8848-44a7da449a05",
+                "slug": "gluteos",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Glúteos",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "7be6e459-f051-403e-a0f9-b52052409968",
+                "slug": "handstand",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Handstand / parada de mão",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "7ea34c1c-33ae-47e3-b557-f9e05b5cce81",
+                "slug": "tenis",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Tênis",
+                "kcal_per_min": 7.5
+              },
+              {
+                "id": "7fd42af4-cc2f-4cfe-bcb5-4019a041554b",
+                "slug": "escada",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Escada / Stair",
+                "kcal_per_min": 10.0
+              },
+              {
+                "id": "8187abd7-b8e0-411e-b4ef-1ce2275602b2",
+                "slug": "corrida_intensa",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Corrida intensa",
+                "kcal_per_min": 13.0
+              },
+              {
+                "id": "83788dc3-8348-425f-a93c-d44aefb6371b",
+                "slug": "treino_b",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino B",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "87070ea9-2f74-4f6f-8a98-b9d69298560b",
+                "slug": "hiit",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "HIIT",
+                "kcal_per_min": 12.0
+              },
+              {
+                "id": "88ccea98-f043-4420-bc3c-df0c77b84e9f",
+                "slug": "bjj",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "BJJ (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "88e638ac-b3f4-4258-9936-872e1ae966b4",
+                "slug": "esteira",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Esteira",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "8c234678-209c-4917-a685-0930d20daa76",
+                "slug": "abdomen",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Abdômen",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "91ebcde9-fe4b-4c29-8fed-b07f52a57632",
+                "slug": "funcional",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino funcional (alias)",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "930e3ab4-c5a5-4cd5-b14b-fb069529948a",
+                "slug": "zumba",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Zumba",
+                "kcal_per_min": 7.5
+              },
+              {
+                "id": "995346cd-f908-4d35-b351-5b992cb35320",
+                "slug": "costas",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Costas (alias)",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a62de8c7-3e90-4dc8-b279-e954ce6ab2cd",
+                "slug": "costas_biceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Costas e bíceps",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a7e13e0b-1507-473e-90fe-6a9fc6c7850f",
+                "slug": "peito_triceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Peito e tríceps",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a8a2f60d-d12e-44ea-b506-1a22caeaa857",
+                "slug": "treino_a",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino A",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "ad6b90fd-0398-4993-aed0-1228ae303b22",
+                "slug": "bicicleta",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Bicicleta",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "ae43feb3-20ea-45bc-88be-8ccb9c7421b4",
+                "slug": "treino_c",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino C",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "b61636c5-b248-4b78-a272-0c2bed01b75d",
+                "slug": "biceps_triceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Bíceps e tríceps",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "c1260a25-79aa-47f4-831b-dd32778025c6",
+                "slug": "crossfit_wod",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "CrossFit WOD (alias)",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "c45f8460-ffaa-4097-8225-194d688751d1",
+                "slug": "perna_completa",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Perna completa",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "c815a704-060a-4f94-ab8b-cdce6f68e3e7",
+                "slug": "musculacao",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Musculação (genérico)",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "c86e4de2-7ebf-4190-9ce0-fec818ed287d",
+                "slug": "muay_thai",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Muay Thai",
+                "kcal_per_min": 11.0
+              },
+              {
+                "id": "c884ee29-0e6d-42cc-91e4-ce4b11ec08ec",
+                "slug": "alongamento",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Alongamento",
+                "kcal_per_min": 2.5
+              },
+              {
+                "id": "d0835d01-0f7a-4a37-8049-0c016009690a",
+                "slug": "full_body",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Full body",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "d5dade13-3a0f-4fe9-98e1-50fb12035706",
+                "slug": "corrida",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Corrida",
+                "kcal_per_min": 11.0
+              },
+              {
+                "id": "d6224d8d-3f6d-45be-bb28-6c42c024acb0",
+                "slug": "luta",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Luta / Jiu-jitsu / Boxe",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "d6989b25-166b-4ae3-a1a2-3fa3b25487dd",
+                "slug": "eliptico",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Elíptico",
+                "kcal_per_min": 8.5
+              },
+              {
+                "id": "e02eeac3-f17e-4df0-9b48-4e55a33e36e2",
+                "slug": "natacao",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Natação",
+                "kcal_per_min": 10.0
+              },
+              {
+                "id": "e55d011f-e46e-4217-b1e1-e24371ca7606",
+                "slug": "caminhada",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Caminhada",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "e75ae2a5-1237-49aa-b81a-2079a62eee95",
+                "slug": "spinning",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Spinning",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "e951ecd4-acea-4df5-b294-5b22e6f824ed",
+                "slug": "abdominal",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Abdominal (alias)",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "ed67c098-17ea-4ce8-bc75-77de1b5fad82",
+                "slug": "caminhada_rapida",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Caminhada rápida",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "f80f83e0-cb04-47d7-aa0a-7cf183777b92",
+                "slug": "pilates_solo",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Pilates solo (alias)",
+                "kcal_per_min": 4.0
+              },
+              {
+                "id": "fcb0b07a-48fa-415b-85d3-7f20fef978f5",
+                "slug": "pernas",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Pernas (alias)",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "fee161b3-2b73-46da-8a51-a3a532399b4b",
+                "slug": "peito",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Peito (alias)",
+                "kcal_per_min": 5.5
+              }
+            ],
+            "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+            "day_closed": false,
+            "input_hash": "e7933dce004d9080794abe8681da8df9476d18227e792e6dd675f67ffe4598c6",
+            "admitted_at": "2026-12-10T01:46:58.406756Z",
+            "captured_at": "2026-12-10T01:46:58.439240Z",
+            "source_input": {
+              "kind": "workout.report",
+              "source": {
+                "text": "caminhei 30 min",
+                "channel": "text"
+              },
+              "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+              "command_protocol": "conversation.command.v1"
+            }
+          },
+          "source_hash": "91c06c68eba2eb51d389f2f692931cb8b34636d784f2f9de973ea545c2cf7a6a"
+        },
+        "current": {
+          "status": "present",
+          "workout": {
+            "id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+            "notes": "conversation.workout.v1",
+            "user_id": "d1060000-0000-4000-8000-000000000001",
+            "intensity": null,
+            "created_at": "2026-12-10T01:46:57.640699+00:00",
+            "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "duration_min": 30,
+            "performed_at": "2026-12-10T01:46:58.406756+00:00",
+            "workout_type": "caminhada",
+            "estimated_kcal": null,
+            "raw_message_id": null,
+            "raw_provider_message_id": "cwork1:318c150b-4a5d-40cf-9a2b-7a5ce95de737"
+          },
+          "snapshot": {
+            "id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "date": "2026-12-10",
+            "fat_g": 0.0,
+            "steps": null,
+            "carbs_g": 0.0,
+            "user_id": "d1060000-0000-4000-8000-000000000001",
+            "closed_at": null,
+            "protein_g": 0.0,
+            "xp_earned": 0,
+            "created_at": "2026-12-10T01:46:57.640699+00:00",
+            "day_closed": false,
+            "day_status": "complete",
+            "updated_at": "2026-12-10T01:46:58.542241+00:00",
+            "sleep_hours": null,
+            "daily_balance": 0,
+            "training_done": true,
+            "protein_target": null,
+            "calories_target": null,
+            "current_protocol": null,
+            "calories_consumed": 0,
+            "exercise_calories": 0,
+            "water_consumed_ml": 0,
+            "deficit_accumulated": 0,
+            "gap_reminder_sent_at": null,
+            "exercise_energy_complete": false
+          }
+        },
+        "preparation": {
+          "prepared": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "energy": {
+              "status": "unavailable"
+            },
+            "status": "ready",
+            "activity": {
+              "intensity": null,
+              "duration_min": 30,
+              "workout_type": "caminhada",
+              "estimated_kcal": null
+            },
+            "evidence": [
+              {
+                "text": "caminhei 30 min",
+                "unit": "command_text"
+              }
+            ],
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "time_zone": "UTC",
+            "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+            "input_hash": "e7933dce004d9080794abe8681da8df9476d18227e792e6dd675f67ffe4598c6",
+            "local_date": "2026-12-10",
+            "source_hash": "91c06c68eba2eb51d389f2f692931cb8b34636d784f2f9de973ea545c2cf7a6a",
+            "performed_at": "2026-12-10T01:46:58.406756Z"
+          },
+          "prepared_hash": "a35e8cc7c53ea119d58bf3feffcedf3118e382886ab8f06f9612e9c8dc645e36"
+        }
+      }
+    },
+    {
+      "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+      "response": {
+        "action": "available",
+        "effect": {
+          "receipt": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "schema": "conversation.workout-effect.v1",
+            "activity": {
+              "intensity": null,
+              "duration_min": 18,
+              "workout_type": "bicicleta",
+              "estimated_kcal": null
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "time_zone": "UTC",
+            "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+            "input_hash": "7c494b8adacab0c3b9cd0d830cf10db24f62e31a0f3831aed86f0c23ce5db5af",
+            "local_date": "2026-12-10",
+            "provenance": "conversation.workout.v1",
+            "workout_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+            "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "source_hash": "25dee43411c27890a114f5d2776a3ae47d9dda96fe81bd2dd0423d407335791a",
+            "committed_at": "2026-12-10T01:46:58.268193Z",
+            "performed_at": "2026-12-10T01:46:57.941946Z",
+            "lifecycle_key": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+            "operation_key": "cwork1:8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+            "prepared_hash": "d89d24d949935cd4a77c7845c5db6338022a87f5e2f1264a28c7b6da47dd4860",
+            "effect_version": 1,
+            "registration_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd"
+          },
+          "original_facts": {
+            "workout": {
+              "id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "user_id": "d1060000-0000-4000-8000-000000000001",
+              "intensity": null,
+              "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+              "duration_min": 18,
+              "performed_at": "2026-12-10T01:46:57.941946Z",
+              "workout_type": "bicicleta",
+              "estimated_kcal": null,
+              "raw_provider_message_id": "cwork1:8d4b58d1-ea42-44d1-80a3-8f71743383bd"
+            },
+            "snapshot": {
+              "id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+              "date": "2026-12-10",
+              "user_id": "d1060000-0000-4000-8000-000000000001"
+            },
+            "strength_capture": {
+              "fact": {
+                "anchor": {
+                  "ownerID": "d1060000-0000-4000-8000-000000000001",
+                  "snapshotID": "66796995-a1a8-4678-bc6e-f8376b78493d",
+                  "performedAt": "2026-12-10T01:46:57.941946Z",
+                  "lifecycleKey": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+                  "snapshotDate": "2026-12-10",
+                  "workoutLogID": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+                  "storedWorkoutType": "bicicleta"
+                },
+                "calendar": {
+                  "status": "proven",
+                  "timeZone": "UTC",
+                  "localDate": "2026-12-10",
+                  "snapshotID": "66796995-a1a8-4678-bc6e-f8376b78493d",
+                  "zoneSource": "official_owner_zone_at_recording",
+                  "performedAt": "2026-12-10T01:46:57.941946Z",
+                  "snapshotDate": "2026-12-10",
+                  "zoneObservedAt": "2026-12-10T01:46:58.268193Z"
+                },
+                "revision": 0,
+                "clarification": {
+                  "status": "not_applicable"
+                },
+                "classification": {
+                  "method": "active_slug",
+                  "status": "matched",
+                  "catalogue": {
+                    "id": "ad6b90fd-0398-4993-aed0-1228ae303b22",
+                    "slug": "bicicleta",
+                    "category": "cardio",
+                    "isActive": true,
+                    "displayName": "Bicicleta",
+                    "updatedAtLiteral": "2026-12-09T20:07:10.170293Z"
+                  },
+                  "observation": {
+                    "observedAt": "2026-12-10T01:46:58.268193Z",
+                    "matcherVersion": "active_slug_then_unique_canonical_display_v1",
+                    "observationKey": "2b641ad0-6c5c-4a0b-a920-bdbef468e951"
+                  }
+                }
+              },
+              "status": "committed",
+              "binding": {
+                "ownerID": "d1060000-0000-4000-8000-000000000001",
+                "resolution": "sql_insert",
+                "lifecycleKey": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+                "operationKey": "cwork1:8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+                "workoutLogID": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+                "originalOperationType": "bicicleta"
+              }
+            }
+          }
+        },
+        "source": {
+          "context": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "media": null,
+            "schema": "conversation.workout-source.v1",
+            "clinical": {
+              "body": {
+                "sex": null,
+                "locale": "pt-BR",
+                "timezone": "UTC",
+                "height_cm": null,
+                "weight_kg": null,
+                "birth_date": null,
+                "body_fat_percent": null,
+                "training_frequency": null
+              },
+              "date": "2026-12-10",
+              "mode": "profile",
+              "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+              "safety": null,
+              "missing": [
+                "birth_date",
+                "height_cm",
+                "weight_kg"
+              ],
+              "user_id": "d1060000-0000-4000-8000-000000000001",
+              "version": 1,
+              "timezone": "UTC",
+              "assessment": "incomplete",
+              "observed_at": "2026-12-10T01:46:58.151087Z",
+              "context_hash": "eceba9278a94eaf23bb80922466f242d8305912a64ae9e3cecee3b2ad8d96b85",
+              "health_state": {
+                "items": [],
+                "user_id": "d1060000-0000-4000-8000-000000000001",
+                "version": 1,
+                "hold_active": false,
+                "hide_protein": false,
+                "safety_revision": "0",
+                "declared_no_plan": false,
+                "last_declared_at": null
+              },
+              "phase_origin": {
+                "kind": "not_completed"
+              },
+              "profile_hash": "8f7e490fd47b9b1db1beff2c5eabe6dfc88cb39116145a2b4c97e4d802d6380d",
+              "profile_present": false,
+              "first_completion": true,
+              "generation_token": null,
+              "signup_generation": null,
+              "calculation_config": [
+                {
+                  "key": "calc.activity_factors",
+                  "value": {
+                    "alto": 1.725,
+                    "leve": 1.375,
+                    "atleta": 1.9,
+                    "moderado": 1.55,
+                    "sedentario": 1.2
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.badges",
+                  "value": [
+                    {
+                      "key": "Primeira Semana",
+                      "type": "streak",
+                      "threshold": 7
+                    },
+                    {
+                      "key": "Mês de Ferro",
+                      "type": "streak",
+                      "threshold": 30
+                    },
+                    {
+                      "key": "Atleta Real",
+                      "type": "streak",
+                      "threshold": 90
+                    },
+                    {
+                      "key": "Primeiro Bloco",
+                      "type": "blocks",
+                      "threshold": 1
+                    },
+                    {
+                      "key": "XP Master",
+                      "type": "xp",
+                      "threshold": 1000
+                    },
+                    {
+                      "key": "Elite",
+                      "type": "xp",
+                      "threshold": 3500
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bf_goal_rules",
+                  "value": [
+                    {
+                      "above": 30,
+                      "subtract": 10
+                    },
+                    {
+                      "above": 20,
+                      "target": 20
+                    },
+                    {
+                      "above": 18,
+                      "target": 18
+                    },
+                    {
+                      "above": 15,
+                      "target": 15
+                    },
+                    {
+                      "above": 0,
+                      "target": 10
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bf_limits",
+                  "value": {
+                    "feminino": {
+                      "gain": 27,
+                      "recomp": 28
+                    },
+                    "masculino": {
+                      "gain": 19,
+                      "recomp": 20
+                    }
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bmr_katch",
+                  "value": {
+                    "base": 370,
+                    "lbm_coef": 21.6
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bmr_mifflin",
+                  "value": {
+                    "age_coef": 5,
+                    "height_coef": 6.25,
+                    "male_offset": 5,
+                    "weight_coef": 10,
+                    "female_offset": -161
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.imc_goal_steps",
+                  "value": [
+                    30,
+                    25,
+                    23,
+                    22,
+                    21
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.imc_limit_recomp",
+                  "value": 25,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.kcal_block",
+                  "value": 7700,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.levels",
+                  "value": [
+                    {
+                      "max": 99,
+                      "min": 0,
+                      "name": "Início",
+                      "level": 1
+                    },
+                    {
+                      "max": 299,
+                      "min": 100,
+                      "name": "Constância",
+                      "level": 2
+                    },
+                    {
+                      "max": 599,
+                      "min": 300,
+                      "name": "Foco",
+                      "level": 3
+                    },
+                    {
+                      "max": 999,
+                      "min": 600,
+                      "name": "Disciplina",
+                      "level": 4
+                    },
+                    {
+                      "max": 1499,
+                      "min": 1000,
+                      "name": "Performance",
+                      "level": 5
+                    },
+                    {
+                      "max": 2199,
+                      "min": 1500,
+                      "name": "Domínio",
+                      "level": 6
+                    },
+                    {
+                      "max": 2999,
+                      "min": 2200,
+                      "name": "Elite MPP",
+                      "level": 7
+                    },
+                    {
+                      "max": null,
+                      "min": 3000,
+                      "name": "Lenda MPP",
+                      "level": 8
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.protein_factors",
+                  "value": {
+                    "muita": 1.6,
+                    "pouca": 1.8,
+                    "moderada": 1.8,
+                    "training_low": 1.7,
+                    "optimal_mid_training": 1.9,
+                    "optimal_high_training": 2.0
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.sleep_min_hours",
+                  "value": 6.5,
+                  "updated_at": "2026-12-09T20:07:10.481202Z"
+                },
+                {
+                  "key": "calc.training_min",
+                  "value": 3,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.xp_rules",
+                  "value": {
+                    "base": 10,
+                    "protein_bonus": 5,
+                    "training_bonus": 5,
+                    "protein_threshold_g": 100
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                }
+              ]
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "catalogue": [
+              {
+                "id": "003352b5-5e7f-45b1-ae1b-5b944e13c41b",
+                "slug": "danca",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Dança",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "01198177-96f9-4271-856c-766efb2da015",
+                "slug": "outro",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Outro",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "03697c0b-e9c5-4381-a876-05f0817917fd",
+                "slug": "remo",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Remo / Remoergômetro",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "0acb294a-c060-4a15-ada5-c4575ae0d0ba",
+                "slug": "futebol",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Futebol",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "0ce2f5c0-f9c4-488b-b723-8916f24d95f1",
+                "slug": "cardio",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Cardio (genérico)",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "0dc0aad7-e6d2-499a-949d-eccca8a000e3",
+                "slug": "mobility",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Mobility / mobilidade",
+                "kcal_per_min": 3.0
+              },
+              {
+                "id": "45dd4993-95e0-443b-831a-32d0c2eb206d",
+                "slug": "flex",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Flexibilidade (alias)",
+                "kcal_per_min": 2.5
+              },
+              {
+                "id": "4713bf4e-62d9-4f20-9852-5a7090aef2da",
+                "slug": "jiu_jitsu",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Jiu-jitsu (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "48cd0b45-bd5f-42c1-a49e-cfeab2471371",
+                "slug": "aerobico",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Aeróbico (alias)",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "4a4cefc3-770c-474a-9f1b-4a9f14f5d8d8",
+                "slug": "ombros",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Ombros (alias)",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "4bf0c1cc-631a-42d4-aa26-0bf027cc46e4",
+                "slug": "yoga",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Yoga",
+                "kcal_per_min": 3.0
+              },
+              {
+                "id": "56b62242-b27e-47ed-9657-645ec58134a6",
+                "slug": "calistenia",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Calistenia",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "56c90bf4-5783-4a13-8b01-2116b02c1a06",
+                "slug": "pilates",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Pilates",
+                "kcal_per_min": 4.0
+              },
+              {
+                "id": "58a33dce-081f-41a5-8127-eb5739a3e80b",
+                "slug": "crossfit",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "CrossFit / Funcional",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "5b4ba230-69cf-4df1-9673-253ce4a6e20f",
+                "slug": "volei",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Vôlei",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "5c10366e-d33f-4ff2-8f2e-ec9384236492",
+                "slug": "escalada",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Escalada",
+                "kcal_per_min": 9.5
+              },
+              {
+                "id": "60946b14-797a-48ae-9c18-0bb7cb57a8d0",
+                "slug": "beach_tennis",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Beach tennis",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "621b19c2-6ea8-43e9-a945-aee093dd1125",
+                "slug": "ombro_trapezio",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Ombro e trapézio",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "62edc4ed-b5f3-4fc1-886c-2361f4055b28",
+                "slug": "basquete",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Basquete",
+                "kcal_per_min": 8.5
+              },
+              {
+                "id": "68d88f91-79f3-40b4-8b3f-e0ae227aa134",
+                "slug": "jumping_jacks",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Polichinelos",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "6c65523d-907c-442d-9fcf-c88b8d85f640",
+                "slug": "boxe",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Boxe (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "71d4b430-1d49-43aa-b012-1a9aabc9c691",
+                "slug": "corrida_leve",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Corrida leve",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "77559919-3738-409a-8848-44a7da449a05",
+                "slug": "gluteos",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Glúteos",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "7be6e459-f051-403e-a0f9-b52052409968",
+                "slug": "handstand",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Handstand / parada de mão",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "7ea34c1c-33ae-47e3-b557-f9e05b5cce81",
+                "slug": "tenis",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Tênis",
+                "kcal_per_min": 7.5
+              },
+              {
+                "id": "7fd42af4-cc2f-4cfe-bcb5-4019a041554b",
+                "slug": "escada",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Escada / Stair",
+                "kcal_per_min": 10.0
+              },
+              {
+                "id": "8187abd7-b8e0-411e-b4ef-1ce2275602b2",
+                "slug": "corrida_intensa",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Corrida intensa",
+                "kcal_per_min": 13.0
+              },
+              {
+                "id": "83788dc3-8348-425f-a93c-d44aefb6371b",
+                "slug": "treino_b",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino B",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "87070ea9-2f74-4f6f-8a98-b9d69298560b",
+                "slug": "hiit",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "HIIT",
+                "kcal_per_min": 12.0
+              },
+              {
+                "id": "88ccea98-f043-4420-bc3c-df0c77b84e9f",
+                "slug": "bjj",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "BJJ (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "88e638ac-b3f4-4258-9936-872e1ae966b4",
+                "slug": "esteira",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Esteira",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "8c234678-209c-4917-a685-0930d20daa76",
+                "slug": "abdomen",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Abdômen",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "91ebcde9-fe4b-4c29-8fed-b07f52a57632",
+                "slug": "funcional",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino funcional (alias)",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "930e3ab4-c5a5-4cd5-b14b-fb069529948a",
+                "slug": "zumba",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Zumba",
+                "kcal_per_min": 7.5
+              },
+              {
+                "id": "995346cd-f908-4d35-b351-5b992cb35320",
+                "slug": "costas",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Costas (alias)",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a62de8c7-3e90-4dc8-b279-e954ce6ab2cd",
+                "slug": "costas_biceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Costas e bíceps",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a7e13e0b-1507-473e-90fe-6a9fc6c7850f",
+                "slug": "peito_triceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Peito e tríceps",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a8a2f60d-d12e-44ea-b506-1a22caeaa857",
+                "slug": "treino_a",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino A",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "ad6b90fd-0398-4993-aed0-1228ae303b22",
+                "slug": "bicicleta",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Bicicleta",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "ae43feb3-20ea-45bc-88be-8ccb9c7421b4",
+                "slug": "treino_c",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino C",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "b61636c5-b248-4b78-a272-0c2bed01b75d",
+                "slug": "biceps_triceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Bíceps e tríceps",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "c1260a25-79aa-47f4-831b-dd32778025c6",
+                "slug": "crossfit_wod",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "CrossFit WOD (alias)",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "c45f8460-ffaa-4097-8225-194d688751d1",
+                "slug": "perna_completa",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Perna completa",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "c815a704-060a-4f94-ab8b-cdce6f68e3e7",
+                "slug": "musculacao",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Musculação (genérico)",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "c86e4de2-7ebf-4190-9ce0-fec818ed287d",
+                "slug": "muay_thai",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Muay Thai",
+                "kcal_per_min": 11.0
+              },
+              {
+                "id": "c884ee29-0e6d-42cc-91e4-ce4b11ec08ec",
+                "slug": "alongamento",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Alongamento",
+                "kcal_per_min": 2.5
+              },
+              {
+                "id": "d0835d01-0f7a-4a37-8049-0c016009690a",
+                "slug": "full_body",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Full body",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "d5dade13-3a0f-4fe9-98e1-50fb12035706",
+                "slug": "corrida",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Corrida",
+                "kcal_per_min": 11.0
+              },
+              {
+                "id": "d6224d8d-3f6d-45be-bb28-6c42c024acb0",
+                "slug": "luta",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Luta / Jiu-jitsu / Boxe",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "d6989b25-166b-4ae3-a1a2-3fa3b25487dd",
+                "slug": "eliptico",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Elíptico",
+                "kcal_per_min": 8.5
+              },
+              {
+                "id": "e02eeac3-f17e-4df0-9b48-4e55a33e36e2",
+                "slug": "natacao",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Natação",
+                "kcal_per_min": 10.0
+              },
+              {
+                "id": "e55d011f-e46e-4217-b1e1-e24371ca7606",
+                "slug": "caminhada",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Caminhada",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "e75ae2a5-1237-49aa-b81a-2079a62eee95",
+                "slug": "spinning",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Spinning",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "e951ecd4-acea-4df5-b294-5b22e6f824ed",
+                "slug": "abdominal",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Abdominal (alias)",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "ed67c098-17ea-4ce8-bc75-77de1b5fad82",
+                "slug": "caminhada_rapida",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Caminhada rápida",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "f80f83e0-cb04-47d7-aa0a-7cf183777b92",
+                "slug": "pilates_solo",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Pilates solo (alias)",
+                "kcal_per_min": 4.0
+              },
+              {
+                "id": "fcb0b07a-48fa-415b-85d3-7f20fef978f5",
+                "slug": "pernas",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Pernas (alias)",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "fee161b3-2b73-46da-8a51-a3a532399b4b",
+                "slug": "peito",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Peito (alias)",
+                "kcal_per_min": 5.5
+              }
+            ],
+            "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+            "day_closed": false,
+            "input_hash": "7c494b8adacab0c3b9cd0d830cf10db24f62e31a0f3831aed86f0c23ce5db5af",
+            "admitted_at": "2026-12-10T01:46:57.941946Z",
+            "captured_at": "2026-12-10T01:46:58.151087Z",
+            "source_input": {
+              "kind": "workout.report",
+              "source": {
+                "text": "fiz 40 min de musculação e 18 min de bike",
+                "channel": "text"
+              },
+              "activity": {
+                "count": 2,
+                "index": 1
+              },
+              "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+              "command_protocol": "conversation.command.v1"
+            }
+          },
+          "source_hash": "25dee43411c27890a114f5d2776a3ae47d9dda96fe81bd2dd0423d407335791a"
+        },
+        "current": {
+          "status": "present",
+          "workout": {
+            "id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+            "notes": "conversation.workout.v1",
+            "user_id": "d1060000-0000-4000-8000-000000000001",
+            "intensity": null,
+            "created_at": "2026-12-10T01:46:57.640699+00:00",
+            "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "duration_min": 18,
+            "performed_at": "2026-12-10T01:46:57.941946+00:00",
+            "workout_type": "bicicleta",
+            "estimated_kcal": null,
+            "raw_message_id": null,
+            "raw_provider_message_id": "cwork1:8d4b58d1-ea42-44d1-80a3-8f71743383bd"
+          },
+          "snapshot": {
+            "id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "date": "2026-12-10",
+            "fat_g": 0.0,
+            "steps": null,
+            "carbs_g": 0.0,
+            "user_id": "d1060000-0000-4000-8000-000000000001",
+            "closed_at": null,
+            "protein_g": 0.0,
+            "xp_earned": 0,
+            "created_at": "2026-12-10T01:46:57.640699+00:00",
+            "day_closed": false,
+            "day_status": "complete",
+            "updated_at": "2026-12-10T01:46:58.542241+00:00",
+            "sleep_hours": null,
+            "daily_balance": 0,
+            "training_done": true,
+            "protein_target": null,
+            "calories_target": null,
+            "current_protocol": null,
+            "calories_consumed": 0,
+            "exercise_calories": 0,
+            "water_consumed_ml": 0,
+            "deficit_accumulated": 0,
+            "gap_reminder_sent_at": null,
+            "exercise_energy_complete": false
+          }
+        },
+        "preparation": {
+          "prepared": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "energy": {
+              "status": "unavailable"
+            },
+            "status": "ready",
+            "activity": {
+              "intensity": null,
+              "duration_min": 18,
+              "workout_type": "bicicleta",
+              "estimated_kcal": null
+            },
+            "evidence": [
+              {
+                "text": "fiz 40 min de musculação e 18 min de bike",
+                "unit": "command_text"
+              }
+            ],
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "time_zone": "UTC",
+            "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+            "input_hash": "7c494b8adacab0c3b9cd0d830cf10db24f62e31a0f3831aed86f0c23ce5db5af",
+            "local_date": "2026-12-10",
+            "source_hash": "25dee43411c27890a114f5d2776a3ae47d9dda96fe81bd2dd0423d407335791a",
+            "performed_at": "2026-12-10T01:46:57.941946Z"
+          },
+          "prepared_hash": "d89d24d949935cd4a77c7845c5db6338022a87f5e2f1264a28c7b6da47dd4860"
+        }
+      }
+    },
+    {
+      "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+      "response": {
+        "action": "available",
+        "effect": {
+          "receipt": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "schema": "conversation.workout-effect.v1",
+            "activity": {
+              "intensity": null,
+              "duration_min": 40,
+              "workout_type": "musculacao",
+              "estimated_kcal": null
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "time_zone": "UTC",
+            "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+            "input_hash": "3ae4912c751288decc05ce0ae2739ec256017957c36663a30d6ed504e009af55",
+            "local_date": "2026-12-10",
+            "provenance": "conversation.workout.v1",
+            "workout_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+            "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "source_hash": "7993e64ccbf5dc1fcded526b56969f29b028d9e289b3dd560c38530c4e2e9ec2",
+            "committed_at": "2026-12-10T01:46:58.108997Z",
+            "performed_at": "2026-12-10T01:46:57.940329Z",
+            "lifecycle_key": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+            "operation_key": "cwork1:d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+            "prepared_hash": "44d9859cfcc459d2e356baba14710e21c64ee07dfeaae7b754797a435c2337f5",
+            "effect_version": 1,
+            "registration_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b"
+          },
+          "original_facts": {
+            "workout": {
+              "id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "user_id": "d1060000-0000-4000-8000-000000000001",
+              "intensity": null,
+              "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+              "duration_min": 40,
+              "performed_at": "2026-12-10T01:46:57.940329Z",
+              "workout_type": "musculacao",
+              "estimated_kcal": null,
+              "raw_provider_message_id": "cwork1:d27a81bc-a00b-4f9e-8b67-1af6e07f668b"
+            },
+            "snapshot": {
+              "id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+              "date": "2026-12-10",
+              "user_id": "d1060000-0000-4000-8000-000000000001"
+            },
+            "strength_capture": {
+              "fact": {
+                "anchor": {
+                  "ownerID": "d1060000-0000-4000-8000-000000000001",
+                  "snapshotID": "66796995-a1a8-4678-bc6e-f8376b78493d",
+                  "performedAt": "2026-12-10T01:46:57.940329Z",
+                  "lifecycleKey": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+                  "snapshotDate": "2026-12-10",
+                  "workoutLogID": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+                  "storedWorkoutType": "musculacao"
+                },
+                "calendar": {
+                  "status": "proven",
+                  "timeZone": "UTC",
+                  "localDate": "2026-12-10",
+                  "snapshotID": "66796995-a1a8-4678-bc6e-f8376b78493d",
+                  "zoneSource": "official_owner_zone_at_recording",
+                  "performedAt": "2026-12-10T01:46:57.940329Z",
+                  "snapshotDate": "2026-12-10",
+                  "zoneObservedAt": "2026-12-10T01:46:58.108997Z"
+                },
+                "revision": 0,
+                "clarification": {
+                  "status": "not_applicable"
+                },
+                "classification": {
+                  "method": "active_slug",
+                  "status": "matched",
+                  "catalogue": {
+                    "id": "c815a704-060a-4f94-ab8b-cdce6f68e3e7",
+                    "slug": "musculacao",
+                    "category": "musculacao",
+                    "isActive": true,
+                    "displayName": "Musculação (genérico)",
+                    "updatedAtLiteral": "2026-12-09T20:07:10.221682Z"
+                  },
+                  "observation": {
+                    "observedAt": "2026-12-10T01:46:58.108997Z",
+                    "matcherVersion": "active_slug_then_unique_canonical_display_v1",
+                    "observationKey": "54fe1684-6ed5-4d15-b3fc-3e8c56779b36"
+                  }
+                }
+              },
+              "status": "committed",
+              "binding": {
+                "ownerID": "d1060000-0000-4000-8000-000000000001",
+                "resolution": "sql_insert",
+                "lifecycleKey": "916fd375-d37d-4852-b28a-a176cb2ed03e",
+                "operationKey": "cwork1:d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+                "workoutLogID": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+                "originalOperationType": "musculacao"
+              }
+            }
+          }
+        },
+        "source": {
+          "context": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "media": null,
+            "schema": "conversation.workout-source.v1",
+            "clinical": {
+              "body": {
+                "sex": null,
+                "locale": "pt-BR",
+                "timezone": "UTC",
+                "height_cm": null,
+                "weight_kg": null,
+                "birth_date": null,
+                "body_fat_percent": null,
+                "training_frequency": null
+              },
+              "date": "2026-12-10",
+              "mode": "profile",
+              "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+              "safety": null,
+              "missing": [
+                "birth_date",
+                "height_cm",
+                "weight_kg"
+              ],
+              "user_id": "d1060000-0000-4000-8000-000000000001",
+              "version": 1,
+              "timezone": "UTC",
+              "assessment": "incomplete",
+              "observed_at": "2026-12-10T01:46:57.989569Z",
+              "context_hash": "5832f841d8ee919d161769a3063384dbe0275ff1655a250d0a3c968dda8f89a2",
+              "health_state": {
+                "items": [],
+                "user_id": "d1060000-0000-4000-8000-000000000001",
+                "version": 1,
+                "hold_active": false,
+                "hide_protein": false,
+                "safety_revision": "0",
+                "declared_no_plan": false,
+                "last_declared_at": null
+              },
+              "phase_origin": {
+                "kind": "not_completed"
+              },
+              "profile_hash": "8f7e490fd47b9b1db1beff2c5eabe6dfc88cb39116145a2b4c97e4d802d6380d",
+              "profile_present": false,
+              "first_completion": true,
+              "generation_token": null,
+              "signup_generation": null,
+              "calculation_config": [
+                {
+                  "key": "calc.activity_factors",
+                  "value": {
+                    "alto": 1.725,
+                    "leve": 1.375,
+                    "atleta": 1.9,
+                    "moderado": 1.55,
+                    "sedentario": 1.2
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.badges",
+                  "value": [
+                    {
+                      "key": "Primeira Semana",
+                      "type": "streak",
+                      "threshold": 7
+                    },
+                    {
+                      "key": "Mês de Ferro",
+                      "type": "streak",
+                      "threshold": 30
+                    },
+                    {
+                      "key": "Atleta Real",
+                      "type": "streak",
+                      "threshold": 90
+                    },
+                    {
+                      "key": "Primeiro Bloco",
+                      "type": "blocks",
+                      "threshold": 1
+                    },
+                    {
+                      "key": "XP Master",
+                      "type": "xp",
+                      "threshold": 1000
+                    },
+                    {
+                      "key": "Elite",
+                      "type": "xp",
+                      "threshold": 3500
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bf_goal_rules",
+                  "value": [
+                    {
+                      "above": 30,
+                      "subtract": 10
+                    },
+                    {
+                      "above": 20,
+                      "target": 20
+                    },
+                    {
+                      "above": 18,
+                      "target": 18
+                    },
+                    {
+                      "above": 15,
+                      "target": 15
+                    },
+                    {
+                      "above": 0,
+                      "target": 10
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bf_limits",
+                  "value": {
+                    "feminino": {
+                      "gain": 27,
+                      "recomp": 28
+                    },
+                    "masculino": {
+                      "gain": 19,
+                      "recomp": 20
+                    }
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bmr_katch",
+                  "value": {
+                    "base": 370,
+                    "lbm_coef": 21.6
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.bmr_mifflin",
+                  "value": {
+                    "age_coef": 5,
+                    "height_coef": 6.25,
+                    "male_offset": 5,
+                    "weight_coef": 10,
+                    "female_offset": -161
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.imc_goal_steps",
+                  "value": [
+                    30,
+                    25,
+                    23,
+                    22,
+                    21
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.imc_limit_recomp",
+                  "value": 25,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.kcal_block",
+                  "value": 7700,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.levels",
+                  "value": [
+                    {
+                      "max": 99,
+                      "min": 0,
+                      "name": "Início",
+                      "level": 1
+                    },
+                    {
+                      "max": 299,
+                      "min": 100,
+                      "name": "Constância",
+                      "level": 2
+                    },
+                    {
+                      "max": 599,
+                      "min": 300,
+                      "name": "Foco",
+                      "level": 3
+                    },
+                    {
+                      "max": 999,
+                      "min": 600,
+                      "name": "Disciplina",
+                      "level": 4
+                    },
+                    {
+                      "max": 1499,
+                      "min": 1000,
+                      "name": "Performance",
+                      "level": 5
+                    },
+                    {
+                      "max": 2199,
+                      "min": 1500,
+                      "name": "Domínio",
+                      "level": 6
+                    },
+                    {
+                      "max": 2999,
+                      "min": 2200,
+                      "name": "Elite MPP",
+                      "level": 7
+                    },
+                    {
+                      "max": null,
+                      "min": 3000,
+                      "name": "Lenda MPP",
+                      "level": 8
+                    }
+                  ],
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.protein_factors",
+                  "value": {
+                    "muita": 1.6,
+                    "pouca": 1.8,
+                    "moderada": 1.8,
+                    "training_low": 1.7,
+                    "optimal_mid_training": 1.9,
+                    "optimal_high_training": 2.0
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.sleep_min_hours",
+                  "value": 6.5,
+                  "updated_at": "2026-12-09T20:07:10.481202Z"
+                },
+                {
+                  "key": "calc.training_min",
+                  "value": 3,
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                },
+                {
+                  "key": "calc.xp_rules",
+                  "value": {
+                    "base": 10,
+                    "protein_bonus": 5,
+                    "training_bonus": 5,
+                    "protein_threshold_g": 100
+                  },
+                  "updated_at": "2026-12-09T20:07:10.061110Z"
+                }
+              ]
+            },
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "catalogue": [
+              {
+                "id": "003352b5-5e7f-45b1-ae1b-5b944e13c41b",
+                "slug": "danca",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Dança",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "01198177-96f9-4271-856c-766efb2da015",
+                "slug": "outro",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Outro",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "03697c0b-e9c5-4381-a876-05f0817917fd",
+                "slug": "remo",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Remo / Remoergômetro",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "0acb294a-c060-4a15-ada5-c4575ae0d0ba",
+                "slug": "futebol",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Futebol",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "0ce2f5c0-f9c4-488b-b723-8916f24d95f1",
+                "slug": "cardio",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Cardio (genérico)",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "0dc0aad7-e6d2-499a-949d-eccca8a000e3",
+                "slug": "mobility",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Mobility / mobilidade",
+                "kcal_per_min": 3.0
+              },
+              {
+                "id": "45dd4993-95e0-443b-831a-32d0c2eb206d",
+                "slug": "flex",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Flexibilidade (alias)",
+                "kcal_per_min": 2.5
+              },
+              {
+                "id": "4713bf4e-62d9-4f20-9852-5a7090aef2da",
+                "slug": "jiu_jitsu",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Jiu-jitsu (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "48cd0b45-bd5f-42c1-a49e-cfeab2471371",
+                "slug": "aerobico",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Aeróbico (alias)",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "4a4cefc3-770c-474a-9f1b-4a9f14f5d8d8",
+                "slug": "ombros",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Ombros (alias)",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "4bf0c1cc-631a-42d4-aa26-0bf027cc46e4",
+                "slug": "yoga",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Yoga",
+                "kcal_per_min": 3.0
+              },
+              {
+                "id": "56b62242-b27e-47ed-9657-645ec58134a6",
+                "slug": "calistenia",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Calistenia",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "56c90bf4-5783-4a13-8b01-2116b02c1a06",
+                "slug": "pilates",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Pilates",
+                "kcal_per_min": 4.0
+              },
+              {
+                "id": "58a33dce-081f-41a5-8127-eb5739a3e80b",
+                "slug": "crossfit",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "CrossFit / Funcional",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "5b4ba230-69cf-4df1-9673-253ce4a6e20f",
+                "slug": "volei",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Vôlei",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "5c10366e-d33f-4ff2-8f2e-ec9384236492",
+                "slug": "escalada",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Escalada",
+                "kcal_per_min": 9.5
+              },
+              {
+                "id": "60946b14-797a-48ae-9c18-0bb7cb57a8d0",
+                "slug": "beach_tennis",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Beach tennis",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "621b19c2-6ea8-43e9-a945-aee093dd1125",
+                "slug": "ombro_trapezio",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Ombro e trapézio",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "62edc4ed-b5f3-4fc1-886c-2361f4055b28",
+                "slug": "basquete",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Basquete",
+                "kcal_per_min": 8.5
+              },
+              {
+                "id": "68d88f91-79f3-40b4-8b3f-e0ae227aa134",
+                "slug": "jumping_jacks",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Polichinelos",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "6c65523d-907c-442d-9fcf-c88b8d85f640",
+                "slug": "boxe",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Boxe (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "71d4b430-1d49-43aa-b012-1a9aabc9c691",
+                "slug": "corrida_leve",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Corrida leve",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "77559919-3738-409a-8848-44a7da449a05",
+                "slug": "gluteos",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Glúteos",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "7be6e459-f051-403e-a0f9-b52052409968",
+                "slug": "handstand",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Handstand / parada de mão",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "7ea34c1c-33ae-47e3-b557-f9e05b5cce81",
+                "slug": "tenis",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Tênis",
+                "kcal_per_min": 7.5
+              },
+              {
+                "id": "7fd42af4-cc2f-4cfe-bcb5-4019a041554b",
+                "slug": "escada",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Escada / Stair",
+                "kcal_per_min": 10.0
+              },
+              {
+                "id": "8187abd7-b8e0-411e-b4ef-1ce2275602b2",
+                "slug": "corrida_intensa",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Corrida intensa",
+                "kcal_per_min": 13.0
+              },
+              {
+                "id": "83788dc3-8348-425f-a93c-d44aefb6371b",
+                "slug": "treino_b",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino B",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "87070ea9-2f74-4f6f-8a98-b9d69298560b",
+                "slug": "hiit",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "HIIT",
+                "kcal_per_min": 12.0
+              },
+              {
+                "id": "88ccea98-f043-4420-bc3c-df0c77b84e9f",
+                "slug": "bjj",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "BJJ (alias)",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "88e638ac-b3f4-4258-9936-872e1ae966b4",
+                "slug": "esteira",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Esteira",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "8c234678-209c-4917-a685-0930d20daa76",
+                "slug": "abdomen",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Abdômen",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "91ebcde9-fe4b-4c29-8fed-b07f52a57632",
+                "slug": "funcional",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino funcional (alias)",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "930e3ab4-c5a5-4cd5-b14b-fb069529948a",
+                "slug": "zumba",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Zumba",
+                "kcal_per_min": 7.5
+              },
+              {
+                "id": "995346cd-f908-4d35-b351-5b992cb35320",
+                "slug": "costas",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Costas (alias)",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a62de8c7-3e90-4dc8-b279-e954ce6ab2cd",
+                "slug": "costas_biceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Costas e bíceps",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a7e13e0b-1507-473e-90fe-6a9fc6c7850f",
+                "slug": "peito_triceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Peito e tríceps",
+                "kcal_per_min": 5.5
+              },
+              {
+                "id": "a8a2f60d-d12e-44ea-b506-1a22caeaa857",
+                "slug": "treino_a",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino A",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "ad6b90fd-0398-4993-aed0-1228ae303b22",
+                "slug": "bicicleta",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Bicicleta",
+                "kcal_per_min": 8.0
+              },
+              {
+                "id": "ae43feb3-20ea-45bc-88be-8ccb9c7421b4",
+                "slug": "treino_c",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Treino C",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "b61636c5-b248-4b78-a272-0c2bed01b75d",
+                "slug": "biceps_triceps",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Bíceps e tríceps",
+                "kcal_per_min": 5.0
+              },
+              {
+                "id": "c1260a25-79aa-47f4-831b-dd32778025c6",
+                "slug": "crossfit_wod",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "CrossFit WOD (alias)",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "c45f8460-ffaa-4097-8225-194d688751d1",
+                "slug": "perna_completa",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Perna completa",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "c815a704-060a-4f94-ab8b-cdce6f68e3e7",
+                "slug": "musculacao",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Musculação (genérico)",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "c86e4de2-7ebf-4190-9ce0-fec818ed287d",
+                "slug": "muay_thai",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Muay Thai",
+                "kcal_per_min": 11.0
+              },
+              {
+                "id": "c884ee29-0e6d-42cc-91e4-ce4b11ec08ec",
+                "slug": "alongamento",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Alongamento",
+                "kcal_per_min": 2.5
+              },
+              {
+                "id": "d0835d01-0f7a-4a37-8049-0c016009690a",
+                "slug": "full_body",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Full body",
+                "kcal_per_min": 6.5
+              },
+              {
+                "id": "d5dade13-3a0f-4fe9-98e1-50fb12035706",
+                "slug": "corrida",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Corrida",
+                "kcal_per_min": 11.0
+              },
+              {
+                "id": "d6224d8d-3f6d-45be-bb28-6c42c024acb0",
+                "slug": "luta",
+                "category": "esporte",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Luta / Jiu-jitsu / Boxe",
+                "kcal_per_min": 10.5
+              },
+              {
+                "id": "d6989b25-166b-4ae3-a1a2-3fa3b25487dd",
+                "slug": "eliptico",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Elíptico",
+                "kcal_per_min": 8.5
+              },
+              {
+                "id": "e02eeac3-f17e-4df0-9b48-4e55a33e36e2",
+                "slug": "natacao",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Natação",
+                "kcal_per_min": 10.0
+              },
+              {
+                "id": "e55d011f-e46e-4217-b1e1-e24371ca7606",
+                "slug": "caminhada",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Caminhada",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "e75ae2a5-1237-49aa-b81a-2079a62eee95",
+                "slug": "spinning",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Spinning",
+                "kcal_per_min": 9.0
+              },
+              {
+                "id": "e951ecd4-acea-4df5-b294-5b22e6f824ed",
+                "slug": "abdominal",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Abdominal (alias)",
+                "kcal_per_min": 4.5
+              },
+              {
+                "id": "ed67c098-17ea-4ce8-bc75-77de1b5fad82",
+                "slug": "caminhada_rapida",
+                "category": "cardio",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.170293Z",
+                "display_name": "Caminhada rápida",
+                "kcal_per_min": 6.0
+              },
+              {
+                "id": "f80f83e0-cb04-47d7-aa0a-7cf183777b92",
+                "slug": "pilates_solo",
+                "category": "mobilidade",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Pilates solo (alias)",
+                "kcal_per_min": 4.0
+              },
+              {
+                "id": "fcb0b07a-48fa-415b-85d3-7f20fef978f5",
+                "slug": "pernas",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Pernas (alias)",
+                "kcal_per_min": 7.0
+              },
+              {
+                "id": "fee161b3-2b73-46da-8a51-a3a532399b4b",
+                "slug": "peito",
+                "category": "musculacao",
+                "is_active": true,
+                "updated_at": "2026-12-09T20:07:10.221682Z",
+                "display_name": "Peito (alias)",
+                "kcal_per_min": 5.5
+              }
+            ],
+            "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+            "day_closed": false,
+            "input_hash": "3ae4912c751288decc05ce0ae2739ec256017957c36663a30d6ed504e009af55",
+            "admitted_at": "2026-12-10T01:46:57.940329Z",
+            "captured_at": "2026-12-10T01:46:57.989569Z",
+            "source_input": {
+              "kind": "workout.report",
+              "source": {
+                "text": "fiz 40 min de musculação e 18 min de bike",
+                "channel": "text"
+              },
+              "activity": {
+                "count": 2,
+                "index": 0
+              },
+              "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+              "command_protocol": "conversation.command.v1"
+            }
+          },
+          "source_hash": "7993e64ccbf5dc1fcded526b56969f29b028d9e289b3dd560c38530c4e2e9ec2"
+        },
+        "current": {
+          "status": "present",
+          "workout": {
+            "id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+            "notes": "conversation.workout.v1",
+            "user_id": "d1060000-0000-4000-8000-000000000001",
+            "intensity": null,
+            "created_at": "2026-12-10T01:46:57.640699+00:00",
+            "snapshot_id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "duration_min": 40,
+            "performed_at": "2026-12-10T01:46:57.940329+00:00",
+            "workout_type": "musculacao",
+            "estimated_kcal": null,
+            "raw_message_id": null,
+            "raw_provider_message_id": "cwork1:d27a81bc-a00b-4f9e-8b67-1af6e07f668b"
+          },
+          "snapshot": {
+            "id": "66796995-a1a8-4678-bc6e-f8376b78493d",
+            "date": "2026-12-10",
+            "fat_g": 0.0,
+            "steps": null,
+            "carbs_g": 0.0,
+            "user_id": "d1060000-0000-4000-8000-000000000001",
+            "closed_at": null,
+            "protein_g": 0.0,
+            "xp_earned": 0,
+            "created_at": "2026-12-10T01:46:57.640699+00:00",
+            "day_closed": false,
+            "day_status": "complete",
+            "updated_at": "2026-12-10T01:46:58.542241+00:00",
+            "sleep_hours": null,
+            "daily_balance": 0,
+            "training_done": true,
+            "protein_target": null,
+            "calories_target": null,
+            "current_protocol": null,
+            "calories_consumed": 0,
+            "exercise_calories": 0,
+            "water_consumed_ml": 0,
+            "deficit_accumulated": 0,
+            "gap_reminder_sent_at": null,
+            "exercise_energy_complete": false
+          }
+        },
+        "preparation": {
+          "prepared": {
+            "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+            "energy": {
+              "status": "unavailable"
+            },
+            "status": "ready",
+            "activity": {
+              "intensity": null,
+              "duration_min": 40,
+              "workout_type": "musculacao",
+              "estimated_kcal": null
+            },
+            "evidence": [
+              {
+                "text": "fiz 40 min de musculação e 18 min de bike",
+                "unit": "command_text"
+              }
+            ],
+            "owner_id": "d1060000-0000-4000-8000-000000000001",
+            "time_zone": "UTC",
+            "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+            "input_hash": "3ae4912c751288decc05ce0ae2739ec256017957c36663a30d6ed504e009af55",
+            "local_date": "2026-12-10",
+            "source_hash": "7993e64ccbf5dc1fcded526b56969f29b028d9e289b3dd560c38530c4e2e9ec2",
+            "performed_at": "2026-12-10T01:46:57.940329Z"
+          },
+          "prepared_hash": "44d9859cfcc459d2e356baba14710e21c64ee07dfeaae7b754797a435c2337f5"
+        }
+      }
+    }
+  ],
+  "public_without_header": {
+    "schema": "conversation.journal-page.v3",
+    "mode": "historical",
+    "auth_user_id": "10000000-0000-4000-8000-000000000002",
+    "owner_id": "d1060000-0000-4000-8000-000000000001",
+    "epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711",
+    "observed_at": "2026-12-10T01:46:58.616315Z",
+    "items": [
+      {
+        "event_id": "intake/d1060000-0000-4000-8000-000000000011",
+        "at": "2026-12-10T01:46:58.299275Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000011",
+        "kind": "intake",
+        "lineage": {
+          "kind": "intake",
+          "intake_id": "d1060000-0000-4000-8000-000000000011",
+          "command_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "caminhei 30 min"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "318c150b-4a5d-40cf-9a2b-7a5ce95de737",
+              "workout_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "performed_at": "2026-12-10T01:46:58.406756Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.541819Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "259d8355-03bd-4fc3-be2c-d7a981083a8a",
+              "intensity": null,
+              "duration_min": 30,
+              "workout_type": "caminhada",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "workout/8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "at": "2026-12-10T01:46:57.941946Z",
+        "thread_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+        "kind": "workout",
+        "lineage": {
+          "kind": "workout.report",
+          "intake_id": null,
+          "command_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "8d4b58d1-ea42-44d1-80a3-8f71743383bd",
+              "workout_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "performed_at": "2026-12-10T01:46:57.941946Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.268193Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "a16c39b3-7d7b-468c-a7a7-682f7e03eee0",
+              "intensity": null,
+              "duration_min": 18,
+              "workout_type": "bicicleta",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "intake/d1060000-0000-4000-8000-000000000010",
+        "at": "2026-12-10T01:46:57.808927Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000010",
+        "kind": "intake",
+        "lineage": {
+          "kind": "intake",
+          "intake_id": "d1060000-0000-4000-8000-000000000010",
+          "command_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "fiz 40 min de musculação e 18 min de bike"
+        },
+        "outcome": {
+          "status": "registered",
+          "record": {
+            "kind": "workout",
+            "registration": {
+              "provenance": "conversation.workout.v1",
+              "registration_id": "d27a81bc-a00b-4f9e-8b67-1af6e07f668b",
+              "workout_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "performed_at": "2026-12-10T01:46:57.940329Z",
+              "local_date": "2026-12-10",
+              "time_zone": "UTC",
+              "committed_at": "2026-12-10T01:46:58.108997Z",
+              "effect_version": 1
+            },
+            "activity": {
+              "kind": "workout",
+              "log_id": "08ae89f2-1752-4ea7-9cce-fc1ade3f9161",
+              "intensity": null,
+              "duration_min": 40,
+              "workout_type": "musculacao",
+              "estimated_kcal": null
+            }
+          },
+          "feedback": null
+        }
+      },
+      {
+        "event_id": "command/d1060000-0000-4000-8000-000000000003",
+        "at": "2026-12-10T01:46:57.668081Z",
+        "thread_id": "d1060000-0000-4000-8000-000000000003",
+        "kind": "report",
+        "lineage": {
+          "kind": "meal.report",
+          "intake_id": null,
+          "command_id": "d1060000-0000-4000-8000-000000000003",
+          "parent_command_id": null,
+          "origin_epoch": "d12514b7-c0b5-4c51-9f3f-417511a70711"
+        },
+        "input": {
+          "channel": "text",
+          "text": "Comi 100g de arroz sintetico"
+        },
+        "outcome": {
+          "status": "not_recorded",
+          "reason": "meal_type_required",
+          "observed_question": {
+            "kind": "meal_type",
+            "food_index": null,
+            "food_name": null,
+            "allowed_units": [],
+            "quantity_reference": null
+          },
+          "feedback": null
+        }
+      }
+    ],
+    "has_more": false,
+    "next_cursor": null
+  }
+}

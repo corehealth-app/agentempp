@@ -23,6 +23,11 @@ struct ProfileRootView: View {
     private let showTutorial: (@MainActor () -> Void)?
     private let showsCurrentObjective: Bool
     private let showsBilling: Bool
+    /// The four-tab navigation's header and moved-in entries; nil keeps the
+    /// five-tab Profile exactly as it was.
+    private let overview: ProfileOverview?
+    /// Absent in previews and unit renders; the appearance row is then hidden.
+    @Environment(BodyFlowAppearanceStore.self) private var appearance: BodyFlowAppearanceStore?
 
     @State private var selectedPersona: CoachPersona?
     @State private var personaEditor: CoachPersonaEditorModel?
@@ -44,7 +49,8 @@ struct ProfileRootView: View {
         showTutorial: (@MainActor () -> Void)? = nil,
         showsCurrentObjective: Bool = false,
         showsBilling: Bool = false,
-        signOut: (@MainActor () async -> Void)? = nil
+        signOut: (@MainActor () async -> Void)? = nil,
+        overview: ProfileOverview? = nil
     ) {
         self.userID = userID
         self.accountEmail = accountEmail
@@ -58,6 +64,7 @@ struct ProfileRootView: View {
         self.showTutorial = showTutorial
         self.showsCurrentObjective = showsCurrentObjective
         self.showsBilling = showsBilling
+        self.overview = overview
         _selectedPersona = State(initialValue: nil)
         _personaEditor = State(initialValue: nil)
     }
@@ -82,6 +89,12 @@ struct ProfileRootView: View {
         )) {
             await loadPersona()
         }
+        .task {
+            // The header reads what Journey already loaded; opened first
+            // from Flow, it asks for it once.
+            guard let overview else { return }
+            await overview.loadProfile()
+        }
         .sheet(item: $personaEditor) { editor in
             CoachPersonaPickerView(model: editor)
         }
@@ -92,18 +105,43 @@ struct ProfileRootView: View {
 
     private var loadedContent: some View {
         List {
-            Section {
-                identityRow
-                    .frame(
-                        maxWidth: .infinity,
-                        minHeight: BodyFlowSpacing.minimumTapTarget,
-                        alignment: .leading
+            if let overview {
+                Section {
+                    ProfileHeaderCard(
+                        presentation: ProfileHeaderPresentation(
+                            profile: overview.profile, today: overview.today,
+                            progressPolicy: overview.progressPolicy, language: language),
+                        identity: accountEmail ?? fixture.title
                     )
-            } header: {
-                Text(copy("profile.identity.section"))
-                    .foregroundStyle(BodyFlowColor.primaryText)
+                    identityDisclosure
+                }
+                .bodyFlowListRow()
+
+                if !overview.entries.isEmpty {
+                    Section {
+                        ForEach(overview.entries) { entry in
+                            ConversationalEntryListRow(entry: entry)
+                        }
+                    } header: {
+                        Text(copy("profile.plans-content.section"))
+                            .foregroundStyle(BodyFlowColor.primaryText)
+                    }
+                    .bodyFlowListRow()
+                }
+            } else {
+                Section {
+                    identityRow
+                        .frame(
+                            maxWidth: .infinity,
+                            minHeight: BodyFlowSpacing.minimumTapTarget,
+                            alignment: .leading
+                        )
+                } header: {
+                    Text(copy("profile.identity.section"))
+                        .foregroundStyle(BodyFlowColor.primaryText)
+                }
+                .bodyFlowListRow()
             }
-            .bodyFlowListRow()
 
             Section {
                 Button {
@@ -123,7 +161,8 @@ struct ProfileRootView: View {
                     FeatureActionLabel(
                         title: copy("profile.persona.title"),
                         detail: personaDisplayName,
-                        systemImage: BodyFlowSymbol.flow.systemName
+                        systemImage: BodyFlowSymbol.flow.systemName,
+                        tint: overview == nil ? nil : .brandPrimary
                     )
                 }
                 .buttonStyle(.bodyFlowRow)
@@ -140,12 +179,20 @@ struct ProfileRootView: View {
                             ),
                             systemImage: BodyFlowSymbol.reminders.systemName,
                             // The list row already draws its own chevron.
-                            showsDisclosureIndicator: false
+                            showsDisclosureIndicator: false,
+                            tint: overview == nil ? nil : .blockVivid
                         )
                     }
                     .buttonStyle(.bodyFlowRow)
                     .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
                     .accessibilityIdentifier("profile.reminders")
+                }
+
+                // The light/dark control left the first screen with the
+                // five-tab Today; in the four-tab navigation it lives here.
+                if overview != nil, let appearance {
+                    BodyFlowAppearanceRow(store: appearance)
+                        .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
                 }
 
                 // Demonstration-only rows: a real account has no local
@@ -201,7 +248,8 @@ struct ProfileRootView: View {
                 Section {
                     NavigationLink(value: AppRoute.billingPlans) {
                         FeatureActionLabel(title: copy("billing.title"), detail: copy("billing.profile-detail"),
-                            systemImage: BodyFlowSymbol.subscription.systemName, showsDisclosureIndicator: false)
+                            systemImage: BodyFlowSymbol.subscription.systemName, showsDisclosureIndicator: false,
+                            tint: overview == nil ? nil : .achievement)
                     }
                     .buttonStyle(.bodyFlowRow)
                     .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
@@ -217,7 +265,8 @@ struct ProfileRootView: View {
                             title: copy("current-objective.title"),
                             detail: copy("profile.current-objective.detail"),
                             systemImage: BodyFlowSymbol.protocolDocument.systemName,
-                            showsDisclosureIndicator: false
+                            showsDisclosureIndicator: false,
+                            tint: overview == nil ? nil : .progressVivid
                         )
                     }
                     .buttonStyle(.bodyFlowRow)

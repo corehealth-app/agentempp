@@ -7,6 +7,11 @@ struct ProgressRootView: View {
     var clinicalFull: ClinicalFullModel? = nil
     var journeySocial: JourneySocialShellCoordinator? = nil
     var navigationTitle: String? = nil
+    /// Journey of the four-tab navigation: the overview on top, with the
+    /// entries that left the "Mais" menu. Nil keeps the five-tab Progress.
+    var journeyEntries: [ConversationalEntry]? = nil
+    /// The server's current local day (`/today`), for "em N dias".
+    var serverLocalDate: String? = nil
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -20,12 +25,21 @@ struct ProgressRootView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
+                        if let journeyEntries {
+                            JourneyOverview(presentation: journeyPresentation, entries: journeyEntries,
+                                            isLoading: journeyWeightPending)
+                            // A failed weight read keeps its own retry.
+                            if journeyWeightFailed, let weightState = model.profileWeight.state {
+                                ProfileWeightCard(state: weightState, language: language, retryAction: retry)
+                            }
+                        }
                         if let clinicalFull { ClinicalFullEntryCard(model:clinicalFull) }
                         if let journeySocial { JourneySocialEntryCard(coordinator: journeySocial) }
-                        if model.state.presentation.value == nil, let weightState = model.profileWeight.state {
+                        if journeyEntries == nil, model.state.presentation.value == nil,
+                           let weightState = model.profileWeight.state {
                             ProfileWeightCard(state: weightState, language: language, retryAction: retry)
                         }
-                        if let snapshot = model.state.presentation.value {
+                        if journeyEntries == nil, let snapshot = model.state.presentation.value {
                             ProgressHighlights(
                                 presentation: ProgressPresentation(snapshot: snapshot, language: language)
                             )
@@ -45,7 +59,8 @@ struct ProgressRootView: View {
                                     profileWeightState: model.profileWeight.state,
                                     retryProfileWeight: retry
                                 )
-                                if presentation.blockPolicy.showsBlock {
+                                // Journey draws the block in its overview.
+                                if presentation.blockPolicy.showsBlock, journeyEntries == nil {
                                     NavigationLink(value: AppRoute.progress(.block7700)) {
                                         BodyFlowCard(surface: .card) {
                                             FeatureActionLabel(
@@ -90,6 +105,35 @@ struct ProgressRootView: View {
 
     private func retry() {
         Task { await model.retry() }
+    }
+
+    /// Neither weight source has answered yet: Journey shows a placeholder,
+    /// never "Não disponível".
+    private var journeyWeightPending: Bool {
+        guard model.profileWeight.state?.presentation.value == nil,
+              model.state.presentation.value == nil else { return false }
+        switch model.profileWeight.state {
+        case nil, .idle?, .loading?: return model.state.presentation.fullScreenState == .loading
+        default: return false
+        }
+    }
+
+    private var journeyWeightFailed: Bool {
+        switch model.profileWeight.state {
+        case .failed(nil, _)?, .offline(nil)?: return true
+        default: return false
+        }
+    }
+
+    private var journeyPresentation: JourneyPresentation {
+        let trends: TrendsSnapshot? = if case let .loaded(snapshot) = model.trends.state { snapshot } else { nil }
+        return JourneyPresentation(
+            snapshot: model.state.presentation.value,
+            profile: model.profileWeight.state?.presentation.value,
+            trends: trends,
+            language: language,
+            serverLocalDate: serverLocalDate
+        )
     }
 
     private var language: SupportedAppLanguage {

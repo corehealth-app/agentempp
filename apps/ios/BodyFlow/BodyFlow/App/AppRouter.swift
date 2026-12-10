@@ -19,6 +19,12 @@ enum AppRoute: Hashable, Sendable {
     case billingPlans
     case planDraft(PlanDraftRoute)
     case planImport
+    /// The day summary (the Today screen) of the four-tab navigation. Flow
+    /// opens it; the "Hoje" strip of the conversation will open it too:
+    /// `NavigationLink(value: AppRoute.daySummary)` from inside the Flow
+    /// stack, with `.bodyFlowZoomSource(.daySummary)` on the strip's ring so
+    /// the ring grows into the summary (it is one of `AppShellView.zoomRoutes`).
+    case daySummary
 
     var tab: AppTab {
         switch self {
@@ -34,7 +40,7 @@ enum AppRoute: Hashable, Sendable {
             .plan
         case .progress:
             .progress
-        case .content, .mascot, .flowChat:
+        case .content, .mascot, .flowChat, .daySummary:
             .today
         case .localReminders, .currentObjective, .billingPlans:
             .profile

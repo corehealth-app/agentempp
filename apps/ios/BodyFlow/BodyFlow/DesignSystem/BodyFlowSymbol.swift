@@ -100,6 +100,19 @@ enum BodyFlowSymbol: String, CaseIterable, Sendable {
     case showPassword = "eye"
     case hidePassword = "eye.slash"
 
+    // Navigation without the "Mais" menu (Entrega 4)
+    /// The day summary opened from Flow.
+    case daySummary = "chart.pie"
+    /// The plans now listed inside Profile.
+    case plans = "list.clipboard"
+    /// The earlier (read-only) conversation, now under Journey.
+    case earlierConversations = "bubble.left.and.bubble.right"
+    case height = "ruler"
+    case goal = "target"
+    case reevaluation = "calendar.badge.clock"
+    case previous = "chevron.left"
+    case dayClosed = "lock"
+
     var systemName: String { rawValue }
 }
 

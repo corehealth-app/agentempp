@@ -7,6 +7,8 @@ struct TrainingWindowRootView: View {
   let revision: Int
   let isSelected: Bool
   var execution: TrainingExecutionShellCoordinator? = nil
+  /// The training registration that left the former "Mais" menu.
+  var entries: [ConversationalEntry] = []
   @State private var section: Section = .recorded
   @Environment(\.locale) private var locale
   @Environment(\.scenePhase) private var scenePhase
@@ -16,24 +18,33 @@ struct TrainingWindowRootView: View {
     let selected: Bool
     let section: Section
   }
-  private var english: Bool { BodyFlowPresentationLanguage.resolve(locale) != .portugueseBrazil }
-  private func text(_ pt: String, _ en: String) -> String { english ? en : pt }
+  private var language: SupportedAppLanguage { BodyFlowPresentationLanguage.resolve(locale) }
+  private func copy(_ key: String.LocalizationValue) -> String {
+    NutritionCopy.string(key, language: language)
+  }
 
   var body: some View {
     VStack(spacing: 0) {
-      Picker(text("Treino", "Training"), selection: $section) {
-        Text(text("Realizado", "Recorded")).tag(Section.recorded)
-        Text(text("Plano", "Plan")).tag(Section.plan)
-      }.pickerStyle(.segmented).padding().accessibilityIdentifier("training.section")
+      Picker(copy("training.section"), selection: $section) {
+        Text(copy("training.section.recorded")).tag(Section.recorded)
+        Text(copy("training.section.plan")).tag(Section.plan)
+      }.pickerStyle(.segmented).padding(BodyFlowSpacing.md).accessibilityIdentifier("training.section")
       if section == .plan {
         if let execution { TrainingExecutionRootView(coordinator: execution, plan: plan) }
         else { PlanReadContent(model: plan, scope: .training) }
       } else {
-        ScrollView { TrainingWindowContentView(model: model, revision: revision) }
+        ScrollView {
+          VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+            ForEach(entries) { ConversationalEntryRow(entry: $0) }
+            TrainingWindowContentView(model: model, revision: revision)
+          }
+          .padding(.horizontal, BodyFlowSpacing.md)
+          .padding(.bottom, BodyFlowSpacing.md)
+        }
       }
     }
     .background(BodyFlowColor.background)
-    .navigationTitle(text("Treino", "Training"))
+    .navigationTitle(AppNavigationLayout.conversationalPreview.title(for: .register, language: language))
     .navigationBarTitleDisplayMode(.inline)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("screen.treino")
@@ -60,106 +71,157 @@ struct TrainingWindowRootView: View {
   }
 }
 
+/// The recorded week (Entrega 4, design system): readable days ("Hoje",
+/// "Ontem", "seg., 7 dez"), a strip with the days that have a record, and
+/// each activity as a card. Never a zone or an ISO date; nothing is summed.
 @MainActor
 struct TrainingWindowContentView: View {
   @Bindable var model: TrainingWindowModel
   let revision: Int
   @Environment(\.locale) private var locale
-  private var english: Bool { BodyFlowPresentationLanguage.resolve(locale) != .portugueseBrazil }
-  private func text(_ pt: String, _ en: String) -> String { english ? en : pt }
+  private var language: SupportedAppLanguage { BodyFlowPresentationLanguage.resolve(locale) }
+  private var english: Bool { language != .portugueseBrazil }
+  private func copy(_ key: String.LocalizationValue) -> String {
+    NutritionCopy.string(key, language: language)
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      Picker(text("Período", "Period"), selection: $model.period) {
-        Text(text("Dia", "Day")).tag(TrainingWindowModel.Period.day)
-        Text(text("Semana", "Week")).tag(TrainingWindowModel.Period.week)
+    VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+      Picker(copy("training.period"), selection: $model.period) {
+        Text(copy("nutrition.period.day")).tag(TrainingWindowModel.Period.day)
+        Text(copy("nutrition.period.week")).tag(TrainingWindowModel.Period.week)
       }.pickerStyle(.segmented).accessibilityIdentifier("training.period")
       if let snapshot = model.snapshot {
-        Text("\(snapshot.weekStart) – \(snapshot.weekEnd)").font(.headline)
-        Text("\(text("Fuso dos registros", "Records time zone")): \(snapshot.timezone)")
-          .font(.caption).foregroundStyle(.secondary)
-        HStack {
-          Button {
-            Task { await model.shiftWeek(-1, revision: revision) }
-          } label: {
-            Text(text("Anterior", "Previous")).frame(minWidth: 44, minHeight: 44)
-          }.accessibilityLabel(text("Semana anterior", "Previous week"))
-            .accessibilityIdentifier("training.previous-week")
-          Spacer()
-          Button {
-            Task { await model.showToday(revision: revision) }
-          } label: {
-            Text(text("Hoje", "Today")).frame(minWidth: 44, minHeight: 44)
-          }.accessibilityLabel(text("Hoje", "Today"))
-            .accessibilityIdentifier("training.today")
-          Spacer()
-          Button {
-            Task { await model.shiftWeek(1, revision: revision) }
-          } label: {
-            Text(text("Próxima", "Next")).frame(minWidth: 44, minHeight: 44)
-          }.accessibilityLabel(text("Próxima semana", "Next week"))
-            .accessibilityIdentifier("training.next-week")
-        }.buttonStyle(.bordered).font(.caption)
-        if model.period == .day {
-          Picker(
-            text("Data", "Date"),
-            selection: Binding(
-              get: { model.selectedDay?.localDate ?? snapshot.selectedLocalDate },
-              set: { model.selectDay($0) }
-            )
-          ) {
-            ForEach(snapshot.days) { day in Text(day.localDate).tag(day.localDate) }
-          }.pickerStyle(.menu).accessibilityIdentifier("training.day")
-        }
-        LazyVStack(alignment: .leading, spacing: 18) {
+        let labels = WindowDayLabels(currentLocalDate: snapshot.currentLocalDate, english: english)
+        weekCard(snapshot, labels: labels)
+          .bodyFlowArrival(index: 0)
+        LazyVStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
           ForEach(model.period == .week ? snapshot.days : model.selectedDay.map { [$0] } ?? []) {
             day in
-            Section {
+            VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+              Text(verbatim: labels.day(day.localDate))
+                .font(BodyFlowTypography.sectionTitle)
+                .foregroundStyle(BodyFlowColor.primaryText)
+                .accessibilityAddTraits(.isHeader)
               if day.workouts.isEmpty {
-                Text(
-                  text(
-                    "Nenhuma atividade registrada neste dia.", "No activity recorded on this day.")
-                )
-                .foregroundStyle(.secondary).accessibilityIdentifier(
-                  "training.empty.\(day.localDate)")
+                Text(copy("training.empty"))
+                  .font(BodyFlowTypography.body)
+                  .foregroundStyle(BodyFlowColor.secondaryText)
+                  .accessibilityIdentifier("training.empty.\(day.localDate)")
               }
               ForEach(day.workouts) { activity in
                 TrainingActivityFactView(
                   activity: activity, timezone: snapshot.timezone, english: english)
               }
-            } header: {
-              Text(day.localDate).font(.headline)
             }
           }
         }
-        Text(
-          text(
-            "Somente atividades registradas aparecem como realizadas. Exercício não aumenta o saldo disponível para comida.",
-            "Only saved activities appear as recorded. Exercise does not increase the available food budget."
-          )
-        )
-        .font(.footnote).foregroundStyle(.secondary)
+        Text(copy("training.footnote"))
+          .font(BodyFlowTypography.caption)
+          .foregroundStyle(BodyFlowColor.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
       } else if model.phase == .loading {
-        ProgressView(text("Consultando treinos…", "Loading training…"))
-          .frame(maxWidth: .infinity, minHeight: 160)
+        BodyFlowFeatureSkeleton(kind: .plan)
+          .accessibilityLabel(copy("training.loading"))
       } else {
-        VStack(alignment: .leading, spacing: 12) {
-          Text(text("Registros de treino indisponíveis", "Training records unavailable")).font(
-            .headline)
-          Text(
-            model.failure == .changed
-              ? text(
-                "Os registros ou a conta mudaram durante a consulta. Atualize para continuar.",
-                "Records or account changed during the read. Refresh to continue.")
-              : text(
-                "Não foi possível confirmar as atividades. O plano continua disponível na opção Plano.",
-                "The recorded activities could not be confirmed. Your plan remains available under Plan."
-              ))
-          Button(text("Tentar novamente", "Try again")) {
-            Task { await model.load(revision: revision) }
+        BodyFlowCard {
+          VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+            Label(verbatim: copy("training.unavailable.title"), symbol: .workouts)
+              .font(BodyFlowTypography.headline)
+              .foregroundStyle(BodyFlowColor.primaryText)
+            Text(
+              model.failure == .changed
+                ? copy("training.unavailable.changed") : copy("training.unavailable.detail")
+            )
+            .font(BodyFlowTypography.body)
+            .foregroundStyle(BodyFlowColor.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            Button(copy("nutrition.retry")) {
+              Task { await model.load(revision: revision) }
+            }
+            .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+            .accessibilityIdentifier("training.retry")
           }
-          .buttonStyle(.bordered).accessibilityIdentifier("training.retry")
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
-    }.padding()
+    }
+  }
+
+  private func weekCard(_ snapshot: TrainingWindowSnapshot, labels: WindowDayLabels) -> some View {
+    BodyFlowCard {
+      VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+        HStack(spacing: BodyFlowSpacing.xs) {
+          Button {
+            Task { await model.shiftWeek(-1, revision: revision) }
+          } label: {
+            Image(symbol: .previous).frame(minWidth: 44, minHeight: 44)
+          }
+          .buttonStyle(.bodyFlowRow)
+          .accessibilityLabel(copy("nutrition.week.previous"))
+          .accessibilityIdentifier("training.previous-week")
+          Spacer(minLength: 0)
+          Text(verbatim: labels.week(start: snapshot.weekStart, end: snapshot.weekEnd))
+            .font(BodyFlowTypography.cardTitle)
+            .foregroundStyle(BodyFlowColor.primaryText)
+            .accessibilityIdentifier("training.week")
+          Spacer(minLength: 0)
+          Button {
+            Task { await model.shiftWeek(1, revision: revision) }
+          } label: {
+            Image(symbol: .chevron).frame(minWidth: 44, minHeight: 44)
+          }
+          .buttonStyle(.bodyFlowRow)
+          .accessibilityLabel(copy("nutrition.week.next"))
+          .accessibilityIdentifier("training.next-week")
+        }
+        .foregroundStyle(BodyFlowColor.accent)
+        HStack(spacing: 0) {
+          ForEach(snapshot.days) { day in
+            dayButton(day, snapshot: snapshot, labels: labels)
+          }
+        }
+        if model.selectedDay?.localDate != snapshot.currentLocalDate || model.period == .week {
+          Button(copy("nutrition.today")) {
+            Task { await model.showToday(revision: revision) }
+          }
+          .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+          .accessibilityLabel(copy("nutrition.today"))
+          .accessibilityIdentifier("training.today")
+        }
+      }
+    }
+  }
+
+  /// A day of the strip: its weekday and a green mark when it has a record.
+  private func dayButton(
+    _ day: TrainingWindowDay, snapshot: TrainingWindowSnapshot, labels: WindowDayLabels
+  ) -> some View {
+    let selected = model.period == .day && model.selectedDay?.localDate == day.localDate
+    let active = !day.workouts.isEmpty
+    return Button {
+      model.selectDay(day.localDate)
+      model.period = .day
+    } label: {
+      VStack(spacing: BodyFlowSpacing.xxs) {
+        Text(verbatim: labels.weekdayInitial(day.localDate))
+          .font(BodyFlowTypography.caption.weight(selected || day.localDate == snapshot.currentLocalDate ? .bold : .regular))
+          .foregroundStyle(selected ? BodyFlowColor.color(.onPrimary) : BodyFlowColor.primaryText)
+          .frame(width: 30, height: 30)
+          .background(selected ? BodyFlowColor.accent : Color.clear, in: Circle())
+        Image(symbol: active ? .selected : .unselected)
+          .font(.system(size: 16, weight: .semibold))
+          .foregroundStyle(active ? BodyFlowDomain.exercise.fill : BodyFlowColor.color(.borderSubtle))
+          .accessibilityHidden(true)
+      }
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.bodyFlowRow)
+    .accessibilityElement(children: .ignore)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityLabel(labels.day(day.localDate))
+    .accessibilityValue(active ? copy("training.day.recorded") : copy("training.day.none"))
+    .accessibilityAddTraits(selected ? [.isSelected] : [])
+    .accessibilityIdentifier("training.day.\(day.localDate)")
   }
 }

@@ -10,11 +10,22 @@ struct ProfileWeightSnapshot: Codable, Equatable, Sendable {
     let weightKG: Decimal?
     let measuredAt: APITimestamp?
     let instantSource: String?
+    /// Read-only facts `/profile` already sends, shown in Profile's header.
+    /// Optional: an absent or null field is simply not shown.
+    var heightCM: Decimal? = nil
+    /// `peso_kg`, `BF` or `IMC` (the server's own codes), with its value.
+    var goalType: String? = nil
+    var goalValue: Decimal? = nil
+    var currentProtocol: String? = nil
 
     private enum CodingKeys: String, CodingKey {
         case weightKG = "weight_kg"
         case measuredAt = "weight_measured_at"
         case instantSource = "weight_instant_source"
+        case heightCM = "height_cm"
+        case goalType = "goal_type"
+        case goalValue = "goal_value"
+        case currentProtocol = "current_protocol"
     }
 }
 

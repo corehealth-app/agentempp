@@ -67,8 +67,10 @@ enum BodyFlowAppearanceSchedule {
 
 /// The chosen mode and the clock it is evaluated against. The choice is a
 /// device preference (not account data): it survives sign-out and never
-/// leaves the phone. A demo/UI-test run keeps it in memory only and starts
-/// on `system`, so the simulator's own appearance stays in charge.
+/// leaves the phone. Until the person chooses, the app follows the iPhone
+/// (`system`, plan "Flow mais rápido", Entrega 4); a stored choice, the
+/// day/night schedule included, is kept. A demo/UI-test run keeps it in
+/// memory only.
 @MainActor
 @Observable
 final class BodyFlowAppearanceStore {
@@ -86,13 +88,16 @@ final class BodyFlowAppearanceStore {
         mode = defaults?.string(forKey: Self.defaultsKey).flatMap(BodyFlowAppearanceMode.init(rawValue:)) ?? fallback
     }
 
-    /// Real accounts: stored on the device, light/dark by the clock until the
+    /// Real accounts: stored on the device, following the iPhone until the
     /// person chooses. Demo runs: in memory, following the system.
-    static func make(isDemo: Bool) -> BodyFlowAppearanceStore {
+    static func make(isDemo: Bool, defaults: UserDefaults = .standard) -> BodyFlowAppearanceStore {
         isDemo
-            ? BodyFlowAppearanceStore(defaults: nil, fallback: .system)
-            : BodyFlowAppearanceStore(defaults: .standard, fallback: .schedule)
+            ? BodyFlowAppearanceStore(defaults: nil, fallback: defaultMode)
+            : BodyFlowAppearanceStore(defaults: defaults, fallback: defaultMode)
     }
+
+    /// The mode of a person who never chose one: the iPhone's own.
+    nonisolated static let defaultMode: BodyFlowAppearanceMode = .system
 
     var colorScheme: ColorScheme? { mode.colorScheme(at: now) }
 
@@ -143,6 +148,39 @@ struct BodyFlowAppearanceMenu: View {
     }
 
     private var title: String { copy("appearance.title") }
+
+    private func copy(_ key: String.LocalizationValue) -> String {
+        let language = BodyFlowPresentationLanguage.resolve(locale)
+        return (try? AppLocalization.string(key, for: language)) ?? String(localized: key)
+    }
+}
+
+/// The same control as a Profile row: the title, the current mode and the
+/// native menu of the four modes.
+@MainActor
+struct BodyFlowAppearanceRow: View {
+    @Bindable var store: BodyFlowAppearanceStore
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        Picker(selection: $store.mode) {
+            ForEach(BodyFlowAppearanceMode.allCases) { mode in
+                Label(verbatim: copy(mode.titleKey), symbol: mode.symbol).tag(mode)
+            }
+        } label: {
+            Label {
+                Text(verbatim: copy("appearance.title"))
+                    .font(BodyFlowTypography.body)
+                    .foregroundStyle(BodyFlowColor.primaryText)
+            } icon: {
+                Image(symbol: store.mode.symbol)
+                    .foregroundStyle(BodyFlowColor.color(.progressVivid))
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(BodyFlowColor.secondaryText)
+        .accessibilityIdentifier("profile.appearance")
+    }
 
     private func copy(_ key: String.LocalizationValue) -> String {
         let language = BodyFlowPresentationLanguage.resolve(locale)

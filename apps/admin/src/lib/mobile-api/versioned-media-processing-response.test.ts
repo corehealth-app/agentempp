@@ -261,3 +261,103 @@ describe('durable quota-independent private processing enqueue', () => {
     expect(events.send).not.toHaveBeenCalled()
   })
 })
+
+// "Flow mais rápido" (09/12/2026): MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT.
+describe('accepted processing request waits for the reading (key on)', () => {
+  const on = { ...env, MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT: 'true' }
+  const forbidden = async (): Promise<Response> => {
+    throw Error('forbidden fallback')
+  }
+  function clock(onSleep: (slept: number) => void = () => {}) {
+    let t = 0,
+      slept = 0
+    return {
+      now: () => t,
+      sleep: vi.fn(async (ms: number) => {
+        t += ms
+        slept += 1
+        onSleep(slept)
+      }),
+    }
+  }
+  const reads = (calls: string[]) =>
+    calls.filter((p) => p === '/rest/v1/rpc/get_conversation_media_asset_v2').length
+  const mutable = (row: object) => row as Record<string, unknown>
+
+  it('off: the same calls and response as before, no waiting', async () => {
+    const x = setup(),
+      c = clock()
+    const response = await versionedMediaProcessingResponse(x.context, id, forbidden, env, c)
+    expect(response.status).toBe(202)
+    expect(await response.json()).toMatchObject({ data: { id, status: 'uploaded' } })
+    expect(c.sleep).not.toHaveBeenCalled()
+    expect(reads(x.calls)).toBe(2)
+  })
+
+  it('on: returns the processed reading as soon as the worker finishes', async () => {
+    const x = setup(),
+      c = clock((slept) => {
+        if (slept === 1)
+          Object.assign(mutable(x.row), {
+            status: 'processing',
+            processing_request_id: 'c'.repeat(64),
+          })
+        if (slept === 3)
+          Object.assign(mutable(x.row), {
+            status: 'processed',
+            processing_result: { text: 'Leite com whey' },
+            processed_at: at,
+          })
+      })
+    const response = await versionedMediaProcessingResponse(x.context, id, forbidden, on, c)
+    expect(response.status).toBe(202)
+    expect(await response.json()).toMatchObject({ data: { id, status: 'processed' } })
+    expect(c.sleep).toHaveBeenCalledTimes(3)
+    expect(events.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('on: a failed reading ends the wait and is returned as failed', async () => {
+    const x = setup(),
+      c = clock(() => {
+        Object.assign(mutable(x.row), {
+          status: 'failed',
+          failure_stage: 'processing',
+          failure_code: 'transcription_failed',
+        })
+      })
+    const response = await versionedMediaProcessingResponse(x.context, id, forbidden, on, c)
+    expect(await response.json()).toMatchObject({ data: { id, status: 'failed' } })
+    expect(c.sleep).toHaveBeenCalledOnce()
+  })
+
+  it('on: gives up after about 10 s and answers like today (still uploaded)', async () => {
+    const x = setup(),
+      c = clock()
+    const response = await versionedMediaProcessingResponse(x.context, id, forbidden, on, c)
+    expect(response.status).toBe(202)
+    expect(await response.json()).toMatchObject({ data: { id, status: 'uploaded' } })
+    expect(c.now()).toBeLessThanOrEqual(10_000)
+    expect(c.sleep).toHaveBeenCalledTimes(25)
+  })
+
+  it('on: an asset that changes owner while waiting ends the wait and is refused', async () => {
+    const x = setup(),
+      c = clock(() => {
+        x.row.user_id = 'c1730000-0000-4000-8000-000000000099'
+      })
+    await expect(
+      versionedMediaProcessingResponse(x.context, id, forbidden, on, c),
+    ).rejects.toBeDefined()
+    expect(c.sleep).toHaveBeenCalledOnce()
+  })
+
+  it('on: a queue outage is still refused before any waiting', async () => {
+    const x = setup(),
+      c = clock()
+    events.send.mockRejectedValue(Error('private provider diagnostic'))
+    await expect(
+      versionedMediaProcessingResponse(x.context, id, forbidden, on, c),
+    ).rejects.toMatchObject({ code: 'media_catalog_unavailable' })
+    expect(c.sleep).not.toHaveBeenCalled()
+  })
+})

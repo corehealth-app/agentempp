@@ -1,0 +1,250 @@
+/** "Flow mais rápido": MOBILE_FLOW_FAST_PARALLEL_RECHECK and
+ * MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP keep every refusal of the observation. */
+import type { ServiceClient } from '@mpp/db'
+import { describe, expect, it, vi } from 'vitest'
+import { replyFixture } from './__fixtures__/conversation-meal-reply'
+import {
+  createConversationCurrentScope,
+  createSupabaseConversationScopeSingleTrip,
+  parseConversationScopeSingleTrip,
+} from './conversation-current-scope'
+
+type Mode = { parallelRecheck?: boolean; singleTrip?: boolean }
+function setup(mode: Mode = {}) {
+  const f = replyFixture(),
+    binding = { authUserId: f.auth.authUserId, ownerId: f.auth.userId, epoch: f.identity.epoch },
+    trace: string[] = [],
+    auth = {
+      verifyAccessToken: vi.fn(async () => {
+        trace.push('token')
+        return f.auth.identity
+      }),
+      loadPatient: vi.fn(async () => {
+        trace.push('patient')
+        return f.auth.patient
+      }),
+      isAdmin: vi.fn(async () => {
+        trace.push('admin')
+        return false
+      }),
+    },
+    capture = vi.fn(async () => {
+      trace.push('clinical')
+      return f.profile
+    }),
+    sql = {
+      admin: false as unknown,
+      patient: f.auth.patient as unknown,
+      clinical: f.profile as unknown,
+      admin_after: false as unknown,
+      patient_after: f.auth.patient as unknown,
+    },
+    single = {
+      observe: vi.fn(async () => {
+        trace.push('single')
+        return { schema: 'conversation.scope-observation.v1', ...sql }
+      }),
+    },
+    scope = createConversationCurrentScope({} as ServiceClient, f.auth, binding, {
+      auth,
+      clinical: { capture },
+      parallelMappingReads: true,
+      ...(mode.parallelRecheck ? { parallelRecheck: true } : {}),
+      ...(mode.singleTrip ? { singleTrip: single } : {}),
+    })
+  return { ...f, binding, authPort: auth, capture, single, sql, scope, trace }
+}
+
+describe('MOBILE_FLOW_FAST_PARALLEL_RECHECK', () => {
+  it('off: the second mapping check starts only after the clinical read', async () => {
+    const f = setup()
+    expect(await f.scope.observe(f.binding)).toEqual(f.profile)
+    expect(f.trace.indexOf('clinical')).toBeLessThan(f.trace.lastIndexOf('token'))
+    expect(f.trace.filter((s) => s === 'token')).toHaveLength(2)
+  })
+
+  it('on: the second check overlaps the clinical read and both must finish', async () => {
+    const f = setup({ parallelRecheck: true })
+    let release = () => {}
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    f.capture.mockImplementationOnce(async () => {
+      f.trace.push('clinical')
+      await blocked
+      return f.profile
+    })
+    let settled = false
+    const pending = f.scope.observe(f.binding).finally(() => {
+      settled = true
+    })
+    await vi.waitFor(() => expect(f.authPort.verifyAccessToken).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(f.authPort.loadPatient).toHaveBeenCalledTimes(2))
+    expect(settled).toBe(false)
+    release()
+    expect(await pending).toEqual(f.profile)
+    expect(f.capture).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['admin', 'patient_admin_account_conflict'],
+    ['mapping', 'conversation_patient_changed'],
+    ['token', 'invalid_access_token'],
+  ] as const)('on: a %s change seen by the second check is still refused and latched', async (what, code) => {
+    const f = setup({ parallelRecheck: true })
+    if (what === 'admin')
+      f.authPort.isAdmin.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    if (what === 'mapping')
+      f.authPort.loadPatient
+        .mockResolvedValueOnce(f.auth.patient)
+        .mockResolvedValueOnce({ ...f.auth.patient, id: f.auth.authUserId })
+    if (what === 'token')
+      f.authPort.verifyAccessToken
+        .mockResolvedValueOnce(f.auth.identity)
+        .mockResolvedValueOnce(null as never)
+    await expect(f.scope.observe(f.binding)).rejects.toMatchObject({ code })
+    f.authPort.isAdmin.mockResolvedValue(false)
+    f.authPort.loadPatient.mockResolvedValue(f.auth.patient)
+    f.authPort.verifyAccessToken.mockResolvedValue(f.auth.identity)
+    await expect(f.scope.observe(f.binding)).rejects.toMatchObject({ code })
+    expect(f.capture).toHaveBeenCalledOnce()
+  })
+
+  it('on: a clinical failure keeps its precedence over a failing second check', async () => {
+    const f = setup({ parallelRecheck: true })
+    f.capture.mockResolvedValueOnce({ ...f.profile, epoch: f.auth.authUserId })
+    f.authPort.isAdmin.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await expect(f.scope.observe(f.binding)).rejects.toMatchObject({
+      code: 'mobile_current_clinical_invalid_response',
+    })
+  })
+
+  it('on: a backwards profile clock is still refused', async () => {
+    const f = setup({ parallelRecheck: true })
+    expect(await f.scope.check()).toBe(true)
+    f.capture.mockResolvedValueOnce({ ...f.profile, observed_at: '2020-01-01T00:00:00Z' })
+    expect(await f.scope.check()).toBe(false)
+    expect(await f.scope.check()).toBe(false)
+  })
+})
+
+describe('MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP', () => {
+  it('reads token, one SQL call, token: no separate admin, patient or clinical read', async () => {
+    const f = setup({ singleTrip: true })
+    expect(await f.scope.observe(f.binding)).toEqual(f.profile)
+    expect(f.trace).toEqual(['token', 'single', 'token'])
+    expect(f.single.observe).toHaveBeenCalledWith({
+      authUserId: f.auth.authUserId,
+      ownerId: f.auth.userId,
+      epoch: f.identity.epoch,
+    })
+  })
+
+  it('with the parallel recheck too, the last token check overlaps the SQL call', async () => {
+    const f = setup({ singleTrip: true, parallelRecheck: true })
+    expect(await f.scope.observe(f.binding)).toEqual(f.profile)
+    expect([...f.trace].sort()).toEqual(['single', 'token', 'token'])
+    expect(f.trace[0]).toBe('token')
+  })
+
+  it.each([
+    ['admin', { admin: true }, 'patient_admin_account_conflict'],
+    ['admin after', { admin_after: true }, 'patient_admin_account_conflict'],
+    ['missing patient', { patient: null }, 'patient_profile_unavailable'],
+    ['another owner', 'owner', 'conversation_patient_changed'],
+    ['owner after', 'owner_after', 'conversation_patient_changed'],
+    ['inactive', 'inactive', 'patient_account_inactive'],
+    ['stale epoch', 'epoch', 'conversation_epoch_changed'],
+    ['no clinical state', { clinical: null }, 'conversation_scope_unavailable'],
+  ] as const)('refuses and latches: %s', async (_name, change, code) => {
+    const f = setup({ singleTrip: true })
+    if (change === 'owner') f.sql.patient = { ...f.auth.patient, id: f.auth.authUserId }
+    else if (change === 'owner_after')
+      f.sql.patient_after = { ...f.auth.patient, id: f.auth.authUserId }
+    else if (change === 'inactive') f.sql.patient = { ...f.auth.patient, status: 'blocked' }
+    else if (change === 'epoch') f.sql.clinical = { ...f.profile, epoch: f.auth.authUserId }
+    else Object.assign(f.sql, change)
+    const failure = f.scope.observe(f.binding)
+    if (change === 'epoch') await expect(failure).rejects.toBeDefined()
+    else await expect(failure).rejects.toMatchObject({ code })
+    Object.assign(f.sql, {
+      admin: false,
+      admin_after: false,
+      patient: f.auth.patient,
+      patient_after: f.auth.patient,
+      clinical: f.profile,
+    })
+    expect(await f.scope.check(f.binding)).toBe(false)
+    expect(f.single.observe).toHaveBeenCalledOnce()
+  })
+
+  it('a token revoked after the SQL call is refused and latched', async () => {
+    const f = setup({ singleTrip: true })
+    f.authPort.verifyAccessToken
+      .mockResolvedValueOnce(f.auth.identity)
+      .mockResolvedValueOnce(null as never)
+    await expect(f.scope.observe(f.binding)).rejects.toMatchObject({
+      code: 'invalid_access_token',
+    })
+    f.authPort.verifyAccessToken.mockResolvedValue(f.auth.identity)
+    expect(await f.scope.check(f.binding)).toBe(false)
+  })
+
+  it('a revoked token never reaches the SQL call', async () => {
+    const f = setup({ singleTrip: true })
+    f.authPort.verifyAccessToken.mockResolvedValueOnce(null as never)
+    expect(await f.scope.check(f.binding)).toBe(false)
+    expect(f.single.observe).not.toHaveBeenCalled()
+  })
+
+  it('decodes the exact SQL row shape of observe_conversation_scope_v1', () => {
+    const f = replyFixture(),
+      p = f.auth.patient,
+      row = {
+        schema: 'conversation.scope-observation.v1',
+        admin: false,
+        patient: {
+          id: p.id,
+          authUserId: p.authUserId,
+          email: p.email,
+          name: p.name,
+          locale: p.locale,
+          timezone: p.timezone,
+          country: p.country,
+          countryConfirmed: p.countryConfirmed,
+          status: p.status,
+        },
+        clinical: f.profile,
+        admin_after: false,
+        patient_after: { ...p },
+      }
+    const value = parseConversationScopeSingleTrip(row, p.authUserId, p.id)
+    expect(value.clinical).toEqual(f.profile)
+    expect(() => value.recheck()).not.toThrow()
+    expect(() =>
+      parseConversationScopeSingleTrip({ ...row, extra: true }, p.authUserId, p.id),
+    ).toThrowError(expect.objectContaining({ code: 'conversation_scope_unavailable' }))
+  })
+
+  it.each([
+    [{ code: '40001' }, 'mobile_current_clinical_changed'],
+    [{ code: '55P03' }, 'mobile_current_clinical_busy'],
+    [{ code: 'XX000' }, 'mobile_current_clinical_unavailable'],
+  ])('keeps the clinical SQL error contract: %o', async (error, code) => {
+    const rpc = vi.fn(async () => ({ data: null, error }))
+    const port = createSupabaseConversationScopeSingleTrip({ rpc } as unknown as ServiceClient)
+    const f = replyFixture()
+    await expect(
+      port.observe({
+        authUserId: f.auth.authUserId,
+        ownerId: f.auth.userId,
+        epoch: f.identity.epoch,
+      }),
+    ).rejects.toMatchObject({ code })
+    expect(rpc).toHaveBeenCalledWith('observe_conversation_scope_v1', {
+      p_auth_user_id: f.auth.authUserId,
+      p_owner_id: f.auth.userId,
+      p_expected_epoch: f.identity.epoch,
+    })
+  })
+})

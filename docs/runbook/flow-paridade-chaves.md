@@ -26,6 +26,15 @@ mandar para ver o efeito: sem isso, ligar a chave não muda nada para ele.
 | `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` | perguntas respondidas pelo Flow | não | — | seguro: a pergunta volta à resposta anterior |
 | `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` | W10 várias atividades numa mensagem | **sim**: `20261210000000_conversation_workout_activities_v3.sql` e `20261210010000_conversation_workout_activities_wiring.sql`, já aplicadas no staging (09/12) | `X-Conversation-Workout-Activities: 1` (o iOS ainda não manda) | mensagens novas voltam a um comando só; as já separadas continuam lidas por quem manda o cabeçalho. **Rollback do código não é limpo** (ver abaixo) |
 | `MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED` | W3 estimar em vez de bloquear (texto e áudio, primeiro envio; regra no §9k do `docs/CALCULO-MPP.md`) | não | — (o app já mostra `llm_estimate` como "Estimativa") | seguro: volta a bloquear o nome não reconhecido e a perguntar a porção; os itens já estimados ficam gravados e editáveis |
+| `MOBILE_FLOW_FAST_CATALOG_READ` | Flow mais rápido: busca no catálogo de alimentos sem as checagens de sessão | não | — | seguro: volta a checar antes e depois de cada busca |
+| `MOBILE_FLOW_FAST_PARALLEL_RECHECK` | Flow mais rápido: a segunda checagem da sessão corre junto com a leitura do estado clínico | não | — | seguro: volta à ordem em fila |
+| `MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT` | Flow mais rápido: o pedido de leitura de foto/áudio espera até 10 s pelo resultado | não | — | seguro: volta a responder na hora com `uploaded` |
+| `MOBILE_FLOW_FAST_SCOPE_REUSE` | Flow mais rápido: reaproveita a checagem de sessão recém-feita (até 200 ms) | não | — | seguro: toda checagem volta a ser nova |
+| `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP` | Flow mais rápido: a checagem de sessão em uma ida só ao banco | **sim**: `20261210020000_observe_conversation_scope_v1.sql` (ainda não aplicada) | — | seguro: volta às leituras separadas. **Ligar sem a migration dá 503 em todo registro** |
+| `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE` | Flow mais rápido: refeição óbvia por texto pula o roteador | não | — | seguro: toda mensagem volta a passar pelo roteador |
+
+As chaves `MOBILE_FLOW_FAST_*` estão explicadas, com o ganho esperado de cada
+uma, em `docs/mobile/flow-fluidez-servidor.md`.
 
 A pergunta "Adiciono ou corrijo?" (`@mpp/agent/meal-add-or-correct`) e a regra
 da troca (`chatRecordCorrectionEdit`) não têm chave: são regras que o app

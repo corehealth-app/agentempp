@@ -1,7 +1,11 @@
 import { inngest } from '@mpp/inngest-functions/client'
 import { z } from 'zod'
+import {
+  MEDIA_PROCESS_REAL_CLOCK,
+  type MediaProcessWaitClock,
+  waitingOwnedMediaResponse,
+} from './media-process-wait'
 import type { MobileRouteContext } from './route'
-import { versionedOwnedMediaResponse } from './versioned-media-owned-response'
 
 const jobSchema = z
   .object({
@@ -20,8 +24,9 @@ export function versionedMediaProcessingResponse(
   assetId: string,
   legacy: () => Promise<Response>,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  clock: MediaProcessWaitClock = MEDIA_PROCESS_REAL_CLOCK,
 ): Promise<Response> {
-  return versionedOwnedMediaResponse(context, assetId, 'process', legacy, env, {
+  return waitingOwnedMediaResponse(clock)(context, assetId, 'process', legacy, env, {
     requestKey: context.request.headers.get('idempotency-key') ?? '',
     async enqueue(input) {
       if (env.MOBILE_CONVERSATION_PROCESSING_BRIDGE_ENABLED === 'true') {

@@ -337,7 +337,10 @@ function certifyOrdinaryPhotoSourcesR102(): void {
     ],
     [
       'conversation-intake-router.ts',
-      '3df062ff7615693332a54b1c918bb0a0de98ae4a1226e8a66fb4848dcee9da3a',
+      // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+      // MOBILE_FLOW_FAST_* options, all off by default; with them off the
+      // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
+      '5d358eb4d03ef358ca70570a450a1a52193cb01539fe46acdbb5aca3f32a5dd3',
     ],
     [
       'conversation-meal-interpretation-contracts.ts',
@@ -647,7 +650,10 @@ function restoreWorkoutFacadeLinkR140(body: string): string {
   for (const [name, hash] of [
     [
       'conversation-current-scope.ts',
-      'd517d976b73f0e4aeecb115a55314955806136c07045b061a2482c6672268d98',
+      // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+      // MOBILE_FLOW_FAST_* options, all off by default; with them off the
+      // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
+      'd644c0e3a560c9ec8830a1f5ef6cfe25cdcee27f5d0e7e0ecac8838a56dc479a',
     ],
     [
       'conversation-workout-command-service.ts',
@@ -783,7 +789,10 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-driver.ts',
-      '262f685602953ba3508fa5a2dcc3d4e2aba5b2ef5c28f03b1894b688c7e76c20',
+      // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+      // MOBILE_FLOW_FAST_* options, all off by default; with them off the
+      // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
+      '0e4bdbde25020594ef4e6fc3bc0cfaa997ec5585e809c16315f00390c3b5c8c5',
     ],
     [
       'conversation-intake-media-negotiation.ts',
@@ -795,7 +804,10 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-router.ts',
-      '3df062ff7615693332a54b1c918bb0a0de98ae4a1226e8a66fb4848dcee9da3a',
+      // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+      // MOBILE_FLOW_FAST_* options, all off by default; with them off the
+      // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
+      '5d358eb4d03ef358ca70570a450a1a52193cb01539fe46acdbb5aca3f32a5dd3',
     ],
     [
       'conversation-intake-routes.ts',
@@ -803,11 +815,17 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
     ],
     [
       'conversation-intake-runtime.ts',
-      'dca271a491808880d6a046950e90fc0550d2686d01b82dffb6bfa8d267005e51',
+      // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+      // MOBILE_FLOW_FAST_* options, all off by default; with them off the
+      // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
+      '058bd4fa0adcf5707c0bc256ff67692c570cbbab2a35bcc2ecd7b5afc252b729',
     ],
     [
       'conversation-intake-store.ts',
-      '5c7badf31dc9b71a2fe362cbd258f2458f8b6453d353bf606663f5dc1a35086f',
+      // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+      // MOBILE_FLOW_FAST_* options, all off by default; with them off the
+      // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
+      '91be11de06ee3481b8e15c7018f750851c6f439cccf70ca7262540fdf61d0bd1',
     ],
     [
       'versioned-conversation-intake-port.ts',
@@ -1005,8 +1023,39 @@ function certifyPhotoServingManifest(file: string): void {
   )
 }
 
+/** Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): the processing
+ * response only routes its unchanged capability through
+ * waitingOwnedMediaResponse (media-process-wait.ts), which returns the very
+ * same call and object while MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT is off.
+ * Reverse exactly that delta; the R180 chain then proves the rest. */
+function restoreFlowFastProcessWaitDelta(text: string): string {
+  expect(createHash('sha256').update(text).digest('hex')).toBe(
+    'ab2510c63efed111eca99c2c6f1a773debcd8b83fbab8758fee61507790530ba',
+  )
+  for (const [added, original] of [
+    [
+      "import {\n  MEDIA_PROCESS_REAL_CLOCK,\n  type MediaProcessWaitClock,\n  waitingOwnedMediaResponse,\n} from './media-process-wait'\n",
+      '',
+    ],
+    [
+      "import type { MobileRouteContext } from './route'\n",
+      "import type { MobileRouteContext } from './route'\nimport { versionedOwnedMediaResponse } from './versioned-media-owned-response'\n",
+    ],
+    ['  clock: MediaProcessWaitClock = MEDIA_PROCESS_REAL_CLOCK,\n', ''],
+    [
+      "  return waitingOwnedMediaResponse(clock)(context, assetId, 'process', legacy, env, {\n",
+      "  return versionedOwnedMediaResponse(context, assetId, 'process', legacy, env, {\n",
+    ],
+  ] as const) {
+    expect(text.split(added)).toHaveLength(2)
+    text = text.replace(added, original)
+  }
+  return text
+}
+
 function restorePrivateProcessingDeltaR180(file: string, text: string): string {
   if (file !== 'apps/admin/src/lib/mobile-api/versioned-media-processing-response.ts') return text
+  text = restoreFlowFastProcessWaitDelta(text)
   expect(createHash('sha256').update(text).digest('hex')).toBe(
     '413a3642d1a5e0f74062923ae5e4bf0e88e1ffadd2e394ab0df0d231ef8eb1a4',
   )
@@ -2171,8 +2220,11 @@ describe('authoritative Mobile API source surface', () => {
       ['createConversationReadonlyAuth', 'createConversationMealReplyReadonlyAuth'],
     ])
     const scope = parse('conversation-current-scope.ts')
+    // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
+    // key-gated parallelRecheck and singleTrip options; with both off the
+    // observation order is unchanged (conversation-current-scope-fast.test.ts).
     expect(createHash('sha256').update(scope.text).digest('hex')).toBe(
-      'd517d976b73f0e4aeecb115a55314955806136c07045b061a2482c6672268d98',
+      'd644c0e3a560c9ec8830a1f5ef6cfe25cdcee27f5d0e7e0ecac8838a56dc479a',
     )
     const journal = scope.statements.find(
         (node): node is ts.ImportDeclaration =>

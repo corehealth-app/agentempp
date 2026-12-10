@@ -13,6 +13,7 @@ import {
 import {
   type CurrentClinicalStateSource,
   captureCurrentClinicalState,
+  currentClinicalError,
   readCurrentClinicalState,
 } from './current-clinical-state'
 import { extractBearerToken, MobileApiError } from './http'
@@ -32,6 +33,102 @@ export interface ConversationCurrentScopeDependencies {
   readonly parallelMappingReads?: boolean
   /** Only for concurrent reads within one original request scope. */
   readonly sharePendingObservation?: boolean
+  /** MOBILE_FLOW_FAST_PARALLEL_RECHECK: the second mapping check overlaps the
+   * clinical read. Failures keep the sequential precedence. Absent is OFF. */
+  readonly parallelRecheck?: boolean
+  /** MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP: admin, patient and clinical state in
+   * one SQL call. The token is still checked by Auth before and after. */
+  readonly singleTrip?: ConversationScopeSingleTripPort
+}
+export interface ConversationScopeSingleTripRequest {
+  readonly authUserId: string
+  readonly ownerId: string
+  readonly epoch: string
+}
+export interface ConversationScopeSingleTripPort {
+  observe(request: Readonly<ConversationScopeSingleTripRequest>): Promise<unknown>
+}
+const singleTripSchema = z
+  .object({
+    schema: z.literal('conversation.scope-observation.v1'),
+    admin: z.unknown(),
+    patient: z.unknown(),
+    clinical: z.unknown(),
+    admin_after: z.unknown(),
+    patient_after: z.unknown(),
+  })
+  .strict()
+/** Decode the one-call observation in the same order as the separate reads:
+ * admin, patient, clinical, then the second admin and patient reads. */
+export function parseConversationScopeSingleTrip(
+  raw: unknown,
+  authUserId: string,
+  ownerId: string,
+): { readonly clinical: unknown; readonly recheck: () => void } {
+  let value: z.infer<typeof singleTripSchema>
+  try {
+    value = singleTripSchema.parse(snapshot(raw))
+  } catch {
+    throw failure(503, 'conversation_scope_unavailable')
+  }
+  const mapping = (admin: unknown, rawPatient: unknown) => {
+    assertConversationReadonlyNonAdmin(admin)
+    const p = parseConversationReadonlyPatient(rawPatient, authUserId)
+    if (p.id !== ownerId || p.authUserId !== authUserId)
+      throw failure(409, 'conversation_patient_changed')
+  }
+  mapping(value.admin, value.patient)
+  if (value.clinical === null || value.clinical === undefined)
+    throw failure(503, 'conversation_scope_unavailable')
+  return Object.freeze({
+    clinical: value.clinical,
+    recheck: () => mapping(value.admin_after, value.patient_after),
+  })
+}
+/** Service-role transport for `observe_conversation_scope_v1`. The SQL errors
+ * keep the clinical capture contract (40001 changed, 55P03 busy). */
+export function createSupabaseConversationScopeSingleTrip(
+  db: ServiceClient,
+): ConversationScopeSingleTripPort {
+  const rpc = db.rpc.bind(db) as unknown as (
+    name: 'observe_conversation_scope_v1',
+    args: Record<string, unknown>,
+  ) => PromiseLike<unknown>
+  return Object.freeze({
+    async observe(request: Readonly<ConversationScopeSingleTripRequest>) {
+      let response: unknown
+      try {
+        response = await rpc('observe_conversation_scope_v1', {
+          p_auth_user_id: request.authUserId,
+          p_owner_id: request.ownerId,
+          p_expected_epoch: request.epoch,
+        })
+      } catch {
+        throw currentClinicalError('unavailable')
+      }
+      if (
+        !response ||
+        typeof response !== 'object' ||
+        Array.isArray(response) ||
+        !Object.hasOwn(response, 'data') ||
+        !Object.hasOwn(response, 'error')
+      )
+        throw currentClinicalError('invalid_response')
+      const envelope = response as { data: unknown; error: unknown }
+      if (envelope.error !== null) {
+        const code =
+          envelope.error &&
+          typeof envelope.error === 'object' &&
+          Object.hasOwn(envelope.error, 'code')
+            ? (envelope.error as { code: unknown }).code
+            : null
+        if (code === '40001') throw currentClinicalError('changed')
+        if (code === '55P03') throw currentClinicalError('busy')
+        throw currentClinicalError('unavailable')
+      }
+      return envelope.data
+    },
+  })
 }
 const identitySchema = z
   .object({
@@ -169,13 +266,23 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
       },
     }),
     parallelMappingReads = dependencies.parallelMappingReads === true,
-    sharePendingObservation = dependencies.sharePendingObservation === true
+    sharePendingObservation = dependencies.sharePendingObservation === true,
+    parallelRecheck = dependencies.parallelRecheck === true,
+    singleTrip = dependencies.singleTrip
+      ? Object.freeze({
+          observe: dependencies.singleTrip.observe.bind(dependencies.singleTrip),
+        })
+      : null
   let closed: MobileApiError | null = null,
     previous: bigint | null = null
-  const checkMapping = async () => {
+  const checkToken = async () => {
     const current = await verified(ports, auth.accessToken)
     if (current.id !== auth.authUserId || current.id !== auth.identity.id)
       throw failure(409, 'conversation_patient_changed')
+    return current
+  }
+  const checkMapping = async () => {
+    const current = await checkToken()
     let p: MobilePatient
     if (parallelMappingReads) {
       const [, verifiedPatient] = await Promise.all([
@@ -190,26 +297,60 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
     if (p.id !== owner || p.authUserId !== auth.authUserId)
       throw failure(409, 'conversation_patient_changed')
   }
+  // The clinical part of an observation: the same capture, epoch and clock
+  // checks whether it comes from its own read or from the single SQL call.
+  async function observeClinical() {
+    let source: Parameters<typeof captureCurrentClinicalState>[0] = clinical,
+      recheck: (() => void) | null = null
+    if (singleTrip) {
+      const raw = await singleTrip.observe({
+        authUserId: auth.authUserId,
+        ownerId: owner,
+        epoch: expectedScope.epoch,
+      })
+      const decoded = parseConversationScopeSingleTrip(raw, auth.authUserId, owner)
+      source = { capture: async () => decoded.clinical }
+      recheck = decoded.recheck
+    }
+    const state = readCurrentClinicalState(
+      await captureCurrentClinicalState(source, {
+        userId: owner,
+        mode: 'profile',
+        expectedEpoch: expectedScope.epoch,
+      }),
+      owner,
+    )
+    if (state.epoch !== expectedScope.epoch) throw failure(409, 'conversation_epoch_changed')
+    const at = conversationJournalInstant(state.observed_at)
+    if (previous !== null && at < previous) throw failure(409, 'conversation_scope_changed')
+    // The SQL call already read admin and patient again after the clinical
+    // state, inside the same call; only the token remains for Auth.
+    recheck?.()
+    return { state, at }
+  }
   async function observeNow(scope?: Scope) {
     if (closed) throw closed
     try {
       if (scope !== undefined && !isDeepStrictEqual(snapshot(scope), expectedScope))
         throw failure(409, 'conversation_scope_changed')
-      await checkMapping()
-      const state = readCurrentClinicalState(
-        await captureCurrentClinicalState(clinical, {
-          userId: owner,
-          mode: 'profile',
-          expectedEpoch: expectedScope.epoch,
-        }),
-        owner,
-      )
-      if (state.epoch !== expectedScope.epoch) throw failure(409, 'conversation_epoch_changed')
-      const at = conversationJournalInstant(state.observed_at)
-      if (previous !== null && at < previous) throw failure(409, 'conversation_scope_changed')
-      await checkMapping()
-      previous = at
-      return state
+      // With the single SQL call, admin and patient are read inside it.
+      if (singleTrip) await checkToken()
+      else await checkMapping()
+      const second = singleTrip ? checkToken : checkMapping
+      let observed: Awaited<ReturnType<typeof observeClinical>>
+      if (parallelRecheck) {
+        // Both must succeed. A clinical failure keeps its precedence over a
+        // failure of the second check, exactly as in the sequential order.
+        const [main, after] = await Promise.allSettled([observeClinical(), second()])
+        if (main.status === 'rejected') throw main.reason
+        if (after.status === 'rejected') throw after.reason
+        observed = main.value
+      } else {
+        observed = await observeClinical()
+        await second()
+      }
+      previous = observed.at
+      return observed.state
     } catch (error) {
       closed =
         error instanceof MobileApiError ? error : failure(503, 'conversation_scope_unavailable')

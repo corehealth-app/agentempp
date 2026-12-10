@@ -25,6 +25,7 @@ import {
 } from './conversation-intake-contracts'
 import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
 import { workoutText } from './conversation-workout-contracts'
+import { flowFastKeyEnabled } from './flow-fast-keys'
 import { MobileApiError, readJsonBody } from './http'
 import { MEAL_TEXT_EXTRACTION_MODEL } from './meal-text-extractor'
 
@@ -350,6 +351,63 @@ function isStandaloneConversationQuestion(text: string): boolean {
   )
 }
 
+// MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE: only a short single statement that opens
+// with "comi"/"bebi" (or "acabei de comer/beber"), names a quantity and has
+// none of the words below skips the routing model. Anything else, including
+// every correction, question, negation, other day, activity, water or
+// medicine, still goes to the model exactly as before.
+const OBVIOUS_MEAL_OPENING =
+  /^(?:hoje )?(?:eu )?(?:comi|bebi)(?: |$)|^(?:hoje )?(?:eu )?acabei de (?:comer|beber) /u
+const OBVIOUS_MEAL_QUANTITY =
+  /\d|\b(?:um|uma|uns|umas|meio|meia|metade|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|duzia|prato|pratos|fatia|fatias|colher|colheres|copo|copos|xicara|xicaras|pedaco|pedacos|porcao|porcoes|unidade|unidades|concha|conchas|lata|latas|pote|potes|tigela|tigelas)\b/u
+const OBVIOUS_MEAL_BLOCKED = new RegExp(
+  `\\b(?:${[
+    // negation, doubt and hypothesis
+    'nao|nunca|nem|jamais|nada|ninguem|talvez|se|caso|imagina|sonhei|sonho',
+    // intent and future
+    'vou|vamos|vai|irei|iria|pretendo|planejo|quero|queria|quer|gostaria|devo|deveria|posso|podia|poderia|preciso|precisaria|amanha|depois|mais tarde',
+    // questions without a question mark
+    'quanto|quantos|quanta|quantas|qual|quais|como|quando|onde|porque|por que|o que|sera',
+    // habit and third parties
+    'sempre|costumo|costumava|todo dia|todos os dias|toda manha|toda noite|geralmente|normalmente|as vezes|diariamente|ele|ela|eles|elas|voce|vc',
+    // another day: the earlier-meal rules stay with the model path
+    'ontem|anteontem|semana|semanas|mes|meses|dia|dias|atras|passado|passada|segunda|terca|quarta|quinta|sexta|sabado|domingo',
+    // activity
+    'corri|treinei|caminhei|pedalei|nadei|malhei|fiz|joguei|dancei|academia|treino|musculacao|corrida|caminhada|km',
+    // water and medicine are not plain meals
+    'agua|remedio|remedios|medicamento|vitamina|vitaminas|creatina|suplemento|suplementos|comprimido|comprimidos|capsula|capsulas|injecao',
+    // other people, holidays and other foods than the patient's own
+    'comeu|comeram|bebeu|beberam|marido|esposa|mulher|namorad\\w*|filho|filha|filhos|mae|pai|amig\\w*|natal|pascoa|ano novo|reveillon|aniversario|feriado|tomei|tomou',
+    // corrections that keep the report verb (the correction detectors skip
+    // any text with "comi", so this list is the only fence here)
+    'em vez|ao inves|no lugar|engan\\w*|era|eram|foi|foram|vdd|verdade|opa|ops|mentira|quer dizer|melhor dizendo|0',
+    // a photo, a correction or a contrast
+    'foto|imagem|print|digo|ou melhor|quis dizer|na verdade|alias|errad[oa]s?|corrig\\w*|corrij\\w*|troc\\w*|troqu\\w*|substitu\\w*|subistitu\\w*|apag\\w*|exclu\\w*|remov\\w*|retir\\w*|cancel\\w*|desfa\\w*|desconsider\\w*|mas|porem|so que|entretanto',
+  ].join('|')})\\b`,
+  'u',
+)
+const OBVIOUS_MEAL_REST_BLOCKED =
+  /^(?:com|na|no|nas|nos|em|fora|cedo|tarde|bem|mal|muito|pouco|demais|la|aqui|ai)\b/u
+export function isObviousTextMeal(text: string): boolean {
+  if (text.length > 160 || /[\r\n?;:/]/u.test(text)) return false
+  const t = text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/[.!]+$/u, '')
+    .trim()
+  // One sentence only (a decimal point also falls back to the model).
+  if (/[.!]/u.test(t)) return false
+  const opening = OBVIOUS_MEAL_OPENING.exec(t)
+  if (!opening) return false
+  const rest = t.slice(opening[0].length).trim()
+  if (rest.length < 3 || OBVIOUS_MEAL_REST_BLOCKED.test(rest)) return false
+  if (!OBVIOUS_MEAL_QUANTITY.test(rest) || OBVIOUS_MEAL_BLOCKED.test(t)) return false
+  return !detectChatRecordCorrection(text)
+}
+
 function reportedEarlierMealDay(
   sources: ReturnType<typeof conversationIntakeDiscourse>['sources'],
   localDate: string,
@@ -447,6 +505,7 @@ export function createOpenRouterConversationIntakeRouter(
   reportFailure: (diagnostic: ConversationIntakeRoutingDiagnostic) => void = logFailure,
   isDayClosed?: (ownerId: string, date: string) => Promise<boolean>,
   earlierMeals = false,
+  textMealShortcut = flowFastKeyEnabled('textMealRoute'),
 ) {
   if (typeof apiKey !== 'string' || !apiKey.trim()) return unavailable()
   const provider = injected ?? new OpenRouterLLM({ apiKey, appName: 'Performe AI Mobile' }),
@@ -600,6 +659,21 @@ export function createOpenRouterConversationIntakeRouter(
             reason: 'question',
           })
         }
+        if (
+          textMealShortcut &&
+          source.context.media === null &&
+          payload.sources.length === 1 &&
+          statement?.unit === 'command_text' &&
+          statement.text !== undefined &&
+          isObviousTextMeal(statement.text) &&
+          !isChatRecordCorrection(payload.sources) &&
+          reportedEarlierMealDay(payload.sources, source.context.local_date) === null
+        )
+          return intakeSnapshot({
+            schema: 'conversation.intake-routing.v1',
+            kind: 'meal.report',
+            reason: 'text_meal_shortcut',
+          })
         phase = 'provider'
         const response = await complete({
           model: MEAL_TEXT_EXTRACTION_MODEL,

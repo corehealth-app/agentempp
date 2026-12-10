@@ -186,6 +186,16 @@ struct FlowNeutralIntakeSelection: Sendable {
   let decisionHash: String
   let selectedAt: String
   let mediaProjection: FlowNeutralIntakeMediaProjection?
+  /// W10: one selection, several workout children; this names the first.
+  fileprivate init(
+    child: FlowNeutralIntakeChild, sourceHash: String, decisionHash: String, selectedAt: String
+  ) {
+    self.child = child
+    self.sourceHash = sourceHash
+    self.decisionHash = decisionHash
+    self.selectedAt = selectedAt
+    mediaProjection = nil
+  }
   fileprivate init(
     _ raw: ConversationMealEditJSON, binding: FlowNeutralIntakeBinding, mediaRequired: Bool = false
   ) throws {
@@ -370,16 +380,103 @@ enum FlowNeutralIntakeFactualAcknowledgement: Sendable {
   case workout(SavedConversationWorkoutCommandResultSnapshot)
 }
 
+/// C4 (paridade com o WhatsApp): "Digo, salame por calabresa" records nothing;
+/// the server reads the swap of one food and the app offers it with one tap.
+struct ConversationCorrectionProposal: Sendable, Equatable {
+  let from: String
+  let to: String
+  let mealType: ConversationMealCommand.MealType?
+}
+
+/// The Flow's reply to a message that recorded nothing, with the plan
+/// suggestion it created (v2) and the food swap it read (v3), when the client
+/// asked for them and the server echoed each header.
+struct ConversationTurnReply: Sendable {
+  let text: String
+  let draft: FlowTurnDraft?
+  let correction: ConversationCorrectionProposal?
+}
+
 enum ConversationTurnReplySelection {
   static let header = "X-Conversation-Turns"
+  static let draftsHeader = "X-Conversation-Turn-Drafts"
+  static let correctionsHeader = "X-Conversation-Turn-Corrections"
   private static let key = CodingUserInfoKey(rawValue: "conversation.turn-reply.v1")!
+  private static let draftsKey = CodingUserInfoKey(rawValue: "conversation.turn-reply.v2")!
+  private static let correctionsKey = CodingUserInfoKey(rawValue: "conversation.turn-reply.v3")!
 
-  static func configure(_ decoder: JSONDecoder, requested: Bool, echo: String?) {
-    if requested && echo == "1" { decoder.userInfo[key] = true }
+  static func configure(
+    _ decoder: JSONDecoder, requested: Bool, echo: String?,
+    drafts: String? = nil, corrections: String? = nil
+  ) {
+    guard requested && echo == "1" else { return }
+    decoder.userInfo[key] = true
+    if drafts == "1" {
+      decoder.userInfo[draftsKey] = true
+      if corrections == "1" { decoder.userInfo[correctionsKey] = true }
+    }
   }
 
   static func selected(from decoder: any Decoder) -> Bool {
     decoder.userInfo[key] as? Bool == true
+  }
+
+  static func reply(_ raw: ConversationMealEditJSON, decoder: any Decoder) throws
+    -> ConversationTurnReply
+  {
+    guard case .object(let o) = raw, let schema = try o["schema"]?.string() else {
+      throw FlowNeutralIntakeInvalid.value
+    }
+    switch schema {
+    case "conversation.turn-reply.v1":
+      return .init(text: try text(raw), draft: nil, correction: nil)
+    case "conversation.turn-reply.v2", "conversation.turn-reply.v3":
+      let v3 = schema == "conversation.turn-reply.v3"
+      try neutralRequire(
+        decoder.userInfo[v3 ? correctionsKey : draftsKey] as? Bool == true)
+      let value = try raw.object(
+        v3 ? ["schema", "text", "draft", "correction"] : ["schema", "text", "draft"])
+      let text = try value.required("text").string()
+      try neutralRequire(neutralText(text, limit: 2000))
+      return .init(
+        text: text, draft: try draft(value.required("draft")),
+        correction: v3 ? try correction(value.required("correction")) : nil)
+    default:
+      throw FlowNeutralIntakeInvalid.value
+    }
+  }
+
+  private static func draft(_ raw: ConversationMealEditJSON) throws -> FlowTurnDraft? {
+    if case .null = raw { return nil }
+    let o = try raw.object(["id", "domain"])
+    let id = try o.required("id").uuid().uuidString.lowercased()
+    guard let domain = PlanDraftDomain(rawValue: try o.required("domain").string()) else {
+      throw FlowNeutralIntakeInvalid.value
+    }
+    return FlowTurnDraft(id: id, domain: domain)
+  }
+
+  private static func correction(_ raw: ConversationMealEditJSON) throws
+    -> ConversationCorrectionProposal?
+  {
+    if case .null = raw { return nil }
+    let o = try raw.object(["schema", "kind", "from", "to", "meal_type"])
+    try neutralRequire(
+      o.required("schema").string() == "conversation.correction-proposal.v1"
+        && o.required("kind").string() == "replace")
+    let from = try o.required("from").string()
+    let to = try o.required("to").string()
+    try neutralRequire(neutralText(from, limit: 60) && neutralText(to, limit: 60))
+    let mealType: ConversationMealCommand.MealType?
+    if case .null = try o.required("meal_type") {
+      mealType = nil
+    } else {
+      guard let parsed = ConversationMealCommand.MealType(rawValue: try o.required("meal_type").string()),
+        parsed != .outro
+      else { throw FlowNeutralIntakeInvalid.value }
+      mealType = parsed
+    }
+    return .init(from: from, to: to, mealType: mealType)
   }
 
   static func text(_ raw: ConversationMealEditJSON) throws -> String {
@@ -388,6 +485,22 @@ enum ConversationTurnReplySelection {
     let text = try value.required("text").string()
     try neutralRequire(neutralText(text, limit: 2000))
     return text
+  }
+}
+
+/// W10 (paridade com o WhatsApp): "45 min de musculação e 19 de bicicleta"
+/// is one intake with one workout per activity. Selected only when the
+/// request asked for it and the server echoed the header.
+enum ConversationWorkoutActivitiesSelection {
+  static let header = "X-Conversation-Workout-Activities"
+  private static let key = CodingUserInfoKey(rawValue: "conversation.intake-result.v3")!
+
+  static func configure(_ decoder: JSONDecoder, requested: Bool, echo: String?) {
+    if requested && echo == "1" { decoder.userInfo[key] = true }
+  }
+
+  static func selected(from decoder: any Decoder) -> Bool {
+    decoder.userInfo[key] as? Bool == true
   }
 }
 
@@ -433,15 +546,75 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
   let sourceHash: String?
   let decisionHash: String?
   let turnReply: String?
+  /// C4: the plan suggestion and the food swap of this reply, when negotiated.
+  let turnDraft: FlowTurnDraft?
+  let turnCorrection: ConversationCorrectionProposal?
+  /// W10: the other workouts the same message recorded, after the first.
+  let extraWorkouts: [SavedConversationWorkoutCommandResultSnapshot]
   init(from decoder: any Decoder) throws {
     let raw = try ConversationMealEditJSON(from: decoder)
     let root = try neutralObject(
       raw, required: ["schema", "status"],
       optional: [
-        "intake", "lookup", "selection", "result", "reason", "question", "source_hash",
+        "intake", "lookup", "selection", "result", "results", "reason", "question", "source_hash",
         "decision_hash", "turn_reply",
       ])
     let schema = try root.required("schema").string()
+    if schema == "conversation.intake-result.v3" {
+      try neutralRequire(ConversationWorkoutActivitiesSelection.selected(from: decoder))
+      _ = try raw.object(["schema", "status", "intake", "selection", "results"])
+      try neutralRequire(try root.required("status").string() == Status.selected.rawValue)
+      let binding = try FlowNeutralIntakeBinding(root.required("intake"))
+      let s = try root.required("selection").object([
+        "kind", "source_hash", "decision_hash", "selected_at",
+      ])
+      try neutralRequire(try s.required("kind").string() == FlowNeutralIntakeChild.Kind.workout.rawValue)
+      let selectedSource = try s.required("source_hash").hash()
+      let selectedDecision = try s.required("decision_hash").hash()
+      let selectedAt = try s.required("selected_at").string()
+      _ = try neutralInstant(selectedAt)
+      guard case .array(let rows) = try root.required("results"), (2...4).contains(rows.count) else {
+        throw FlowNeutralIntakeInvalid.value
+      }
+      var children: [(FlowNeutralIntakeChild, ConversationWorkoutCommandReplySnapshot)] = []
+      for row in rows {
+        let pair = try row.object(["command", "result"])
+        let child = try FlowNeutralIntakeChild(
+          pair.required("command"), binding: binding, selectedAt: selectedAt)
+        try neutralRequire(child.kind == .workout)
+        let reply = try pair.required("result").decode(
+          ConversationWorkoutCommandReplySnapshot.self, selection: .selected(from: decoder))
+        try neutralRequire(
+          reply.matches(
+            ownerID: child.ownerID, commandID: child.commandID, inputHash: child.inputHash,
+            epoch: child.epoch, admittedAt: child.admittedAt))
+        children.append((child, reply))
+      }
+      try neutralRequire(Set(children.map(\.0.commandID)).count == children.count)
+      // All saved, or the first one still open: an unsaved activity keeps the
+      // whole message waiting, so a retry reads every activity again.
+      let open = children.first { if case .saved = $0.1 { false } else { true } }
+      let primary = open ?? children[0]
+      status = .selected
+      intake = binding
+      selection = .init(
+        child: primary.0, sourceHash: selectedSource, decisionHash: selectedDecision,
+        selectedAt: selectedAt)
+      result = .workout(primary.1)
+      extraWorkouts = open != nil ? [] : children.dropFirst().compactMap {
+        if case .saved(let saved) = $0.1 { saved } else { nil }
+      }
+      lookup = nil
+      reason = nil
+      question = nil
+      sourceHash = nil
+      decisionHash = nil
+      turnReply = nil
+      turnDraft = nil
+      turnCorrection = nil
+      return
+    }
+    extraWorkouts = []
     let mediaRequired = schema == "conversation.intake-result.v2"
     try neutralRequire(schema == "conversation.intake-result.v1"
       || (mediaRequired && ConversationIntakeMediaProvenanceSelection.selected(from: decoder) == .v1))
@@ -451,9 +624,14 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
     self.status = status
     if let rawReply = root["turn_reply"] {
       try neutralRequire(status == .notRecorded && ConversationTurnReplySelection.selected(from: decoder))
-      turnReply = try ConversationTurnReplySelection.text(rawReply)
+      let reply = try ConversationTurnReplySelection.reply(rawReply, decoder: decoder)
+      turnReply = reply.text
+      turnDraft = reply.draft
+      turnCorrection = reply.correction
     } else {
       turnReply = nil
+      turnDraft = nil
+      turnCorrection = nil
     }
     try neutralRequire(!mediaRequired || status == .selected)
     switch status {

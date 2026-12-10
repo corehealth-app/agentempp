@@ -113,11 +113,11 @@ import Testing
       defer { host.detach() }
       let nodes = host.nodes()
       let newest = try #require(nodes.first { $0.label == recent })
-      let warnings = nodes.filter { $0.label.contains("A entrega está incerta") }
+      let warnings = nodes.filter { $0.label.contains("Não sei se a mensagem chegou") }
       if originalIsLoaded {
         let original = try #require(nodes.first { $0.label == banana })
         let warning = try #require(warnings.first)
-        let action = try #require(nodes.first { $0.label == "Consultar status original" })
+        let action = try #require(nodes.first { $0.label == "Ver se já foi registrada" })
         #expect(warnings.count == 1 && nodes.filter { $0.label == banana }.count == 1)
         #expect(original.frame.minY < warning.frame.minY && action.frame.maxY < newest.frame.minY)
       } else {

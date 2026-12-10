@@ -17,7 +17,7 @@ struct FlowConversationThreadEventViewTests {
       FlowConversationThreadEventPresentation(
         entry: $0, parent: parent, observedQuestion: nil, english: false)
     }
-    #expect(rows[4].title == "Relato original não registrado")
+    #expect(rows[4].title == "Mensagem não registrada")
     #expect(rows[4].sourceText == "Comi leite")
     #expect(rows[1].title == "Refeição registrada")
     #expect(rows[1].linkedActionGate != nil)
@@ -51,11 +51,11 @@ struct FlowConversationThreadEventViewTests {
     }
     let value = FlowConversationThreadEventPresentation(
       entry: page.items[4], parent: parent, observedQuestion: reply.question, english: false)
-    #expect(value.observedQuestionLines.contains("Pergunta observada no histórico"))
+    #expect(value.observedQuestionLines.contains("Pergunta do Flow"))
     #expect(value.observedQuestionLines.contains("Qual quantidade de leite você consumiu?"))
     #expect(
       value.observedQuestionLines.contains(
-        "A resposta vinculada ainda não está disponível. Seu relato original está preservado."))
+        "Ainda não dá para responder aqui. Sua mensagem está guardada."))
   }
 
   #if canImport(UIKit)

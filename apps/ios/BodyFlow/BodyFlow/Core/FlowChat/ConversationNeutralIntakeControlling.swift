@@ -9,6 +9,8 @@ struct ConversationNeutralIntakeSavedPublication: Sendable {
   let input: FlowNeutralIntakeInput
   let acknowledgement: FlowNeutralIntakeFactualAcknowledgement
   let context: ConversationCommandContext
+  /// W10: the other workouts of the same message, in order.
+  var extraWorkouts: [SavedConversationWorkoutCommandResultSnapshot] = []
 }
 enum ConversationNeutralIntakeFailure: Sendable {
   case offline, storage, unavailable, changed, rateLimited, invalidInput, reconciliationRequired

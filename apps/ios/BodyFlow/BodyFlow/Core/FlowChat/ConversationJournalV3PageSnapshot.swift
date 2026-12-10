@@ -285,6 +285,10 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
     let feedback = try? outcome.required("feedback").optional {
       value -> ConversationFeedbackPresentationSnapshot in
       let schema = try value.member("schema").string()
+      if schema == ConversationFeedbackPresentationV3Snapshot.schema {
+        return ConversationFeedbackPresentationSnapshot(
+          bubbles: try value.decode(ConversationFeedbackPresentationV3Snapshot.self))
+      }
       if schema == "conversation.feedback-presentation.v2" {
         return ConversationFeedbackPresentationSnapshot(
           historicalProjection: try value.decode(ConversationFeedbackPresentationV2Snapshot.self))

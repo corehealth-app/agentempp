@@ -89,6 +89,8 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
       case versionChanged = "version_changed"
       case undoExpired = "undo_expired"
       case noSaveToUndo = "no_save_to_undo"
+      case lastItem = "last_item"
+      case noRemovalToUndo = "no_removal_to_undo"
     }
     let allowed: Bool
     let reason: Reason?
@@ -112,6 +114,9 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
     let undoSave: Availability
     let changePlacement: Availability?
     let undoPlacement: Availability?
+    /// C3: nil unless the server negotiated item removal (group v5/v6).
+    var removeItem: Availability? = nil
+    var undoRemove: Availability? = nil
   }
   let ownerID: UUID
   let commandID: UUID
@@ -188,7 +193,10 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
         "registration_undo_expires_at", "actions",
       ], optional: ConversationTurnReplySelection.selected(from: decoder) ? ["photo_review"] : [])
       let schema = try o.required("schema").string()
-      let placement = ["conversation.meal-group.v3", "conversation.meal-group.v4"].contains(schema)
+      let removal = ["conversation.meal-group.v5", "conversation.meal-group.v6"].contains(schema)
+      // Only a client that sent X-Conversation-Meal-Item-Removal gets v5/v6.
+      let placement = removal
+        || ["conversation.meal-group.v3", "conversation.meal-group.v4"].contains(schema)
       try editCheck(placement || ["conversation.meal-group.v1", "conversation.meal-group.v2"].contains(schema))
       ownerID = try o.required("owner_id").uuid()
       commandID = try o.required("command_id").uuid()
@@ -196,7 +204,8 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
       epoch = try o.required("epoch").uuid()
       admittedAt = try o.required("admitted_at").clock()
       observedAt = try o.required("observed_at").clock()
-      let report = ["conversation.meal-group.v1", "conversation.meal-group.v3"].contains(schema)
+      let report = ["conversation.meal-group.v1", "conversation.meal-group.v3", "conversation.meal-group.v5"]
+        .contains(schema)
       if report {
         originalReceipt = try .report(
           o.required("original_receipt").decode(
@@ -241,14 +250,20 @@ struct ConversationMealGroupSnapshot: Decodable, Sendable {
           deadline.seconds - committed.seconds == 300 && deadline.nanos == committed.nanos)
       }
       let baseActions: Set<String> = ["save", "undo_registration", "undo_save"]
-      let a = try o.required("actions").object(
-        placement ? baseActions.union(["change_placement","undo_placement"]) : baseActions)
+      var actionKeys = placement ? baseActions.union(["change_placement","undo_placement"]) : baseActions
+      if removal { actionKeys.formUnion(["remove_item", "undo_remove"]) }
+      let a = try o.required("actions").object(actionKeys)
       actions = try Actions(
         save: Availability(a.required("save")),
         undoRegistration: Availability(a.required("undo_registration")),
         undoSave: Availability(a.required("undo_save")),
         changePlacement: placement ? Availability(a.required("change_placement")) : nil,
-        undoPlacement: placement ? Availability(a.required("undo_placement")) : nil)
+        undoPlacement: placement ? Availability(a.required("undo_placement")) : nil,
+        removeItem: removal ? Availability(a.required("remove_item")) : nil,
+        undoRemove: removal ? Availability(a.required("undo_remove")) : nil)
+      if !removal, let last = lastOperation {
+        try editCheck(last.kind != .itemRemoved && last.kind != .itemRemoveUndone)
+      }
       if let rawQuestions = o["photo_review"] {
         try editCheck(report && actions.save.allowed)
         let questions = try rawQuestions.array()

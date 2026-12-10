@@ -26,6 +26,8 @@ struct SavedConversationWorkoutCommandResultSnapshot: Decodable, Sendable {
   let registration: Registration
   let activity: Activity
   let feedback: ConversationFeedbackPresentationV2Snapshot?
+  /// C1: the three Flow bubbles, when the request selected "3".
+  let feedbackV3: ConversationFeedbackPresentationV3Snapshot?
 
   init(from decoder: any Decoder) throws {
     do {
@@ -86,7 +88,18 @@ struct SavedConversationWorkoutCommandResultSnapshot: Decodable, Sendable {
         estimatedKcal: try facts.member("estimated_kcal").nullable {
           try workoutReplyInteger($0, min: 0, max: 10_000)
         })
-      if ConversationFeedbackPresentationSelection.selected(from: decoder) == .v2,
+      let selection = ConversationFeedbackPresentationSelection.selected(from: decoder)
+      if selection == .v3,
+        let candidate = try? raw.member("feedback").decode(
+          ConversationFeedbackPresentationV3Snapshot.self),
+        candidate.original.kind == "workout",
+        UUID(uuidString: candidate.provenance.commandID) == commandID
+      {
+        feedbackV3 = candidate
+      } else {
+        feedbackV3 = nil
+      }
+      if selection == .v2,
         let candidate = try? raw.member("feedback").decode(
           ConversationFeedbackPresentationV2Snapshot.self),
         Self.acceptsFeedback(

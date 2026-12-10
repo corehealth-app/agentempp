@@ -85,6 +85,9 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
     case undoRegistration
     case placement(localDate: String, mealType: ConversationMealCommand.MealType)
     case undoPlacement(targetOperationID: UUID)
+    /// C3: one food leaves the meal; its undo returns the exact row.
+    case remove(recordID: UUID)
+    case undoRemove(targetOperationID: UUID)
   }
   let ownerID: UUID
   let commandID: UUID
@@ -126,6 +129,12 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
     case .undoPlacement(let target):
       object["kind"] = .string("undo_placement")
       object["target_operation_id"] = .string(target.uuidString.lowercased())
+    case .remove(let recordID):
+      object["kind"] = .string("remove")
+      object["record_id"] = .string(recordID.uuidString.lowercased())
+    case .undoRemove(let target):
+      object["kind"] = .string("undo_remove")
+      object["target_operation_id"] = .string(target.uuidString.lowercased())
     }
     if let photoReviewIndex {
       object["photo_review_index"] = .number(Double(photoReviewIndex))
@@ -148,7 +157,8 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
     let keys: Set<String>
     switch kind {
     case "save": keys = base.union(["record_id", "items"])
-    case "undo_save", "undo_placement": keys = base.union(["target_operation_id"])
+    case "undo_save", "undo_placement", "undo_remove": keys = base.union(["target_operation_id"])
+    case "remove": keys = base.union(["record_id"])
     case "placement": keys = base.union(["local_date", "meal_type"])
     case "undo_registration": keys = base
     default: throw ConversationMealEditInvalid.value
@@ -175,6 +185,10 @@ struct ConversationMealEditOperation: Sendable, CustomStringConvertible, CustomR
       action = try .undoSave(targetOperationID: o.required("target_operation_id").uuid())
     case "undo_placement":
       action = try .undoPlacement(targetOperationID: o.required("target_operation_id").uuid())
+    case "remove":
+      action = try .remove(recordID: o.required("record_id").uuid())
+    case "undo_remove":
+      action = try .undoRemove(targetOperationID: o.required("target_operation_id").uuid())
     case "placement":
       guard let meal = try ConversationMealCommand.MealType(rawValue: o.required("meal_type").string())
       else { throw ConversationMealEditInvalid.value }

@@ -480,6 +480,61 @@ quanto falta no dia e não pergunta nada.
   - Pergunta por áudio fica no histórico como "Mensagem de áudio", não pela transcrição. Era assim antes.
   - O histórico do Flow passa a juntar o chat antigo e a conversa.
 
+## iOS — estado em 09/12/2026 (noite)
+
+O app agora pede ao servidor cada melhoria e mostra o resultado. Com as chaves
+do servidor desligadas, nada muda para quem usa: cada leitor novo só entra
+quando o servidor responde no formato novo.
+
+- **C1 — registro em três balões.** O envio pela conversa pede a apresentação
+  "3" (`ConversationNeutralIntakeController`), e o diário unificado também
+  (`MobileConversationHistoryRepository`). Leitor novo:
+  `Core/Registration/ConversationFeedbackPresentationV3Snapshot.swift`, estrito
+  como o v2 (chaves exatas, data civil, três seções na ordem, refeição com o
+  mesmo número de itens do recibo). A conversa desenha registro, dia e
+  educação como três balões do Flow, com o texto como veio
+  (`FlowFeedbackBubbles`). O comentário da C2 aparece aqui quando existir.
+- **C5 — bom dia.** `MobileFlowDailyOpeningRepository` lê
+  `/conversation/daily-opening` ao abrir a conversa; o balão entra antes da
+  primeira mensagem do dia (ou no fim, se ainda não há mensagem hoje). Uma
+  falha de leitura mantém o balão do mesmo dia.
+- **W10 — vários treinos numa mensagem.** O envio manda
+  `X-Conversation-Workout-Activities: 1` e aceita
+  `conversation.intake-result.v3` só com o eco. O primeiro treino confirma a
+  mensagem; os outros vêm junto, cada um com seus balões. Uma atividade ainda
+  não gravada segura a mensagem inteira (nada é confirmado pela metade).
+- **C4 — correção pelo chat.** O envio pede `X-Conversation-Turn-Drafts` e
+  `X-Conversation-Turn-Corrections`. Com a v2, o balão do Flow ganha "Revisar
+  sugestão", que abre o rascunho do plano (nada é confirmado pelo chat). Com a
+  v3, o app aplica a mesma regra do servidor (`ConversationChatCorrection`,
+  gêmea de `chatRecordCorrectionEdit`) nas refeições de hoje e, se achar UM
+  item com gramas, mostra "Trocar {item} por {novo}?" com "Aplicar". Aplicar
+  abre o lápis daquele item com o nome novo já escrito; a pessoa salva.
+- **C3 — lixeira por item.** O grupo da refeição pede
+  `X-Conversation-Meal-Item-Removal` junto com a mudança de refeição e lê os
+  grupos v5/v6. Ao lado do lápis aparece a lixeira; tirar pede confirmação e
+  pode ser desfeito por 5 minutos ("Desfazer: devolver o alimento"). No último
+  alimento (`last_item`) o app explica que a refeição inteira sai por
+  "Desfazer registro" ou pela tela Registro.
+- **W6 — textos técnicos.** Saíram "relato original preservado", "consultar
+  status do original", "relato protegido", "pergunta observada no histórico",
+  "confirmação factual" e parecidos; entram frases simples ("Mensagem
+  guardada", "Ver se já foi registrada", "Pergunta do Flow").
+- **Não feito:** "Adiciono ou corrijo?" (C4). A regra existe
+  (`mealAddOrCorrectQuestion`), mas ela pergunta ANTES de confirmar um relato,
+  e a conversa grava na hora do envio, sem passo de confirmar. Falta decidir
+  onde a pergunta entra.
+- **Não feito:** juntar no histórico os treinos extras de uma mesma mensagem
+  (W10). Na hora do envio eles aparecem juntos; ao reabrir o app, o diário
+  lista cada treino por comando e não diz qual é extra (`activity.index` fica
+  só no comando privado). Precisa de um campo no diário público antes do iOS.
+- **Testes do iOS:** suíte inteira passa, menos 2 testes que já falhavam no
+  código anterior (conferido numa cópia limpa do commit 14161f05):
+  `aPermanentHoldCannotBeDowngradedByAContradictoryPendingRead("day_closed")` e
+  `mountedColdRefreshWaitsForOriginsBeforeItsSingleJournalRead`.
+- **Servidor antigo:** se o app pedir "3" e o servidor responder "2" (sem as
+  bolhas), o app lê a v2 normalmente.
+
 ## Contratos: o que muda entre servidor e app
 
 Hoje o registro tem duas camadas:

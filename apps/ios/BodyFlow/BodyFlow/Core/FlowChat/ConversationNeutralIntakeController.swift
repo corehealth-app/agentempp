@@ -37,7 +37,7 @@ actor ConversationNeutralIntakeController: ConversationNeutralIntakeControlling 
       else { throw SessionLifecycleError.sessionSuperseded }
     }
     let repository = try await MobileConversationIntakeRepository.scoped(
-      transport: transport, lease: lease, feedbackPresentation: .v2)
+      transport: transport, lease: lease, feedbackPresentation: .v3)
     let outbox = try await ConversationNeutralIntakeOutboxSession.open(
       lifecycle: lifecycle, store: store, keyVault: keyVault, expectedLease: lease)
     let controller = Self(
@@ -269,7 +269,8 @@ actor ConversationNeutralIntakeController: ConversationNeutralIntakeControlling 
     permissions.removeValue(forKey: ticket.input.intakeID)
     if let saved = response.factualAcknowledgement(for: ticket) {
       let publication = ConversationNeutralIntakeSavedPublication(
-        input: ticket.input, acknowledgement: saved, context: context)
+        input: ticket.input, acknowledgement: saved, context: context,
+        extraWorkouts: response.extraWorkouts)
       try await outbox.acknowledgeSaved(
         ticket: ticket, response: response, server: context.observation
       ) { publish(.saved(publication)) }

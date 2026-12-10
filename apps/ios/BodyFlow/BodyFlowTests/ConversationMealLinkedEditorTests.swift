@@ -389,7 +389,7 @@ struct LinkedMealEditorFixture: Sendable {
       kind = "placement_saved"
       removed = []
       target = NSNull()
-    case .undoPlacement:
+    case .undoPlacement, .remove, .undoRemove:
       throw ConversationMealEditInvalid.value
     }
     let noNewItems = kind == "registration_undone" || kind == "placement_saved"

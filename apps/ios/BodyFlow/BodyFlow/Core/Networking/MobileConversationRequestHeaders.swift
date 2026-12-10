@@ -30,6 +30,15 @@ enum MobileConversationRequestHeaders: Sendable {
     }
   }
 
+  /// W10: the neutral intake reads one result per activity when one message
+  /// reports several workouts ("musculação e bicicleta").
+  var requestsWorkoutActivities: Bool {
+    switch self {
+    case .intakeSubmit, .intakeReconciliation: true
+    default: false
+    }
+  }
+
   /// Only an original neutral media ticket selects this response codec.
   var intakeMediaProvenance: ConversationIntakeMediaProvenanceSelection? {
     switch self {
@@ -174,8 +183,8 @@ enum MobileConversationRequestHeaders: Sendable {
   }
   var supportsFeedbackPresentation: Bool {
     switch self {
-    case .submit, .reconciliation, .mealReplySubmit, .mealReplyReconciliation, .journal, .threadJournal, .intakeSubmit, .intakeReconciliation: true
-    case .intakeQuestionOrigins, .mealParentQuestion, .session, .mealGroup, .mealLinkedOrigin, .mealEdit, .mealEditReconciliation, .intakeSession, .unifiedJournal: false
+    case .submit, .reconciliation, .mealReplySubmit, .mealReplyReconciliation, .journal, .threadJournal, .intakeSubmit, .intakeReconciliation, .unifiedJournal: true
+    case .intakeQuestionOrigins, .mealParentQuestion, .session, .mealGroup, .mealLinkedOrigin, .mealEdit, .mealEditReconciliation, .intakeSession: false
     }
   }
   var supportsTurnReplies: Bool {
@@ -230,6 +239,7 @@ enum MobileConversationRequestHeaders: Sendable {
       request.setValue(ticket.ownerID.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Owner")
       request.setValue(ticket.epoch.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Epoch")
       request.setValue("1", forHTTPHeaderField: "X-Conversation-Meal-Dates")
+      request.setValue("1", forHTTPHeaderField: ConversationWorkoutActivitiesSelection.header)
       if case .intakeReconciliation = self { request.setValue(ticket.input.inputHash, forHTTPHeaderField: "X-Conversation-Input-Hash") }
     case .session: break
     case .mealParentQuestion(let child):

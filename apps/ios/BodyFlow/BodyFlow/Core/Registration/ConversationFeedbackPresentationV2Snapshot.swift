@@ -22,39 +22,14 @@ struct ConversationFeedbackPresentationV2Snapshot: Decodable, Sendable {
     try Self.require(raw.member("assistant").string() == "Flow AI")
     try Self.require(raw.member("status").string() == "available")
     try Self.require(raw.member("format").string() == "sections")
-    let identity = try raw.member("original")
-    _ = try identity.object(["schema", "registration_id", "kind", "local_date"])
-    try Self.require(identity.member("schema").string() == "registration.feedback.v3")
-    let kind = try identity.member("kind").oneOf(["meal", "workout"])
-    original = .init(
-      schema: "registration.feedback.v3",
-      registrationID: try Self.uuid(identity.member("registration_id")),
-      localDate: try identity.member("local_date").civilDate(), kind: kind)
+    (original, currentPolicy, provenance) = try Self.common(raw)
+    let kind = original.kind
     let facts = try raw.member("recorded").decode(RegistrationFeedbackV3Snapshot.Recorded.self)
     recorded = facts.registration
     switch recorded {
     case .meal: try Self.require(kind == "meal")
     case .workout: try Self.require(kind == "workout")
     }
-    let policy = try raw.member("current_policy")
-    _ = try policy.object([
-      "version", "observed_at", "assessment", "recording_allowed", "pause_weight_loss_guidance",
-      "professional_assessment_recommended", "phase_selection_pending", "target_source", "hide",
-    ])
-    let hide = try policy.member("hide")
-    let fields = try hide.object(["objective", "calories", "protein", "balance", "block", "budget"])
-    for field in fields.values { _ = try field.bool() }
-    currentPolicy = try .init(
-      policy.decode(CurrentClinicalPolicy.self), budget: hide.member("budget").bool())
-    try Self.require(currentPolicy.recordingAllowed)
-    let source = try raw.member("provenance")
-    _ = try source.object(["epoch", "command_id", "observed_at"])
-    let clock = try source.member("observed_at").string()
-    try Self.require(PresentationInstant(clock) != nil)
-    try Self.require(policy.member("observed_at").string().utf16.elementsEqual(clock.utf16))
-    provenance = .init(
-      epoch: try Self.uuid(source.member("epoch")),
-      commandID: try Self.uuid(source.member("command_id")), observedAt: clock)
     let keys: [Snapshot.Section.Key] = [.saved, .items, .summary, .day, .block, .education]
     let rows = try raw.member("sections").array()
     try Self.require(rows.count == keys.count)
@@ -66,6 +41,40 @@ struct ConversationFeedbackPresentationV2Snapshot: Decodable, Sendable {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.utf16.count <= 64_000)
       return .init(key: key, text: text)
     }
+  }
+  /// The original, current policy and provenance, shared by v2 and v3 (C1):
+  /// the same receipt identity, mask and proof, only the sections differ.
+  static func common(_ raw: PresentationValue) throws -> (
+    Snapshot.Original, Snapshot.Policy, Snapshot.Provenance
+  ) {
+    let identity = try raw.member("original")
+    _ = try identity.object(["schema", "registration_id", "kind", "local_date"])
+    try Self.require(identity.member("schema").string() == "registration.feedback.v3")
+    let kind = try identity.member("kind").oneOf(["meal", "workout"])
+    let original = Snapshot.Original(
+      schema: "registration.feedback.v3",
+      registrationID: try Self.uuid(identity.member("registration_id")),
+      localDate: try identity.member("local_date").civilDate(), kind: kind)
+    let policy = try raw.member("current_policy")
+    _ = try policy.object([
+      "version", "observed_at", "assessment", "recording_allowed", "pause_weight_loss_guidance",
+      "professional_assessment_recommended", "phase_selection_pending", "target_source", "hide",
+    ])
+    let hide = try policy.member("hide")
+    let fields = try hide.object(["objective", "calories", "protein", "balance", "block", "budget"])
+    for field in fields.values { _ = try field.bool() }
+    let currentPolicy = try Snapshot.Policy(
+      policy.decode(CurrentClinicalPolicy.self), budget: hide.member("budget").bool())
+    try Self.require(currentPolicy.recordingAllowed)
+    let source = try raw.member("provenance")
+    _ = try source.object(["epoch", "command_id", "observed_at"])
+    let clock = try source.member("observed_at").string()
+    try Self.require(PresentationInstant(clock) != nil)
+    try Self.require(policy.member("observed_at").string().utf16.elementsEqual(clock.utf16))
+    let provenance = Snapshot.Provenance(
+      epoch: try Self.uuid(source.member("epoch")),
+      commandID: try Self.uuid(source.member("command_id")), observedAt: clock)
+    return (original, currentPolicy, provenance)
   }
   private static func uuid(_ value: PresentationValue) throws -> String {
     let result = try value.uuid()

@@ -28,6 +28,9 @@ struct FlowConversationMealEditPendingItem: Identifiable, Sendable {
   let undoRegistration: (ConversationMealGroupSnapshot) -> Void
   var changePlacement: ((ConversationMealGroupSnapshot, String, ConversationMealCommand.MealType) -> Void)? = nil
   var undoPlacement: ((ConversationMealGroupSnapshot) -> Void)? = nil
+  /// C3: the trash next to the pencil, and its undo.
+  var removeItem: ((ConversationMealGroupSnapshot, ConversationMealGroupSnapshot.Item) -> Void)? = nil
+  var undoRemove: ((ConversationMealGroupSnapshot) -> Void)? = nil
   let isWorking: Bool
 }
 private final class FlowMealEditLifetime: @unchecked Sendable {
@@ -407,6 +410,21 @@ final class FlowConversationMealEditModel {
     guard group.actions.undoPlacement?.allowed == true, let target = group.lastOperation?.operationID
     else { return }
     await execute(linked: linked, group: group, action: .undoPlacement(targetOperationID: target))
+  }
+  func removeItem(
+    group: ConversationMealGroupSnapshot, linked: ConversationMealLinkedIdentity?, itemID: UUID
+  ) async {
+    guard group.actions.removeItem?.allowed == true,
+      (group.current?.items.count ?? 0) > 1,
+      group.current?.items.contains(where: { $0.id == itemID }) == true
+    else { return }
+    await execute(linked: linked, group: group, action: .remove(recordID: itemID))
+  }
+  func undoRemove(group: ConversationMealGroupSnapshot, linked: ConversationMealLinkedIdentity?) async {
+    guard group.actions.undoRemove?.allowed == true, group.lastOperation?.kind == .itemRemoved,
+      let target = group.lastOperation?.operationID
+    else { return }
+    await execute(linked: linked, group: group, action: .undoRemove(targetOperationID: target))
   }
   private func execute(
     linked: ConversationMealLinkedIdentity?, group: ConversationMealGroupSnapshot,

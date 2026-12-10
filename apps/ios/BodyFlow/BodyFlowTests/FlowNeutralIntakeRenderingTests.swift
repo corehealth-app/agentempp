@@ -606,7 +606,7 @@ import Testing
       #expect(
         !nodes.contains {
           $0.label.contains("Waiting for the original factual confirmation")
-            || $0.label.contains("Aguardando a confirmação factual")
+            || $0.label.contains("Aguardando a confirmação do registro")
             || $0.identifier == "conversation.neutral.continue"
         })
       #expect(model.savedEffectRevision == 0 && neutral.savedRows.isEmpty)
@@ -656,7 +656,7 @@ import Testing
       let nodes = host.nodes()
       #expect(nodes.contains { $0.label == "Mensagens anteriores para revisar" })
       #expect(!nodes.contains { $0.label == "O Flow precisa de um esclarecimento. Nenhum registro foi confirmado." })
-      #expect(!nodes.contains { $0.label.contains("A entrega está incerta") })
+      #expect(!nodes.contains { $0.label.contains("Não sei se a mensagem chegou") })
       let expanded = SignUpRenderingProbe.host(
         FlowNeutralIntakeTranscriptContent(model: restored, restoredQuestionsExpanded: true)
           .environment(\.locale, Locale(identifier: "pt_BR")), width: 390, height: 900)

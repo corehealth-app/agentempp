@@ -525,6 +525,11 @@ actor FlowConversationScenarioServer {
     {
       headers[name] = value
     }
+    // The stand-in fixtures are v2 cards: it answers "3" as a server without
+    // the bubbles does, and the app reads v2.
+    if headers[ConversationFeedbackPresentationSelection.header] == "3" {
+      headers[ConversationFeedbackPresentationSelection.header] = "2"
+    }
     return .init(
       status: status,
       body: Self.data([

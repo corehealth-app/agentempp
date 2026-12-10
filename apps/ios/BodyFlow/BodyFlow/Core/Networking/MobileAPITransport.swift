@@ -140,7 +140,8 @@ struct MobileAPITransport: Sendable {
                 closedEnvelope: request.conversation != nil || request.trainingExecution != nil || request.journeySocial != nil,
                 feedbackPresentation: request.feedbackPresentation,
                 intakeMediaProvenance: request.conversation?.intakeMediaProvenance,
-                conversationTurns: request.conversationTurns
+                conversationTurns: request.conversationTurns,
+                workoutActivities: request.conversation?.requestsWorkoutActivities == true
             )
         }
 
@@ -161,7 +162,8 @@ struct MobileAPITransport: Sendable {
                 closedEnvelope: request.conversation != nil || request.trainingExecution != nil || request.journeySocial != nil,
                 feedbackPresentation: request.feedbackPresentation,
                 intakeMediaProvenance: request.conversation?.intakeMediaProvenance,
-                conversationTurns: request.conversationTurns
+                conversationTurns: request.conversationTurns,
+                workoutActivities: request.conversation?.requestsWorkoutActivities == true
             )
         }
 
@@ -181,7 +183,8 @@ struct MobileAPITransport: Sendable {
             closedEnvelope: request.conversation != nil || request.trainingExecution != nil || request.journeySocial != nil,
             feedbackPresentation: request.feedbackPresentation,
             intakeMediaProvenance: request.conversation?.intakeMediaProvenance,
-            conversationTurns: request.conversationTurns
+            conversationTurns: request.conversationTurns,
+                workoutActivities: request.conversation?.requestsWorkoutActivities == true
         )
     }
 
@@ -214,7 +217,8 @@ struct MobileAPITransport: Sendable {
         closedEnvelope: Bool,
         feedbackPresentation: ConversationFeedbackPresentationSelection?,
         intakeMediaProvenance: ConversationIntakeMediaProvenanceSelection?,
-        conversationTurns: Bool
+        conversationTurns: Bool,
+        workoutActivities: Bool
     ) async throws -> MobileAPIHTTPResponse<Response> {
         do {
             try await sessionLifecycle.validate(lease)
@@ -230,7 +234,8 @@ struct MobileAPITransport: Sendable {
             closedEnvelope: closedEnvelope,
             feedbackPresentation: feedbackPresentation,
             intakeMediaProvenance: intakeMediaProvenance,
-            conversationTurns: conversationTurns
+            conversationTurns: conversationTurns,
+            workoutActivities: workoutActivities
         )
     }
 
@@ -277,9 +282,16 @@ struct MobileAPITransport: Sendable {
         }
         if request.conversationTurns {
             urlRequest.setValue("1", forHTTPHeaderField: ConversationTurnReplySelection.header)
+            // C4: the intake reply can carry the plan suggestion and the swap.
+            if request.conversation?.requestsWorkoutActivities == true {
+                urlRequest.setValue("1", forHTTPHeaderField: ConversationTurnReplySelection.draftsHeader)
+                urlRequest.setValue("1", forHTTPHeaderField: ConversationTurnReplySelection.correctionsHeader)
+            }
         }
         if request.conversation?.supportsMealPlacement == true {
             urlRequest.setValue("1", forHTTPHeaderField: "X-Conversation-Meal-Placement")
+            // C3: the trash next to the pencil (one food out, with undo).
+            urlRequest.setValue("1", forHTTPHeaderField: "X-Conversation-Meal-Item-Removal")
         }
         if request.conversationTurns, case .mealGroup? = request.conversation {
             urlRequest.setValue("1", forHTTPHeaderField: "X-Conversation-Photo-Estimate")
@@ -424,7 +436,8 @@ struct MobileAPITransport: Sendable {
         closedEnvelope: Bool,
         feedbackPresentation: ConversationFeedbackPresentationSelection?,
         intakeMediaProvenance: ConversationIntakeMediaProvenanceSelection?,
-        conversationTurns: Bool
+        conversationTurns: Bool,
+        workoutActivities: Bool = false
     ) throws -> MobileAPIHTTPResponse<Response> {
         let decoder = ConversationFeedbackPresentationSelection.decoder(selection: .negotiated(
             request: feedbackPresentation,
@@ -434,7 +447,14 @@ struct MobileAPITransport: Sendable {
             echo: response.value(forHTTPHeaderField: ConversationIntakeMediaProvenanceSelection.header)))
         ConversationTurnReplySelection.configure(
             decoder, requested: conversationTurns,
-            echo: response.value(forHTTPHeaderField: ConversationTurnReplySelection.header))
+            echo: response.value(forHTTPHeaderField: ConversationTurnReplySelection.header),
+            drafts: workoutActivities
+                ? response.value(forHTTPHeaderField: ConversationTurnReplySelection.draftsHeader) : nil,
+            corrections: workoutActivities
+                ? response.value(forHTTPHeaderField: ConversationTurnReplySelection.correctionsHeader) : nil)
+        ConversationWorkoutActivitiesSelection.configure(
+            decoder, requested: workoutActivities,
+            echo: response.value(forHTTPHeaderField: ConversationWorkoutActivitiesSelection.header))
         if (200...299).contains(response.statusCode) {
             do {
                 if closedEnvelope {

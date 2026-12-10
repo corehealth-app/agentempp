@@ -190,6 +190,15 @@ actor ConversationMealEditController {
               group.lastOperation?.kind == .placementSaved,
               group.lastOperation?.operationID == target
             else { throw ConversationMealEditControllerError.unavailable }
+          case .remove(let recordID):
+            guard group.actions.removeItem?.allowed == true, current.items.count > 1,
+              current.items.contains(where: { $0.id == recordID })
+            else { throw ConversationMealEditControllerError.unavailable }
+          case .undoRemove(let target):
+            guard group.actions.undoRemove?.allowed == true,
+              group.lastOperation?.kind == .itemRemoved,
+              group.lastOperation?.operationID == target
+            else { throw ConversationMealEditControllerError.unavailable }
           }
           let operation = try ConversationMealEditOperation(
             ownerID: context.ownerID,

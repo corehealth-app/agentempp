@@ -8,6 +8,8 @@ struct ConversationMealEditEffectSnapshot: Decodable, Sendable {
     case registrationUndone = "registration_undone"
     case placementSaved = "placement_saved"
     case placementUndone = "placement_undone"
+    case itemRemoved = "item_removed"
+    case itemRemoveUndone = "item_remove_undone"
   }
   let ownerID: UUID
   let commandID: UUID
@@ -45,7 +47,8 @@ struct ConversationMealEditEffectSnapshot: Decodable, Sendable {
       undoExpiresAt = try o.required("undo_expires_at").optional { try $0.clock() }
       targetOperationID = try o.required("target_operation_id").optional { try $0.uuid() }
       let placement = k == .placementSaved || k == .placementUndone
-      removedItemIDs = try o.required("removed_item_ids").ids(nonempty: !placement)
+      let removal = k == .itemRemoved || k == .itemRemoveUndone
+      removedItemIDs = try o.required("removed_item_ids").ids(nonempty: !placement && !removal)
       newItemIDs = try o.required("new_item_ids").ids()
       nextRecordID = try o.required("next_record_id").optional { try $0.uuid() }
       try editCheck(Set(removedItemIDs).isDisjoint(with: Set(newItemIDs)))
@@ -78,6 +81,17 @@ struct ConversationMealEditEffectSnapshot: Decodable, Sendable {
         try editCheck(removedItemIDs.isEmpty && newItemIDs.isEmpty && nextRecordID == nil
           && undoExpiresAt == nil && revision >= 2 && targetOperationID != nil
           && targetOperationID != operationID)
+      case .itemRemoved:
+        guard let deadline = undoExpiresAt else { throw ConversationMealEditInvalid.value }
+        let start = try editInstant(appliedAt)
+        let end = try editInstant(deadline)
+        try editCheck(removedItemIDs.count == 1 && newItemIDs.isEmpty && nextRecordID == nil
+          && targetOperationID == nil && end.seconds - start.seconds == 300
+          && end.nanos == start.nanos)
+      case .itemRemoveUndone:
+        try editCheck(removedItemIDs.isEmpty && newItemIDs.count == 1
+          && nextRecordID == newItemIDs.first && revision >= 2 && undoExpiresAt == nil
+          && targetOperationID != nil && targetOperationID != operationID)
       }
     } catch { throw editDecodeFailure(decoder) }
   }
@@ -101,6 +115,8 @@ struct ConversationMealEditEffectSnapshot: Decodable, Sendable {
     case .undoRegistration: return kind == .registrationUndone && op.expectedRevision == 0
     case .placement: return kind == .placementSaved
     case .undoPlacement(let target): return kind == .placementUndone && targetOperationID == target
+    case .remove(let recordID): return kind == .itemRemoved && removedItemIDs == [recordID]
+    case .undoRemove(let target): return kind == .itemRemoveUndone && targetOperationID == target
     }
   }
 }

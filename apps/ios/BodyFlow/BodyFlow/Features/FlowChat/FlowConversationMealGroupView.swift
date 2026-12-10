@@ -9,6 +9,12 @@ struct FlowConversationMealGroupView: View {
   var showsFacts = true
   var showsCurrentQuantity = false
   @State private var undoRequest: UndoRequest?
+  @State private var removeRequest: RemoveRequest?
+  @State private var lastItemNotice = false
+  private struct RemoveRequest {
+    let group: ConversationMealGroupSnapshot
+    let item: ConversationMealGroupSnapshot.Item
+  }
   private struct UndoRequest {
     let group: ConversationMealGroupSnapshot
     let save: Bool
@@ -67,6 +73,21 @@ struct FlowConversationMealGroupView: View {
                 : "Editar \(FoodDisplayLocalization.name(item.foodName, english: false))")
               .accessibilityIdentifier("conversation.meal.edit.\(item.id.uuidString.lowercased())")
             }
+            if let editing, editing.removeItem != nil, let removal = group.actions.removeItem {
+              Button {
+                if removal.allowed {
+                  removeRequest = .init(group: group, item: item)
+                } else if removal.reason == .lastItem {
+                  lastItemNotice = true
+                }
+              } label: {
+                Image(systemName: "trash")
+              }
+              .buttonStyle(.bordered).disabled(editing.isWorking || (!removal.allowed && removal.reason != .lastItem))
+              .accessibilityLabel(english ? "Remove \(item.foodName)"
+                : "Tirar \(FoodDisplayLocalization.name(item.foodName, english: false))")
+              .accessibilityIdentifier("conversation.meal.remove.\(item.id.uuidString.lowercased())")
+            }
           }
         }
       } else if group.lastOperation?.kind == .registrationUndone {
@@ -79,6 +100,13 @@ struct FlowConversationMealGroupView: View {
             : "Os dados atuais da refeição estão indisponíveis. Isso não significa consumo zero.")
       }
       if let editing {
+        if let undo = editing.undoRemove, group.actions.undoRemove?.allowed == true,
+          group.lastOperation?.kind == .itemRemoved
+        {
+          Button(english ? "Bring the food back" : "Desfazer: devolver o alimento") {
+            undo(group)
+          }.disabled(editing.isWorking).accessibilityIdentifier("conversation.meal.undo-remove")
+        }
         if group.actions.undoSave.allowed {
           Button(english ? "Undo last edit" : "Desfazer última edição") {
             undoRequest = .init(group: group, save: true)
@@ -94,6 +122,33 @@ struct FlowConversationMealGroupView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("conversation.meal.current")
+    .alert(
+      english ? "Remove this food?" : "Tirar este alimento?",
+      isPresented: Binding(
+        get: { removeRequest != nil }, set: { if !$0 { removeRequest = nil } }),
+      presenting: removeRequest
+    ) { request in
+      Button(english ? "Remove" : "Tirar", role: .destructive) {
+        editing?.removeItem?(request.group, request.item)
+      }
+      Button(english ? "Cancel" : "Cancelar", role: .cancel) { removeRequest = nil }
+    } message: { request in
+      Text(
+        english
+          ? "\(request.item.foodName) leaves this meal and the day is recalculated. You can undo it for 5 minutes."
+          : "\(FoodDisplayLocalization.name(request.item.foodName, english: false)) sai desta refeição e o dia é recalculado. Dá para desfazer por 5 minutos.")
+    }
+    .alert(
+      english ? "This is the only food" : "Este é o único alimento",
+      isPresented: $lastItemNotice
+    ) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(
+        english
+          ? "To remove the whole meal, use Undo registration, or remove it on the Record screen."
+          : "Para tirar a refeição inteira, use Desfazer registro, ou apague na tela Registro.")
+    }
     .alert(
       english ? "Undo this change?" : "Desfazer esta alteração?",
       isPresented: Binding(

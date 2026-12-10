@@ -58,6 +58,9 @@ struct ConversationFeedbackPresentationSnapshot: Decodable, Equatable, Sendable 
         case v3Sections(recorded: RegistrationFeedbackV3Snapshot.Registration, sections: [Section])
         case legacy(RegistrationFeedbackV1Snapshot)
         case placeholder([Section])
+        /// C1: one Flow bubble per section, shown verbatim.
+        case bubbles(record: ConversationFeedbackPresentationV3Snapshot.Record,
+                     bubbles: [ConversationFeedbackPresentationV3Snapshot.Bubble])
     }
     /// Obtained from the authenticated session and actual server journal binding.
     /// The payload contains no owner ID and cannot establish this scope itself.
@@ -115,12 +118,30 @@ struct ConversationFeedbackPresentationSnapshot: Decodable, Equatable, Sendable 
             guard case let .meal(meal) = recorded, meal.mealKind == binding.mealKind,
                   Set(meal.items.map(\.logID)) == Set(binding.logIDs) else { return nil }
         }
+        if case let .bubbles(record, _) = content {
+            // v3 facts carry no log ids: the receipt id, command and day above
+            // already bind it; the kind and item count must also agree.
+            guard case let .meal(kind, count) = record, kind == binding.mealKind,
+                  count == binding.logIDs.count else { return nil }
+        }
         return Bound(presentation: self, scope: current)
     }
 
     /// The actual saved workout supplies its own factual binding. This never
     /// constructs a meal binding or upgrades a raw canonical v3 receipt.
     static func boundWorkout(_ result: SavedConversationWorkoutCommandResultSnapshot, scope: Scope) -> Bound? {
+        if let bubbles = result.feedbackV3 {
+            guard scope.ownerID == result.ownerID.uuidString.lowercased(),
+                  scope.epoch == result.epoch.uuidString.lowercased() else { return nil }
+            let value = Self(bubbles: bubbles)
+            guard value.matchesWorkout(
+                registrationID: result.registration.registrationID, localDate: result.registration.localDate,
+                commandID: result.commandID, epoch: result.epoch, committedAt: result.registration.committedAt,
+                workoutType: result.activity.workoutType, durationMin: result.activity.durationMin,
+                intensity: result.activity.intensity, estimatedKcal: result.activity.estimatedKcal)
+            else { return nil }
+            return Bound(presentation: value, scope: scope)
+        }
         guard let value = result.feedback, scope.ownerID == result.ownerID.uuidString.lowercased(),
               scope.epoch == result.epoch.uuidString.lowercased(), value.original.kind == "workout",
               value.original.registrationID == result.registration.registrationID.uuidString.lowercased(),
@@ -163,6 +184,15 @@ struct ConversationFeedbackPresentationSnapshot: Decodable, Equatable, Sendable 
             mealKind: meal.mealType, logIDs: meal.logIDs.map { $0.uuidString.lowercased() },
             admittedAt: entry.at), current: scope)
       case .workout(let workout):
+        if case .bubbles = content {
+          guard matchesWorkout(
+            registrationID: workout.registrationID, localDate: workout.localDate, commandID: commandID,
+            epoch: epoch, committedAt: workout.committedAt, workoutType: workout.workoutType,
+            durationMin: workout.durationMin, intensity: workout.intensity,
+            estimatedKcal: workout.estimatedKcal)
+          else { return nil }
+          return Bound(presentation: self, scope: scope)
+        }
         guard original.kind == "workout",
           original.registrationID == workout.registrationID.uuidString.lowercased(),
           original.localDate == workout.localDate,
@@ -177,6 +207,30 @@ struct ConversationFeedbackPresentationSnapshot: Decodable, Equatable, Sendable 
         return Bound(presentation: self, scope: scope)
       case .edit, nil: return nil
       }
+    }
+
+    init(bubbles value: ConversationFeedbackPresentationV3Snapshot) {
+        original = value.original; currentPolicy = value.currentPolicy
+        provenance = value.provenance
+        content = .bubbles(record: value.record, bubbles: value.bubbles)
+    }
+    /// A v3 workout presentation agrees with the saved activity it describes.
+    func matchesWorkout(
+        registrationID: UUID, localDate: String, commandID: UUID, epoch: UUID, committedAt: String,
+        workoutType: String, durationMin: Int, intensity: String?, estimatedKcal: Int?
+    ) -> Bool {
+        guard original.kind == "workout",
+              original.registrationID == registrationID.uuidString.lowercased(),
+              original.localDate == localDate,
+              provenance.commandID == commandID.uuidString.lowercased(),
+              provenance.epoch == epoch.uuidString.lowercased(),
+              let committed = ConversationProtocolInstant(committedAt),
+              let observed = ConversationProtocolInstant(provenance.observedAt), committed <= observed,
+              case let .bubbles(record, _) = content,
+              case let .workout(type, duration, level, energy) = record,
+              type.utf16.elementsEqual(workoutType.utf16), duration == Double(durationMin),
+              level == intensity, energy == estimatedKcal.map(Double.init) else { return false }
+        return true
     }
 
     init(historicalProjection: ConversationFeedbackPresentationV2Snapshot) {
@@ -197,6 +251,9 @@ struct ConversationFeedbackPresentationSnapshot: Decodable, Equatable, Sendable 
         case let .v3Sections(recorded, _):
             guard case let .meal(meal) = recorded else { return false }
             return meal.mealKind == kind && Set(meal.items.map(\.logID)) == Set(logIDs)
+        case let .bubbles(record, _):
+            guard case let .meal(mealKind, count) = record else { return false }
+            return mealKind == kind && count == logIDs.count
         case .legacy, .placeholder: return true
         }
     }
@@ -204,6 +261,14 @@ struct ConversationFeedbackPresentationSnapshot: Decodable, Equatable, Sendable 
     init(from decoder: any Decoder) throws {
         do {
             let wireSchema = try decoder.container(keyedBy: PresentationSchemaKey.self).decode(String.self, forKey: .schema)
+            if wireSchema == ConversationFeedbackPresentationV3Snapshot.schema {
+                guard ConversationFeedbackPresentationSelection.selected(from: decoder) == .v3 else { throw InvalidPresentation.value }
+                let value = try ConversationFeedbackPresentationV3Snapshot(from: decoder)
+                original = value.original; currentPolicy = value.currentPolicy
+                provenance = value.provenance
+                content = .bubbles(record: value.record, bubbles: value.bubbles)
+                return
+            }
             if wireSchema == "conversation.feedback-presentation.v2" {
                 guard ConversationFeedbackPresentationSelection.selected(from: decoder) == .v2 else { throw InvalidPresentation.value }
                 let value = try ConversationFeedbackPresentationV2Snapshot(from: decoder)

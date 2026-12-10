@@ -115,6 +115,10 @@ final class FlowConversationModel {
   private(set) var neutralIntake: FlowNeutralIntakeModel?
   private var deferredConversationRefresh = false
   private(set) var mealQuestionOrigins: FlowMealQuestionOriginsModel?
+  /// C5: the Flow's good morning for today, built by the server from
+  /// yesterday's closed day. Optional: absent, failed or off shows nothing.
+  private(set) var dailyOpening: FlowDailyOpening?
+  private var dailyOpeningSource: (any FlowDailyOpeningProviding)?
   private var closedMealQuestionIntakes: Set<UUID> = []
   private struct MealQuestionReference {
     let child: FlowNeutralIntakeChild
@@ -790,6 +794,10 @@ final class FlowConversationModel {
           model.mealQuestionOrigins = .init(repository: origins, lifecycle: lifecycle)
         }
       }
+      if historyVersion == .v3, neutralIntakeEnabled {
+        model.dailyOpeningSource = MobileFlowDailyOpeningRepository(
+          transport: transport.scoped(to: lease))
+      }
       opened = true
       return model
     } catch {
@@ -1452,6 +1460,30 @@ final class FlowConversationModel {
       }
     } catch { failure = .changed }
   }
+  /// C4: today's editable meal items, for the chat correction "Trocar X por Y?".
+  func correctionEdit(_ correction: ConversationCorrectionProposal) -> ConversationChatCorrection.Edit? {
+    guard hasCurrentScope else { return nil }
+    let today = FlowDailyOpening.deviceToday()
+    let candidates = currentGroups.keys.sorted { $0.uuidString < $1.uuidString }.flatMap {
+      commandID -> [ConversationChatCorrection.Candidate] in
+      guard let group = currentGroup(commandID: commandID), let current = group.current,
+        current.localDate == today, !current.dayClosed, group.actions.save.allowed,
+        mealEditActions(commandID: commandID) != nil
+      else { return [] }
+      return current.items.map {
+        .init(
+          commandID: commandID, itemID: $0.id, foodName: $0.foodName, quantityG: $0.quantityG,
+          mealType: $0.mealType)
+      }
+    }
+    return ConversationChatCorrection.edit(candidates, correction: correction)
+  }
+  /// Opens the pencil of that item with the new name already written; the
+  /// person still saves it, and only that record changes.
+  func applyCorrection(_ edit: ConversationChatCorrection.Edit) async {
+    await beginMealEdit(commandID: edit.commandID, itemID: edit.itemID)
+    if let editor = mealEditor, editor.presentation != nil { editor.foodName = edit.to }
+  }
   func beginPhotoAnswer(commandID: UUID, index: Int) async {
     guard let editor = mealEditor, editor.canBeginEditing, let originalContext = context,
       hasCurrentScope
@@ -1502,6 +1534,12 @@ final class FlowConversationModel {
       },
       undoPlacement: { group in
         Task { await editor.undoPlacement(group: group, linked: linked) }
+      },
+      removeItem: { group, item in
+        Task { await editor.removeItem(group: group, linked: linked, itemID: item.id) }
+      },
+      undoRemove: { group in
+        Task { await editor.undoRemove(group: group, linked: linked) }
       },
       isWorking: !editor.canBeginEditing)
   }
@@ -1783,11 +1821,24 @@ final class FlowConversationModel {
   private func loadConversationContent(restoreNeutral: Bool = true) async {
     if historyVersion == .v3 {
       async let firstPage: Void = loadHistory()
+      async let opening: Void = loadDailyOpening()
       await restoreConversationIntents(restoreNeutral: restoreNeutral)
       await firstPage
+      await opening
     } else {
       await restoreConversationIntents()
       await loadHistory()
+    }
+  }
+  private func loadDailyOpening() async {
+    guard let source = dailyOpeningSource else { return }
+    let opening = try? await source.dailyOpening()
+    guard hasCurrentScope, !isClosed else { return }
+    // A failed read keeps the bubble already shown for the same day.
+    if let opening {
+      dailyOpening = opening
+    } else if dailyOpening?.localDate != FlowDailyOpening.deviceToday() {
+      dailyOpening = nil
     }
   }
   private func restoreConversationIntents(restoreNeutral: Bool = true) async {

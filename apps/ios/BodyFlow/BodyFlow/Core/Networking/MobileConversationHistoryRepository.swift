@@ -148,7 +148,9 @@ struct MobileConversationHistoryRepository: Sendable {
         method: .get,
         path: "/api/mobile/v1/conversation/journal", queryItems: query,
         conversation: .unifiedJournal(epoch: context.epoch, ownerID: context.ownerID),
-        conversationTurns: true))
+        // C1: the server answers the journal in the three bubbles without an
+        // echo; the page decodes v3 or v2 by its own schema.
+        feedbackPresentation: .v3, conversationTurns: true))
     try await validate(context)
     guard response.statusCode == 200, response.data.items.count <= limit,
       response.data.matches(

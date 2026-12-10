@@ -125,6 +125,9 @@ struct SavedConversationMealCommandResultSnapshot: Decodable, Sendable {
             guard let effect = SavedPacketInstant(receipt.committedAt), observed >= effect else { return false }
             return value.matchesRecordedMeal(kind: receipt.mealType.rawValue, logIDs: receipt.logIDs) &&
                 sections.allSatisfy { $0.text.utf16.count <= 64_000 }
+        case .bubbles:
+            guard let effect = SavedPacketInstant(receipt.committedAt), observed >= effect else { return false }
+            return value.matchesRecordedMeal(kind: receipt.mealType.rawValue, logIDs: receipt.logIDs)
         case let .placeholder(sections): return sections.allSatisfy { $0.text.utf16.count <= 64_000 }
         case .legacy: return true // The existing closed wrapper already checks restricted policy and v1 identity/day.
         }

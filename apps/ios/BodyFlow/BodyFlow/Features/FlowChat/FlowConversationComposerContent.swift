@@ -32,21 +32,21 @@ struct FlowConversationComposerContent: View {
       if let prepared = model.preparedIntent, !model.isWorking {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
           Label(
-            english ? "Original report preserved" : "Relato original preservado",
+            english ? "Message saved" : "Mensagem guardada",
             systemImage: "lock"
           )
           .font(BodyFlowTypography.headline)
           Text(
             english
               ? "The meal and message stay locked for this same report. To change them, discard only a report that was never sent."
-              : "A refeição e a mensagem ficam travadas para este mesmo relato. Para alterá-las, descarte somente um relato que nunca foi enviado."
+              : "Esta mensagem fica como está. Para mudar, descarte-a se ela ainda não foi enviada."
           )
           .font(BodyFlowTypography.caption)
-          Button(english ? "Check original status" : "Consultar status do original") {
+          Button(english ? "Check if it was recorded" : "Ver se já foi registrada") {
             Task { await model.reconcile(commandID: prepared.commandID) }
           }
           Button(
-            english ? "Discard unsent report" : "Descartar relato não enviado", role: .destructive
+            english ? "Discard unsent message" : "Descartar mensagem não enviada", role: .destructive
           ) {
             discardAction(prepared.commandID, true)
           }
@@ -122,7 +122,7 @@ struct FlowConversationComposerContent: View {
         .disabled(!model.canSubmit)
         .accessibilityLabel(
           model.isComposerLocked
-            ? (english ? "Continue with the original report" : "Continuar com o relato original")
+            ? (english ? "Continue with the original report" : "Continuar com a mensagem")
             : (english ? "Send meal report" : "Enviar relato de refeição")
         )
         .accessibilityIdentifier("conversation.send")

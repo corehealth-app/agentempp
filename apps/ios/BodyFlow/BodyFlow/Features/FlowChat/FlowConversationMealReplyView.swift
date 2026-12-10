@@ -114,7 +114,7 @@ import SwiftUI
             "conversation.reply.submit")
         }
         if model.canCheckStatus {
-          Button(english ? "Check answer status" : "Consultar status da resposta") {
+          Button(english ? "Check answer status" : "Ver se a resposta chegou") {
             Task { await model.checkStatus() }
           }.accessibilityIdentifier("conversation.reply.reconcile")
         }
@@ -132,7 +132,7 @@ import SwiftUI
           Text(
             english
               ? "Your original report stays preserved. This answer is linked to its question."
-              : "Seu relato original permanece preservado. Esta resposta está vinculada à pergunta."
+              : "Sua mensagem continua guardada. Esta resposta vai junto com a pergunta."
           )
           .foregroundStyle(BodyFlowColor.secondaryText)
         }

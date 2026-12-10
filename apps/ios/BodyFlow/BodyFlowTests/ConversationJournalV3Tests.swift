@@ -416,7 +416,8 @@ extension ConversationJournalV3Tests {
     try headers.validate(
       method: .get, path: "/api/mobile/v1/conversation/journal", query: good, body: nil, key: nil,
       replay: .standard)
-    #expect(!headers.supportsFeedbackPresentation)
+    // C1: the unified journal asks for the three bubbles.
+    #expect(headers.supportsFeedbackPresentation)
     #expect(throws: (any Error).self) {
       try headers.validate(
         method: .post, path: "/api/mobile/v1/conversation/journal", query: good, body: Data(),

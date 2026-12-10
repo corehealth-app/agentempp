@@ -19,20 +19,20 @@ struct FlowConversationThreadEventPresentation {
       case .pending: title = english ? "Awaiting confirmation" : "Aguardando confirmação"
       case .registered: title = english ? "Meal registered" : "Refeição registrada"
       case .notRecorded:
-        title = english ? "Original report not recorded" : "Relato original não registrado"
+        title = english ? "Original report not recorded" : "Mensagem não registrada"
       }
       switch parent.originalCommand.source {
       case .text(let text): sourceText = text
       case .media(_, let caption):
         sourceText =
-          caption ?? (english ? "Original report attachment" : "Anexo do relato original")
+          caption ?? (english ? "Original report attachment" : "Anexo da mensagem")
       }
       lines =
         report.status == .notRecorded
         ? [
           english
             ? "This original report did not record a meal. A linked confirmation appears separately."
-            : "Este relato original não registrou uma refeição. Uma confirmação vinculada aparece separadamente."
+            : "Esta mensagem não registrou uma refeição. A confirmação aparece logo abaixo."
         ] : []
       linkedActionGate = nil
     case .reply(let reply):
@@ -104,6 +104,8 @@ struct FlowConversationThreadEventPresentation {
       case .registrationUndone: title = english ? "Registration undone" : "Registro desfeito"
       case .placementSaved: title = english ? "Meal updated" : "Refeição atualizada"
       case .placementUndone: title = english ? "Meal change undone" : "Mudança de refeição desfeita"
+      case .itemRemoved: title = english ? "Food removed" : "Alimento retirado"
+      case .itemRemoveUndone: title = english ? "Food back in the meal" : "Alimento devolvido"
       }
       lines = [
         english
@@ -120,11 +122,11 @@ struct FlowConversationThreadEventPresentation {
     let unavailableReply =
       english
       ? "Linked replies are not available yet. Your original report is preserved."
-      : "A resposta vinculada ainda não está disponível. Seu relato original está preservado."
+      : "Ainda não dá para responder aqui. Sua mensagem está guardada."
     observedQuestionLines =
       observedQuestion.map {
         [
-          english ? "Question observed in history" : "Pergunta observada no histórico",
+          english ? "Question from Flow" : "Pergunta do Flow",
           Self.question($0, english: english),
         ] + (linkedRepliesAvailable ? [] : [unavailableReply])
       } ?? []

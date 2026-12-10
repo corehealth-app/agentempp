@@ -231,6 +231,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
                 Text(FlowChatPresentation.turnReplyText(reply))
                   .accessibilityIdentifier("conversation.turn.reply")
               }
+              turnActions(intakeID: row.id)
             } else if row.response.turnReply == nil {
               Text(status(row.response)).accessibilityIdentifier("conversation.neutral.closed")
             }
@@ -302,6 +303,39 @@ struct FlowNeutralIntakeTranscriptContent: View {
         FlowWaitingBubble(label: responseWaitLabel)
       }
     }.accessibilityIdentifier("conversation.neutral.transcript")
+  }
+
+  /// C4: "Revisar sugestão" opens the plan suggestion the Flow made (nothing
+  /// is confirmed from the chat); "Trocar X por Y?" opens the pencil of that
+  /// one item with the new name, only when exactly one item of today matches.
+  @ViewBuilder
+  private func turnActions(intakeID: UUID) -> some View {
+    if let draft = model.turnDraft(intakeID: intakeID) {
+      NavigationLink(
+        value: AppRoute.planDraft(PlanDraftRoute(draftID: draft.id, origin: .flow))
+      ) {
+        Label(english ? "Review suggestion" : "Revisar sugestão", systemImage: "doc.text.magnifyingglass")
+      }
+      .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+      .accessibilityIdentifier("conversation.turn.draft")
+    }
+    if let correction = model.turnCorrection(intakeID: intakeID), let conversation,
+      let edit = conversation.correctionEdit(correction)
+    {
+      VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
+        Text(
+          verbatim: english
+            ? "Swap \(edit.before) for \(edit.to)?" : "Trocar \(edit.before) por \(edit.to)?")
+        Button(english ? "Apply" : "Aplicar") {
+          Task { await conversation.applyCorrection(edit) }
+        }
+        .buttonStyle(BodyFlowButtonStyle(role: .primary))
+        .disabled(conversation.mealEditor?.canBeginEditing != true)
+        .accessibilityIdentifier("conversation.turn.correction.apply")
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("conversation.turn.correction")
+    }
   }
 
   @ViewBuilder
@@ -452,8 +486,8 @@ struct FlowNeutralIntakeTranscriptContent: View {
     return row.state == .queued
       ? (english ? "Stored and not dispatched." : "Guardado e ainda não enviado.")
       : (english
-        ? "Delivery is uncertain. Check its original status."
-        : "A entrega está incerta. Consulte o status original.")
+        ? "Not sure the message arrived. Check if it was recorded."
+        : "Não sei se a mensagem chegou. Confira se foi registrada.")
   }
   private var clarificationStatus: String {
     english
@@ -462,7 +496,7 @@ struct FlowNeutralIntakeTranscriptContent: View {
   }
   private func reviewButtonLabel(_ row: ConversationNeutralIntakeOutboxEntry) -> String {
     if row.hold == .notRecorded { return english ? "Resume message" : "Retomar mensagem" }
-    return english ? "Check original status" : "Consultar status original"
+    return english ? "Check if it was recorded" : "Ver se já foi registrada"
   }
   private func status(_ value: FlowNeutralIntakeResponseSnapshot) -> String {
     if value.reason == "conversation_reply_pending" {
@@ -487,15 +521,15 @@ struct FlowNeutralIntakeTranscriptContent: View {
     case .held:
       return english
         ? "Original preserved. Registration is not confirmed."
-        : "Original preservado. O registro não está confirmado."
+        : "Sua mensagem está guardada. O registro ainda não foi confirmado."
     case .absent:
       return english
         ? "No registration was found for this original."
-        : "Nenhum registro foi encontrado para este original."
+        : "Não encontrei registro para esta mensagem."
     case .pending, .unconfirmed:
       return english
-        ? "Waiting for the original factual confirmation."
-        : "Aguardando a confirmação factual do original."
+        ? "Waiting for the record to be confirmed."
+        : "Aguardando a confirmação do registro."
     }
   }
   private func failureText(_ failure: ConversationNeutralIntakeFailure) -> String {
@@ -503,19 +537,19 @@ struct FlowNeutralIntakeTranscriptContent: View {
     case .offline:
       english
         ? "Connection interrupted. The original message is preserved."
-        : "Conexão interrompida. A mensagem original está preservada."
+        : "Sem conexão. Sua mensagem está guardada."
     case .storage:
       english
         ? "Protected storage is unavailable or full. The original text is preserved."
-        : "O armazenamento protegido está indisponível ou cheio. O texto original está preservado."
+        : "O espaço do aparelho está cheio ou indisponível. Seu texto continua aqui."
     case .changed:
       english
         ? "The original account or period changed. No new delivery is authorized."
-        : "A conta ou o período original mudou. Nenhum novo envio está autorizado."
+        : "A conta ou o dia mudou. Esta mensagem não será enviada de novo."
     case .rateLimited:
       english
         ? "Please wait before checking this original again."
-        : "Aguarde antes de consultar este original novamente."
+        : "Aguarde um pouco antes de conferir de novo."
     case .invalidInput:
       english
         ? "Write a valid report of up to 2,000 characters."
@@ -523,11 +557,11 @@ struct FlowNeutralIntakeTranscriptContent: View {
     case .reconciliationRequired:
       english
         ? "Check the original status before continuing."
-        : "Consulte o status original antes de continuar."
+        : "Confira se a mensagem foi registrada antes de continuar."
     case .unavailable:
       english
         ? "Confirmation is unavailable. The original delivery is preserved."
-        : "A confirmação está indisponível. A entrega original está preservada."
+        : "Não consegui confirmar agora. Sua mensagem está guardada."
     }
   }
 }
@@ -551,12 +585,23 @@ struct FlowNeutralIntakeSavedContent: View {
             }
           }
         }
-        FlowChatBubble {
-          if let feedback = row.feedback {
-            ConversationFeedbackPresentationView(
-              feedback: feedback, compact: true, photoReview: photoReview)
+        if let feedback = row.feedback, FlowFeedbackBubbles.bubbles(feedback) != nil {
+          FlowFeedbackBubbles(feedback: feedback)
+        } else {
+          FlowChatBubble {
+            if let feedback = row.feedback {
+              ConversationFeedbackPresentationView(
+                feedback: feedback, compact: true, photoReview: photoReview)
+            } else {
+              savedFacts
+            }
+          }
+        }
+        ForEach(row.extraWorkouts) { extra in
+          if let bound = extra.feedback, FlowFeedbackBubbles.bubbles(bound) != nil {
+            FlowFeedbackBubbles(feedback: bound)
           } else {
-            savedFacts
+            FlowChatBubble { extraWorkoutFacts(extra.saved) }
           }
         }
       }
@@ -565,6 +610,19 @@ struct FlowNeutralIntakeSavedContent: View {
     } else {
       savedFacts
     }
+  }
+
+  private func extraWorkoutFacts(_ saved: SavedConversationWorkoutCommandResultSnapshot) -> some View {
+    VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
+      Label(
+        english ? "Activity recorded" : "Atividade registrada", systemImage: "checkmark.circle.fill"
+      ).font(BodyFlowTypography.headline)
+      Text(verbatim: "\(saved.activity.workoutType) · \(saved.activity.durationMin) min")
+      if let energy = saved.activity.estimatedKcal {
+        Text(english ? "Estimated expenditure: \(energy) kcal" : "Gasto estimado: \(energy) kcal")
+      }
+    }
+    .accessibilityIdentifier("conversation.neutral.extra-workout.\(saved.commandID.uuidString.lowercased())")
   }
 
   private var savedFacts: some View {

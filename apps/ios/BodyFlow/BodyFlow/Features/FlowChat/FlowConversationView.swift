@@ -153,7 +153,7 @@ struct FlowConversationView: View {
       if phase == .background { model.neutralIntake?.clearMediaPreview() }
     }
     .alert(
-      english ? "Discard unsent report?" : "Descartar relato não enviado?",
+      english ? "Discard unsent message?" : "Descartar mensagem não enviada?",
       isPresented: Binding(
         get: { discardID != nil },
         set: {
@@ -344,6 +344,15 @@ struct FlowConversationView: View {
     model.hasMoreHistory ? model.unifiedRows.last?.at : nil
   }
 
+  private func dailyOpeningBubble(_ opening: FlowDailyOpening) -> some View {
+    FlowChatBubble {
+      Text(verbatim: opening.text)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("conversation.daily-opening")
+  }
+
   private var transcriptScrollView: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
@@ -499,7 +508,7 @@ struct FlowConversationView: View {
           Text(
             english
               ? "A linked reply is unavailable right now. Your original report is preserved and has not recorded a meal."
-              : "A resposta vinculada está indisponível no momento. Seu relato original está preservado e não registrou uma refeição."
+              : "Ainda não dá para responder aqui. Sua mensagem está guardada e não registrou uma refeição."
           )
         }
         BodyFlowActionGroup {
@@ -510,7 +519,7 @@ struct FlowConversationView: View {
             .buttonStyle(BodyFlowButtonStyle(role: .primary))
             .accessibilityIdentifier("conversation.reply.answer-question")
           }
-          Button(english ? "Write an independent report" : "Escrever relato independente") {
+          Button(english ? "Write another message" : "Escrever outra mensagem") {
             model.beginIndependentReport()
           }
           .buttonStyle(BodyFlowButtonStyle(role: canAnswerQuestion ? .secondary : .primary))
@@ -541,9 +550,17 @@ struct FlowConversationView: View {
       FlowConversationMealQuestionOriginsContent(model: model)
     }
     let completedMeals = FlowConversationJournalV3Presentation.CompletedMeals(entries: unifiedRows)
-    ForEach(Array(unifiedRows.reversed().filter {
+    let shownRows = Array(unifiedRows.reversed().filter {
       $0.kind != .replyResult || $0.status != .pending || $0.question != nil
-    }), id: \.eventID) { entry in
+    })
+    // C5: the good morning opens today's part of the conversation, before
+    // the first message of the day, or after the history when there is none.
+    let opening = model.dailyOpening
+    let openingAnchor = opening.flatMap { opening in
+      shownRows.first { FlowDailyOpening.civilDate(rfc3339: $0.at) == opening.localDate }?.eventID
+    }
+    ForEach(shownRows, id: \.eventID) { entry in
+      if let opening, entry.eventID == openingAnchor { dailyOpeningBubble(opening) }
       let feedback = model.unifiedHistory.feedback(for: entry)
       let review = feedback.map { FlowFeedbackPreview($0.presentation, english: english).pending != nil } ?? false
       let commandID = model.unifiedMealDetailsCommandID(eventID: entry.eventID)
@@ -562,6 +579,9 @@ struct FlowConversationView: View {
             model: model, commandID: commandID, needsPhotoReview: review)
         }
       }.id(entry.eventID)
+    }
+    if let opening, openingAnchor == nil {
+      dailyOpeningBubble(opening)
     }
     ForEach(Array(model.journalRows.reversed()), id: \.eventID) { entry in
       journalEntry(entry).id(entry.eventID)
@@ -610,7 +630,7 @@ struct FlowConversationView: View {
         } else if row.hold != .notRecorded && row.hold != .reset && row.hold != .staleEpoch
           && row.hold != .serverChanged
         {
-          Button(english ? "Check status" : "Consultar status") {
+          Button(english ? "Check if it was recorded" : "Ver se já foi registrada") {
             Task { await model.reconcile(commandID: row.id) }
           }
           if model.canResubmit(commandID: row.id) {
@@ -634,11 +654,11 @@ struct FlowConversationView: View {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
         Text(
           english
-            ? "A protected report needs your review."
-            : "Um relato protegido precisa da sua revisão.")
+            ? "One of your messages needs your attention."
+            : "Uma mensagem sua precisa da sua atenção.")
         if held.canDiscardUnsent {
           Button(
-            english ? "Discard unsent report" : "Descartar relato não enviado",
+            english ? "Discard unsent message" : "Descartar mensagem não enviada",
             role: .destructive
           ) {
             discardIsPrepared = false
@@ -805,12 +825,12 @@ struct FlowConversationView: View {
             Text(
               english
                 ? "The original report is preserved. A linked reply is not available yet."
-                : "O relato original está preservado. A resposta vinculada ainda não está disponível."
+                : "Sua mensagem está guardada. Ainda não dá para responder aqui."
             )
           } else {
             Text(english ? "Awaiting confirmation" : "Aguardando confirmação")
             if model.hasLocalUnresolved(commandID: value.originalCommand.commandID) {
-              Button(english ? "Check status" : "Consultar status") {
+              Button(english ? "Check if it was recorded" : "Ver se já foi registrada") {
                 Task { await model.reconcile(commandID: value.originalCommand.commandID) }
               }
             }
@@ -821,7 +841,7 @@ struct FlowConversationView: View {
       }
     case .mediaIntake(let value):
       source(value.origin.source)
-      Text(english ? "Historical media report" : "Relato histórico com anexo")
+      Text(english ? "Message with attachment" : "Mensagem com anexo")
         .font(BodyFlowTypography.caption)
       // Historical origin is deliberately not a client command or local ACK.
       // The V3 conversation reads current facts through its scoped ports.
@@ -844,6 +864,10 @@ struct FlowConversationView: View {
       english ? "Meal updated." : "Refeição atualizada."
     case .placementUndone:
       english ? "The meal change was undone." : "A alteração da refeição foi desfeita."
+    case .itemRemoved:
+      english ? "A food was removed from the meal." : "Um alimento saiu da refeição."
+    case .itemRemoveUndone:
+      english ? "The food is back in the meal." : "O alimento voltou para a refeição."
     }
   }
 
@@ -916,7 +940,7 @@ struct FlowConversationView: View {
     case .reconciliationRequired:
       english
         ? "Check the original report's status before retrying."
-        : "Consulte o status do relato original antes de tentar novamente."
+        : "Confira se a mensagem foi registrada antes de tentar de novo."
     case .rateLimited:
       english
         ? "Please wait before sending another report." : "Aguarde antes de enviar outro relato."

@@ -46,6 +46,11 @@ struct ConversationFeedbackPresentationView: View {
                 }
             case let .legacy(body):
                 RegistrationFeedbackView(feedback: .v1(body))
+            case let .bubbles(_, bubbles):
+                ForEach(bubbles, id: \.key) { bubble in
+                    Text(verbatim: FoodDisplayLocalization.message(bubble.text, english: english))
+                        .accessibilityIdentifier("conversation.feedback.bubble.\(bubble.key.rawValue)")
+                }
             }
         }
     }
@@ -200,7 +205,7 @@ struct FlowFeedbackPreview {
         case let .placeholder(savedSections):
             sections = savedSections
             summary = nil
-        case .legacy:
+        case .legacy, .bubbles:
             sections = []
             summary = nil
         }
@@ -318,5 +323,35 @@ struct FlowChatBubble<Content: View>: View {
                 outgoing ? BodyFlowColor.accent.opacity(0.13) : BodyFlowColor.surface,
                 in: RoundedRectangle(cornerRadius: 16))
             .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
+    }
+}
+
+/// C1 (paridade com o WhatsApp): the registration as the Flow's three
+/// bubbles — what was recorded with every item open, the day card and the
+/// comment — each in its own bubble, the server text shown as it came.
+struct FlowFeedbackBubbles: View {
+    let feedback: ConversationFeedbackPresentationSnapshot.Bound
+    @Environment(\.locale) private var locale
+
+    static func bubbles(_ feedback: ConversationFeedbackPresentationSnapshot.Bound?)
+        -> [ConversationFeedbackPresentationV3Snapshot.Bubble]?
+    {
+        guard case let .bubbles(_, bubbles)? = feedback?.presentation.content else { return nil }
+        return bubbles
+    }
+
+    var body: some View {
+        let english = BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
+            ForEach(Self.bubbles(feedback) ?? [], id: \.key) { bubble in
+                FlowChatBubble {
+                    Text(verbatim: FoodDisplayLocalization.message(bubble.text, english: english))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("conversation.feedback.bubble.\(bubble.key.rawValue)")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("conversation.feedback.bubbles")
     }
 }

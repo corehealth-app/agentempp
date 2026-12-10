@@ -69,6 +69,10 @@ struct FlowConversationMealEditorContent: View {
               Text(english ? "Move this meal to \(localDate)" : "Mover esta refeição para \(localDate)")
             case .undoPlacement:
               Text(english ? "Undo the change to date or meal" : "Desfazer a mudança de data ou refeição")
+            case .remove:
+              Text(english ? "Remove this food from the meal" : "Tirar este alimento da refeição")
+            case .undoRemove:
+              Text(english ? "Bring the food back" : "Devolver o alimento")
             }
           }
         } else {

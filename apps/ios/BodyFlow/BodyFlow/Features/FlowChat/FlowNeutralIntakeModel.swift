@@ -6,6 +6,8 @@ struct FlowNeutralIntakeSavedRow: Identifiable, Sendable {
   let acknowledgement: FlowNeutralIntakeFactualAcknowledgement
   let identity: ConversationCommandContext.Identity
   var feedback: ConversationFeedbackPresentationSnapshot.Bound?
+  /// W10: each other workout of the same message, with its own bubbles.
+  var extraWorkouts: [FlowNeutralIntakeExtraWorkout] = []
   var id: UUID { input.intakeID }
   var childID: UUID {
     switch acknowledgement {
@@ -13,6 +15,12 @@ struct FlowNeutralIntakeSavedRow: Identifiable, Sendable {
     case .workout(let value): value.commandID
     }
   }
+}
+
+struct FlowNeutralIntakeExtraWorkout: Identifiable, Sendable {
+  let saved: SavedConversationWorkoutCommandResultSnapshot
+  var feedback: ConversationFeedbackPresentationSnapshot.Bound?
+  var id: UUID { saved.commandID }
 }
 
 /// Recent readonly decision, not queued work or a replacement for remote history.
@@ -268,6 +276,15 @@ final class FlowNeutralIntakeModel {
       visibleTurnReplies.contains(intakeID)
     else { return nil }
     return terminalRecords.first { $0.id == intakeID }?.response.turnReply
+  }
+  /// C4: the plan suggestion and the food swap of a visible Flow reply.
+  func turnDraft(intakeID: UUID) -> FlowTurnDraft? {
+    guard turnReply(intakeID: intakeID) != nil else { return nil }
+    return terminalRecords.first { $0.id == intakeID }?.response.turnDraft
+  }
+  func turnCorrection(intakeID: UUID) -> ConversationCorrectionProposal? {
+    guard turnReply(intakeID: intakeID) != nil else { return nil }
+    return terminalRecords.first { $0.id == intakeID }?.response.turnCorrection
   }
   /// Genuine terminal selection only; journal display fields cannot recover this hash.
   func mealQuestionChild(intakeID: UUID) -> FlowNeutralIntakeChild? {
@@ -722,7 +739,13 @@ final class FlowNeutralIntakeModel {
           .init(
             input: publication.input, acknowledgement: publication.acknowledgement,
             identity: publication.context.identity,
-            feedback: parentIsCurrent(publication.context.identity) ? feedback : nil))
+            feedback: parentIsCurrent(publication.context.identity) ? feedback : nil,
+            extraWorkouts: publication.extraWorkouts.map { saved in
+              .init(
+                saved: saved,
+                feedback: parentIsCurrent(publication.context.identity)
+                  ? ConversationFeedbackPresentationSnapshot.boundWorkout(saved, scope: scope) : nil)
+            }))
         if records.count > 50 { records.removeFirst(records.count - 50) }
         pendingNotifications.insert(publication.input.intakeID)
       }

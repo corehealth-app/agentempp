@@ -5,6 +5,8 @@ import Foundation
 /// No shipped runtime factory selects this dormant port.
 enum ConversationFeedbackPresentationSelection: String, Sendable, Equatable {
   case v2 = "2"
+  /// C1: the three Flow bubbles (record, day card, comment).
+  case v3 = "3"
   static let header = "X-Conversation-Feedback-Presentation"
   private static let key = CodingUserInfoKey(
     rawValue: "conversation.feedback.presentation.selection")!
@@ -18,8 +20,11 @@ enum ConversationFeedbackPresentationSelection: String, Sendable, Equatable {
     if let selection { decoder.userInfo[key] = selection.rawValue }
     return decoder
   }
-  /// Only a matching frozen request and exact response echo select wrapper2.
+  /// Only a matching frozen request and exact response echo select a wrapper.
+  /// A server without the bubbles answers "3" with "2": the app reads v2.
   static func negotiated(request: Self?, echo: String?) -> Self? {
-    request == .v2 && echo == Self.v2.rawValue ? .v2 : nil
+    guard let request, let echo else { return nil }
+    if echo == request.rawValue { return request }
+    return request == .v3 && echo == Self.v2.rawValue ? .v2 : nil
   }
 }

@@ -55,7 +55,7 @@ struct FlowConversationJournalV3Presentation {
     switch entry.input {
     case .text(let text): source = text
     case .media(let caption):
-      source = caption ?? (english ? "Original report attachment" : "Anexo do relato original")
+      source = caption ?? (english ? "Original report attachment" : "Anexo da mensagem")
     case .quantity(_, let amount, let unit):
       source =
         "\(amount.formatted(.number.precision(.fractionLength(0...6)))) "
@@ -189,7 +189,16 @@ struct FlowConversationJournalV3Presentation {
       .accessibilityIdentifier("conversation.journal3.\(entry.eventID)")
     }
 
+    @ViewBuilder
     private func outcomeBubble(_ text: FlowConversationJournalV3Presentation) -> some View {
+      if entry.turnReply == nil, let feedback, FlowFeedbackBubbles.bubbles(feedback) != nil {
+        FlowFeedbackBubbles(feedback: feedback)
+      } else {
+        plainOutcomeBubble(text)
+      }
+    }
+
+    private func plainOutcomeBubble(_ text: FlowConversationJournalV3Presentation) -> some View {
       FlowChatBubble {
         if let reply = entry.turnReply {
           Text(FlowChatPresentation.turnReplyText(reply))

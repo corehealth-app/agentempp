@@ -417,6 +417,35 @@ describe('actual registration service keeps selected and textual meal authority'
     expect(f.command.command).not.toHaveProperty('meal_type')
     expect(f.capture.capturedAt).toBe('2026-11-04T18:00:00.000002Z')
   })
+  // The writer binding is admitted at 09:00 in São Paulo.
+  it.each([
+    'hoje eu lanchei ',
+    'Lanchei ',
+    'Acabei de lanchar ',
+  ])('a same-day "%s" report at 09:00 names its meal instead of the routine hour', async (prefix) => {
+    const { result, dependencies } = await registerRice(undefined, prefix)
+    expect(result).toMatchObject({ status: 'saved' })
+    expect(dependencies.writer.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ resolved: expect.objectContaining({ meal_type: 'lanche' }) }),
+    )
+  })
+  it.each([
+    'Jantei ',
+    'Almocei ',
+    'Acabei de almoçar ',
+  ])('"%s" at 09:00 is likely the day before, so the routine hour decides as before', async (prefix) => {
+    // The harness has no routine store, so the routine path is unavailable,
+    // exactly like a plain "Comi" report with no meal named.
+    const plain = await registerRice(undefined, 'Comi ').catch((error: unknown) => error)
+    expect(plain).toMatchObject({ status: 503 })
+    await expect(registerRice(undefined, prefix)).rejects.toMatchObject({ status: 503 })
+  })
+  it('keeps a selected meal ahead of the opening verb', async () => {
+    const { dependencies } = await registerRice('jantar', 'Almocei ')
+    expect(dependencies.writer.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ resolved: expect.objectContaining({ meal_type: 'jantar' }) }),
+    )
+  })
   it('keeps an explicit selected meal ahead of the leading context', async () => {
     const { result, dependencies } = await registerRice('jantar')
     expect(result).toMatchObject({ status: 'saved', receipt: { meal_type: 'jantar' } })

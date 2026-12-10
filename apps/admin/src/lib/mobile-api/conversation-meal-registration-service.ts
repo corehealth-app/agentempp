@@ -39,6 +39,7 @@ import {
 import {
   buildConversationMealInterpretationSource,
   type ConversationMealInterpretation,
+  conversationSameDayMealSlotByVerb,
   freezeInterpretation,
   parseConversationMealInterpretation,
 } from './conversation-meal-interpretation-contracts'
@@ -637,10 +638,27 @@ export async function registerPersistedConversationMeal(
     const reportedMealType = reportedSlot
       ? earlierMealSlotByVerb[reportedSlot.toLowerCase() as keyof typeof earlierMealSlotByVerb]
       : undefined
-    let mealType =
-      command.command.meal_type ?? detectExplicitMealType(text) ?? reportedMealType ?? null
+    // A same-day report opened by "almocei"/"jantei"/"lanchei" names its meal,
+    // like the words "almoço"/"jantar"/"lanche" already do; the routine hour
+    // stays the fallback when no meal is named.
     const timezone = s.context.owner.timezone
     const admittedAt = new Date(b.admitted_at)
+    // Read only when nothing before it named the meal, so a selected or
+    // written meal never depends on the clock.
+    const sameDayMealType = () => {
+      if (evidence.reported_day || typeof timezone !== 'string') return undefined
+      try {
+        return conversationSameDayMealSlotByVerb(text, getLocalHour(timezone, admittedAt))
+      } catch {
+        return undefined
+      }
+    }
+    let mealType =
+      command.command.meal_type ??
+      detectExplicitMealType(text) ??
+      reportedMealType ??
+      sameDayMealType() ??
+      null
     // The meal slot is independent of nutrient lookup. Keep the same owned,
     // admission-bounded routine read and only use its result after nutrition
     // has qualified. A failed lookup cannot grant a guessed meal slot.

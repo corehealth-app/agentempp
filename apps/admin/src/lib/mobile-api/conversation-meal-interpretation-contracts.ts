@@ -18,6 +18,39 @@ import { conversationMealMediaAnalysis } from './conversation-photo-observations
 import { MobileApiError } from './http'
 
 export const MEAL_INTERPRETER_VERSION = 'conversation.meal-interpreter.v1' as const
+const MEAL_SLOT_BY_VERB = {
+  almocei: 'almoco',
+  almocar: 'almoco',
+  jantei: 'jantar',
+  jantar: 'jantar',
+  lanchei: 'lanche',
+  lanchar: 'lanche',
+  ceei: 'ceia',
+  cear: 'ceia',
+} as const
+// The earliest local hour at which a same-day report of each meal is taken at
+// its word. Before it ("jantei 2 ovos" at 08:00 or 00:40) the patient most
+// likely means the day before, so the routine hour decides, as before.
+const SAME_DAY_EARLIEST_HOUR = { almoco: 10, lanche: 9, jantar: 17, ceia: 19 } as const
+/** The meal named by the verb that opens a same-day report: "almocei…",
+ * "hoje jantei…", "eu lanchei…", "acabei de almoçar…". Only the verb at the
+ * very start of the text counts ("não jantei", "comi pão\njantei arroz" and
+ * "jantei não, …" do not), never with "ontem"/"anteontem" anywhere, and only
+ * from the meal's earliest local hour. */
+export function conversationSameDayMealSlotByVerb(
+  text: string,
+  localHour: number,
+): (typeof MEAL_SLOT_BY_VERB)[keyof typeof MEAL_SLOT_BY_VERB] | undefined {
+  const normalized = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  if (/\b(?:ontem|anteontem)\b/u.test(normalized)) return undefined
+  const verb =
+    /^[ \t]*(?:hoje,?[ \t]+)?(?:eu[ \t]+)?(?:acabei[ \t]+de[ \t]+)?(almocei|almocar|jantei|jantar|lanchei|lanchar|ceei|cear)\b(?![ \t,]*(?:nao|nem)\b)/u.exec(
+      normalized,
+    )?.[1] as keyof typeof MEAL_SLOT_BY_VERB | undefined
+  if (!verb || !Number.isInteger(localHour) || localHour < 0 || localHour > 23) return undefined
+  const slot = MEAL_SLOT_BY_VERB[verb]
+  return localHour >= SAME_DAY_EARLIEST_HOUR[slot] ? slot : undefined
+}
 export const MEAL_INTERPRETATION_MAX_BYTES = 131_072
 export const mealInterpretationUnitSchema = z.enum([
   'command_text',

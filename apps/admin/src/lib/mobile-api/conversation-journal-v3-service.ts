@@ -159,7 +159,22 @@ const readonlyRPCs = new Set([
   'read_conversation_meal_feedback_v2',
   'read_conversation_meal_prepared',
   CONVERSATION_JOURNAL_ACTIVITY_ORIGINS_RPC,
+  // C2: the stored education comment (STABLE, read only). Without it every
+  // history page with a commented registration closed with 503 (10/12/2026).
+  'read_registration_education_v2',
 ])
+/** C2 generation inputs/writes. The history never writes a comment: these are
+ * refused without closing the read, and the resolver shows no comment. */
+const refusedEducationRPCs = new Set([
+  'read_recent_registration_education_v2',
+  'record_registration_education_v2',
+])
+/** What the history does with a database call: run it, refuse it quietly
+ * (education writes) or close the whole read (anything unknown). */
+export function conversationJournalRpcGate(name: string): 'read' | 'refuse' | 'close' {
+  if (refusedEducationRPCs.has(name)) return 'refuse'
+  return readonlyRPCs.has(name) ? 'read' : 'close'
+}
 /** Diagnostic (10/12/2026): the history kept answering 503 on staging with
  * no trace. Logs only where and what kind of error, never values. */
 function logJournalCause(stage: string, error: unknown) {
@@ -305,7 +320,9 @@ export function createConversationJournalV3Service(
         }),
         rpc = async (...parameters: Parameters<ServiceClient['rpc']>) => {
           const [name, rawArgs, rawOptions] = parameters
-          if (!readonlyRPCs.has(name)) {
+          const gate = conversationJournalRpcGate(name)
+          if (gate === 'refuse') throw new Error('The history never writes an education comment')
+          if (gate === 'close') {
             closed = closeAt(unavailable(), 'site_304', String(name))
             throw closed
           }
@@ -350,6 +367,7 @@ export function createConversationJournalV3Service(
           return createConversationFeedbackPublicComposition(sdk, who, request.epoch, {
             auth,
             clinical,
+            educationReadOnly: true,
           })
         },
         store = createSupabaseConversationJournalV3Store(sdk, {

@@ -13,7 +13,10 @@ import {
   threadSavedReport,
 } from './__fixtures__/conversation-thread-page'
 import { bindConversationIntake } from './conversation-intake-contracts'
-import { createConversationJournalV3Service } from './conversation-journal-v3-service'
+import {
+  conversationJournalRpcGate,
+  createConversationJournalV3Service,
+} from './conversation-journal-v3-service'
 import {
   bindConversationWorkoutCommand,
   workoutDigest,
@@ -814,5 +817,30 @@ describe('real readonly journal v3 composition', () => {
     expect(h.currentAuth.isAdmin).toHaveBeenCalled()
     expect(h.from).not.toHaveBeenCalled()
     expect(JSON.stringify(value)).not.toContain('source_input')
+  })
+})
+
+describe('database calls the history may make (C2 education, simulador 10/12/2026)', () => {
+  it('reads the stored education comment instead of closing the page', () => {
+    // Staging log 10/12: site_304 closed the read on read_registration_education_v2,
+    // and every history page answered 503 "Não consegui carregar o histórico agora".
+    expect(conversationJournalRpcGate('read_registration_education_v2')).toBe('read')
+  })
+  it('refuses education generation and writes without closing the page', () => {
+    expect(conversationJournalRpcGate('read_recent_registration_education_v2')).toBe('refuse')
+    expect(conversationJournalRpcGate('record_registration_education_v2')).toBe('refuse')
+  })
+  it('builds its feedback composition read-only, so no model call happens on a reread', async () => {
+    // Revisão adversarial 10/12: sem a opção o portão ainda barra a gravação,
+    // mas o histórico voltaria a chamar a IA (até 8 s) por registro recente.
+    const { readFile } = await import('node:fs/promises')
+    const source = await readFile(new URL('./conversation-journal-v3-service.ts', import.meta.url), 'utf8')
+    const call = source.slice(source.indexOf('createConversationFeedbackPublicComposition(sdk'))
+    expect(call.slice(0, call.indexOf('})'))).toContain('educationReadOnly: true')
+  })
+  it('still closes on any other call', () => {
+    expect(conversationJournalRpcGate('read_conversation_journal_page_v4')).toBe('read')
+    expect(conversationJournalRpcGate('commit_conversation_meal')).toBe('close')
+    expect(conversationJournalRpcGate('get_mobile_current_clinical_state')).toBe('close')
   })
 })

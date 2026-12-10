@@ -218,6 +218,29 @@ describe('C2 resolver — gravado uma vez, nunca reescrito', () => {
     expect(model.complete).not.toHaveBeenCalled()
   })
 
+  it('histórico (10/12): mostra o texto gravado, mesmo recém-registrado', async () => {
+    const p = port(stored())
+    const model = llm('outro')
+    await expect(
+      createRegistrationEducationV2Resolver(p, model, { readOnly: true })(request()),
+    ).resolves.toBe(MODEL_TEXT)
+    expect(model.complete).not.toHaveBeenCalled()
+  })
+
+  it('histórico (10/12): recém-registrado sem texto não chama a IA nem grava', async () => {
+    // O app relê o histórico logo depois de enviar; essa releitura não pode
+    // gastar uma chamada ao modelo nem disputar a gravação com a resposta.
+    const p = port()
+    const model = llm(MODEL_TEXT)
+    await expect(
+      createRegistrationEducationV2Resolver(p, model, { readOnly: true })(request()),
+    ).resolves.toBeNull()
+    expect(p.read).toHaveBeenCalled()
+    expect(p.recent).not.toHaveBeenCalled()
+    expect(model.complete).not.toHaveBeenCalled()
+    expect(p.record).not.toHaveBeenCalled()
+  })
+
   it('revisão 09/12: no máximo uma geração por requisição', async () => {
     const p = port()
     const model = llm(MODEL_TEXT)

@@ -194,7 +194,7 @@ function generationInput(
 export function createRegistrationEducationV2Resolver(
   port: RegistrationEducationV2Port,
   llm: FlowEducationLLM,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; readOnly?: boolean } = {},
 ): RegistrationEducationV2Resolver {
   // One model call per request at most (one resolver per composition).
   let generations = 0
@@ -206,6 +206,8 @@ export function createRegistrationEducationV2Resolver(
         saved.registration.kind === 'workout' ? 'conversation_workout' : 'pending_registration'
       const stored = await port.read(owner, origin, saved.registration_id)
       if (stored) return stored.source === 'model' ? stored.text : null
+      // A reread (the history) only shows what is stored: no model call, no write.
+      if (options.readOnly === true) return null
       if (!fresh || saved.local_date !== viewerDate || generations >= 1) return null
       generations += 1
       let recent: readonly string[] = []
@@ -238,11 +240,13 @@ export function createRegistrationEducationV2Resolver(
 export function registrationEducationV2FromEnv(
   db: ServiceClient,
   env: Record<string, string | undefined> = process.env,
+  options: { readOnly?: boolean } = {},
 ): RegistrationEducationV2Resolver | undefined {
   const apiKey = env.OPENROUTER_API_KEY
   if (env[REGISTRATION_EDUCATION_V2_ENV] !== 'true' || !apiKey) return undefined
   return createRegistrationEducationV2Resolver(
     createSupabaseRegistrationEducationV2Port(db),
     new OpenRouterLLM({ apiKey, appName: 'Performe AI Flow' }),
+    options.readOnly === true ? { readOnly: true } : {},
   )
 }

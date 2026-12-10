@@ -20,6 +20,8 @@ import { registrationEducationV2FromEnv } from './registration-education-v2'
 export interface ConversationFeedbackPublicCompositionDependencies
   extends ConversationCurrentScopeDependencies {
   readonly original?: ConversationFeedbackV3OriginalBridge
+  /** C2: a reread (the history) shows only the stored comment, never writes one. */
+  readonly educationReadOnly?: boolean
 }
 export function createConversationFeedbackPublicComposition(
   db: ServiceClient,
@@ -40,7 +42,11 @@ export function createConversationFeedbackPublicComposition(
       ...(deps.clinical ? { clinical: deps.clinical } : {}),
       ...(deps.singleTrip ? { singleTrip: deps.singleTrip } : {}),
       ...(() => {
-        const education = registrationEducationV2FromEnv(db)
+        const education = registrationEducationV2FromEnv(
+          db,
+          process.env,
+          deps.educationReadOnly === true ? { readOnly: true } : {},
+        )
         return education ? { education } : {}
       })(),
       async readPhotoReview(proof) {

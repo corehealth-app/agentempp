@@ -551,7 +551,9 @@ export function createConversationTurnReplies(
                   )
                     throw error
                   if (error instanceof Error && /owner/i.test(error.message)) throw error
-                  console.warn('[mobile-flow] conversation_turn_flow_agent_unavailable')
+                  console.warn('[mobile-flow] conversation_turn_flow_agent_unavailable', {
+                    code: error instanceof MobileApiError ? error.code : null,
+                  })
                 }
                 if (flowText !== null) {
                   await checkScope()

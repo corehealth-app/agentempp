@@ -1008,9 +1008,36 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   Para entender as recusas `unsolicited_suggestion` seria preciso guardar o
   texto recusado, e a tabela hoje não aceita (pede migration).
 - Os GETs de acompanhamento ainda podem gerar o comentário da C2 dentro de
-  2 minutos (custo dobrado; achado LOW da revisão).
+  2 minutos (custo dobrado; achado LOW da revisão). **Mantido de propósito
+  (10/12):** quando o envio volta "pendente", o GET é o primeiro a ver o
+  registro salvo, e deixá-lo só leitura tiraria o comentário. O custo dobra
+  só se dois pedidos correrem juntos; o texto gravado é sempre o primeiro.
 - Os logs de diagnóstico do histórico (`c052e008`, `c3d6f183`) continuam no
   código; dá para tirar quando o histórico estiver estável.
+- **Pedido de cardápio pela conversa ficava sem resposta (corrigido no
+  servidor em 10/12, `4586c6f6`).** No staging, "Monta um cardapio para a
+  semana com lista de compras" virou "Mensagem não registrada" e, depois,
+  "Não sei se a mensagem chegou", para sempre. O log novo (`6383adf1`, só o
+  código do erro e os nomes das funções) mostrou a causa: o dia da conta QA
+  tinha dois treinos sem gasto estimado (de antes da regra "moderada"), e a
+  leitura do dia do Flow recusa esse dia com 409
+  `day_energy_client_update_required`. A conversa tratava esse 409 como
+  "mudou o escopo" e derrubava a mensagem inteira. Agora esse código cai na
+  resposta curta, que lê o dia com o gasto marcado como indisponível; a
+  verificação de escopo continua antes de gravar. Golden com a frase exata em
+  `flow-chat-service.test.ts` (falha sem a correção). Revisão independente:
+  sem achado alto. **Conferido no simulador** (prévia
+  `dpl_7diWBZ5eivyGPsbhZJCJxr9GFxWj`): "quero um cardapio da semana com lista
+  de compras" recebeu resposta em 3,6 s.
+  - **Pendente:** nesse tipo de dia quem responde é a resposta curta, e ela
+    disse "essa não é uma função que tenho", o que é falso (o Flow completo
+    monta cardápio). O certo é o Flow completo ler o dia com o gasto
+    indisponível; isso pede tratar "sem número" em três textos do motor (status
+    do dia, "posso comer mais porque treinei?" e o contexto de energia), que
+    hoje transformam ausência em zero. No staging só os dois treinos de hoje
+    da conta QA estão sem gasto; os dos 15 dias anteriores têm gasto.
+  - **Não conferido:** a lista de compras do cardápio na tela. Hoje a conta QA
+    cai nesse caso; dá para conferir amanhã, com o dia limpo.
 
 ## Pendências explícitas
 

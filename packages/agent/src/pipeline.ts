@@ -1388,7 +1388,7 @@ async function processResolvedMessage(
   // Com cache (90% redução nas leituras), cai pra ~$0.10/turno em conversas seguidas.
   // Modelos não-Anthropic recebem string concatenada normal (caching ignorado).
   const channelSystemPrompt = ctx.flowClinical
-    ? 'Você é Flow. Responda com clareza no idioma da pessoa. Use exclusivamente a observação clínica atual para metas e orientações; não infira fórmulas ou outra fase. Preserve dúvidas e preferências da pessoa.'
+    ? `Você é Flow. Responda com clareza no idioma da pessoa. Use exclusivamente a observação clínica atual para metas e orientações; não infira fórmulas ou outra fase. Preserve dúvidas e preferências da pessoa.\n\n${FLOW_CLINICAL_HISTORY_RULE}`
     : options.historyProvider === 'mobile_flow'
       ? mobileFlowPromptContext(promptRow.system_prompt, flowObjective)
       : promptRow.system_prompt
@@ -3544,6 +3544,26 @@ function promptHistoryRows(
     .filter((m) => !m.provider_message_id || !currentIds.has(m.provider_message_id))
 }
 
+/**
+ * Flow with the current clinical read only: an earlier Flow reply as the
+ * model sees it in the history. Every number is replaced by "#", so a target,
+ * balance or block figure of before (another phase, a paused guidance) is
+ * never quoted again; the current numbers come from the clinical facts.
+ *
+ * The replies used to be dropped instead (5f1af80a). The model then saw every
+ * earlier question of the day without an answer and answered all of them
+ * again on each turn (staging, Eduardo's account, 10/12/2026: "respondo tudo
+ * em ordem" from 14:51 on, each reply ending with the 7.700 block question).
+ */
+/** Flow with the current clinical read: how the model reads its own earlier
+ * replies in the history (see flowClinicalHistoryReply). */
+export const FLOW_CLINICAL_HISTORY_RULE =
+  'Histórico: as suas respostas anteriores aparecem com os números trocados por #. Cada mensagem da pessoa que já tem resposta sua no histórico já foi respondida: responda só a mensagem atual, sem repetir respostas antigas. Não copie das respostas antigas números nem afirmações sobre meta, fase, bloco ou orientação; vale só a observação clínica atual. Nunca escreva # na sua resposta.'
+
+export function flowClinicalHistoryReply(text: string): string {
+  return text.replace(/\d+(?:[.,:]\d+)*/g, '#')
+}
+
 export function buildPromptRecentMessages(
   rows: RecentMessageRow[],
   currentProviderMessageIds: string | string[] | null | undefined,
@@ -3662,8 +3682,15 @@ export async function loadContext(
           today: getLocalDateString(historyTimeZone, referenceTimestamp),
         }
       : undefined
+  // Current clinical read: earlier Flow replies stay (so the model knows what
+  // it already answered), without their numbers (flowClinicalHistoryReply).
+  const historyRows = ((msgs ?? []) as RecentMessageRow[]).map((row) =>
+    current && row.direction !== 'in' && typeof row.content === 'string'
+      ? { ...row, content: flowClinicalHistoryReply(row.content) }
+      : row,
+  )
   const recentMessages = buildPromptRecentMessages(
-    (msgs ?? []) as RecentMessageRow[],
+    historyRows,
     currentProviderMessageIds,
     flowHistoryDay,
   )
@@ -3671,7 +3698,7 @@ export async function loadContext(
   // mobileFlowPromptHistory). Absent on the legacy channels.
   const flowOutsideSessionLines = flowHistoryDay
     ? promptHistoryOutsideSessionLines(
-        (msgs ?? []) as RecentMessageRow[],
+        historyRows,
         currentProviderMessageIds,
         flowHistoryDay,
         referenceTimestamp,
@@ -3927,16 +3954,8 @@ export async function loadContext(
     userId,
     userName: current ? current.profile.name : (userTyped?.name ?? null),
     profile: profileTyped,
-    recentMessages: current
-      ? recentMessages.filter((message) => message.role === 'user')
-      : recentMessages,
-    ...(flowOutsideSessionLines
-      ? {
-          flowOutsideSessionLines: current
-            ? flowOutsideSessionLines.filter((_, index) => recentMessages[index]?.role === 'user')
-            : flowOutsideSessionLines,
-        }
-      : {}),
+    recentMessages,
+    ...(flowOutsideSessionLines ? { flowOutsideSessionLines } : {}),
     ...(flowCoachStyle ? { flowCoachStyle } : {}),
     ...(flowConfirmedSignupPhotoBodyFat ? { flowConfirmedSignupPhotoBodyFat: true as const } : {}),
     summary: userTyped?.summary ?? null,

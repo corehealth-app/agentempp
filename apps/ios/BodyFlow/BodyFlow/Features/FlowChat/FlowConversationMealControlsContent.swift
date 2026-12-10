@@ -104,7 +104,7 @@
     @State private var expanded = false
 
     var body: some View {
-      FlowChatBubble {
+      FlowConversationBubble {
         if questions.count == 1
           || (questions.count == 2 && questions.contains(where: \.needsSteakPreparation))
         {

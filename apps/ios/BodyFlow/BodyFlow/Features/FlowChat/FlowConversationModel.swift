@@ -1448,6 +1448,66 @@ final class FlowConversationModel {
     hasCurrentScope && groupRequests[commandID] != nil
   }
 
+  // MARK: C4 — "Adiciono ou corrijo?"
+
+  /// "Somar" answered, per new registration. Memory of this screen only:
+  /// it never writes, and a new session simply does not ask again.
+  private(set) var addOrCorrectSettled: Set<UUID> = []
+  func settleAddOrCorrect(commandID: UUID) { addOrCorrectSettled.insert(commandID) }
+
+  /// The other meal registrations of the same day and meal this
+  /// conversation can see (this session's and the history's), whose current
+  /// meal the app may read. Newest first; no duplicates.
+  func addOrCorrectEarlierCommandIDs(
+    excluding commandID: UUID, localDate: String, mealType: String
+  ) -> [UUID] {
+    guard hasCurrentScope else { return [] }
+    var ids: [UUID] = []
+    for row in (neutralIntake?.savedRows ?? []).reversed() {
+      guard case .meal(let saved) = row.acknowledgement, row.childID != commandID,
+        saved.receipt.localDate == localDate, saved.receipt.mealType.rawValue == mealType
+      else { continue }
+      ids.append(row.childID)
+    }
+    for entry in unifiedRows {
+      guard case .meal(let meal)? = entry.record, meal.localDate == localDate,
+        meal.mealType == mealType,
+        let id = unifiedMealDetailsCommandID(eventID: entry.eventID), id != commandID
+      else { continue }
+      ids.append(id)
+    }
+    var seen = Set<UUID>()
+    return ids.filter { seen.insert($0).inserted && canLoadMealDetails(commandID: $0) }
+  }
+
+  /// The earlier registrations as the rule reads them, from the current
+  /// meals the app already read (never a guess).
+  func addOrCorrectEarlier(_ commandIDs: [UUID]) -> [ConversationMealAddOrCorrect.Earlier] {
+    commandIDs.compactMap { id in
+      guard let group = currentGroup(commandID: id), let current = group.current else { return nil }
+      return .init(
+        commandID: id, localDate: current.localDate,
+        committedAt: group.originalReceipt.committedAt, dayClosed: current.dayClosed,
+        canUndoRegistration: group.actions.undoRegistration.allowed
+          && mealEditActions(commandID: id).map { !$0.isWorking } == true,
+        items: current.items.map {
+          .init(id: $0.id, foodName: $0.foodName, mealType: $0.mealType?.rawValue)
+        })
+    }
+  }
+
+  /// "Era correção" through the conversation's own "Desfazer registro" of
+  /// the ONE earlier registration (the person already confirmed). The
+  /// question is not closed here: it disappears only when the undo really
+  /// happened (the earlier registration stops being readable), so a refused
+  /// or failed undo leaves the question and its buttons on screen.
+  func correctEarlierRegistration(_ earlierID: UUID) {
+    guard let group = currentGroup(commandID: earlierID),
+      let actions = mealEditActions(commandID: earlierID), !actions.isWorking
+    else { return }
+    actions.undoRegistration(group)
+  }
+
   func unifiedMealControlsCommandID(eventID: String) -> UUID? {
     if let row = unifiedOperationalSavedRow(eventID: eventID) { return row.id }
     if let entry = unifiedRows.first(where: { $0.eventID == eventID }),

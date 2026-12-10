@@ -157,6 +157,11 @@ struct FlowConversationJournalV3Presentation {
     let english: Bool
     var media: FlowChatMediaPreview? = nil
     var photoReview: [ConversationMealGroupSnapshot.PhotoQuestion]? = nil
+    /// The current meal, when the app already has it (meal card).
+    var group: ConversationMealGroupSnapshot? = nil
+    /// W10: an extra workout of a message shows only its answer; the words
+    /// are already in the message's bubble.
+    var showsSource = true
     var showsOutcome = true
     var answerQuestion: (() -> Void)? = nil
 
@@ -165,8 +170,10 @@ struct FlowConversationJournalV3Presentation {
       let questionPrecedesAnswer = entry.kind == .reply && entry.question != nil
       VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
         if showsOutcome && questionPrecedesAnswer { outcomeBubble(text) }
-        if case .media(let caption) = entry.input {
-          FlowChatBubble(outgoing: true) {
+        if !showsSource {
+          EmptyView()
+        } else if case .media(let caption) = entry.input {
+          FlowConversationBubble(outgoing: true) {
             VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
               FlowChatAttachmentView(preview: media, english: english, sent: entry.status == .registered)
               if let caption { Text(verbatim: caption) }
@@ -174,7 +181,7 @@ struct FlowConversationJournalV3Presentation {
           }
           .accessibilityIdentifier("conversation.journal3.source")
         } else if let source = text.source {
-          FlowChatBubble(outgoing: true) {
+          FlowConversationBubble(outgoing: true) {
             Text(verbatim: source)
               .accessibilityIdentifier("conversation.journal3.source")
           }
@@ -190,14 +197,14 @@ struct FlowConversationJournalV3Presentation {
     @ViewBuilder
     private func outcomeBubble(_ text: FlowConversationJournalV3Presentation) -> some View {
       if entry.turnReply == nil, let feedback, FlowFeedbackBubbles.bubbles(feedback) != nil {
-        FlowFeedbackBubbles(feedback: feedback)
+        FlowConversationFeedbackBubbles(feedback: feedback, english: english, group: group)
       } else {
         plainOutcomeBubble(text)
       }
     }
 
     private func plainOutcomeBubble(_ text: FlowConversationJournalV3Presentation) -> some View {
-      FlowChatBubble {
+      FlowConversationBubble {
         if let reply = entry.turnReply {
           Text(FlowChatPresentation.turnReplyText(reply))
             .accessibilityIdentifier("conversation.turn.reply")

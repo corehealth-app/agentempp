@@ -10,6 +10,8 @@ struct FlowConversationScenarioPreview: View {
   var delay: Duration? = nil
   @State private var host: FlowConversationScenarioHost?
   @State private var failure: String?
+  /// The "Hoje" strip reads the demo day summary, as the app reads `/today`.
+  @State private var today = TodayViewModel(provider: FlowConversationScenarioToday())
 
   var body: some View {
     NavigationStack {
@@ -25,6 +27,8 @@ struct FlowConversationScenarioPreview: View {
       .navigationTitle("Flow")
       .navigationBarTitleDisplayMode(.inline)
     }
+    .environment(today)
+    .task { await today.load(revision: 1) }
     .task {
       guard host == nil else { return }
       do {
@@ -36,6 +40,10 @@ struct FlowConversationScenarioPreview: View {
       }
     }
   }
+}
+
+private struct FlowConversationScenarioToday: TodayProviding {
+  func today() async throws -> TodayResponse { DemoBodyFlowFixtures.loadedToday }
 }
 
 private let previewReport = "Tomei 200 mL de leite integral com uma medida de whey"

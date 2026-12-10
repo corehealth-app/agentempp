@@ -698,11 +698,16 @@ struct AppShellView: View {
     private func candidateRootView(for tab: AppTab) -> some View {
         switch tab {
         case .today:
-            if let conversationModel { FlowConversationView(model: conversationModel, capture: conversationCapture) }
-            else if let coordinator = sessionOwner.flowConversation {
-                FlowConversationRootView(coordinator: coordinator, mealReminder: flowMealReminder)
+            // Entrega 3: the conversation's "Hoje" strip reads the same day summary.
+            Group {
+                if let conversationModel { FlowConversationView(model: conversationModel, capture: conversationCapture) }
+                else if let coordinator = sessionOwner.flowConversation {
+                    FlowConversationRootView(coordinator: coordinator, mealReminder: flowMealReminder)
+                }
+                else { FlowChatView(model: flowChatModel, allowsSending: false) }
             }
-            else { FlowChatView(model: flowChatModel, allowsSending: false) }
+            .environment(todayViewModel)
+            .task { await todayViewModel.load(revision: invalidationCenter.revision(for: .today)) }
         case .plan:
             NutritionWindowRootView(model: nutritionViewModel,
                 revision: invalidationCenter.revision(for: .today), isSelected: selectedTab == .plan)

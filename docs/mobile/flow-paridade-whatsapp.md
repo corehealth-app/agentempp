@@ -545,19 +545,20 @@ quando o servidor responde no formato novo.
   status do original", "relato protegido", "pergunta observada no histórico",
   "confirmação factual" e parecidos; entram frases simples ("Mensagem
   guardada", "Ver se já foi registrada", "Pergunta do Flow").
-- **Não feito:** "Adiciono ou corrijo?" (C4). A regra existe
-  (`mealAddOrCorrectQuestion`), mas ela pergunta ANTES de confirmar um relato,
-  e a conversa grava na hora do envio, sem passo de confirmar. Falta decidir
-  onde a pergunta entra.
-- **Servidor pronto em 09/12 noite (iOS ainda falta):** o diário v3 diz de qual
-  mensagem vem cada treino extra (`activity_group`), só quando o app manda
-  `X-Conversation-Workout-Activities: 1` no GET do diário; migration
-  `20261210031000_conversation_journal_activity_origins.sql`. Ver
-  `docs/mobile/conversation-workout-multiple-activities.md`, "Parte 3".
-- **Antes:** juntar no histórico os treinos extras de uma mesma mensagem
-  (W10). Na hora do envio eles aparecem juntos; ao reabrir o app, o diário
-  lista cada treino por comando e não diz qual é extra (`activity.index` fica
-  só no comando privado). Precisa de um campo no diário público antes do iOS.
+- **"Adiciono ou corrijo?" (C4) — feito no app em 09/12 (branch
+  `ajudante/conversa-nova`).** Decisão de desenho: a conversa grava na hora do
+  envio, então o app pergunta DEPOIS que o registro novo foi gravado (ver C4,
+  "No app").
+- **W10 — treinos de uma mesma mensagem juntos no histórico — feito no app em
+  09/12 (branch `ajudante/conversa-nova`).** O app manda
+  `X-Conversation-Workout-Activities: 1` no GET do diário v3 e aceita
+  `activity_group` só quando a resposta devolve `1`. O treino extra aparece
+  embaixo da mensagem, sem repetir o balão do paciente. Se o extra chega numa
+  página antes da mensagem, ele espera até a mensagem chegar ao rolar para
+  trás; no fim do histórico ele aparece sozinho, como antes. O campo não entra
+  nas âncoras de comparação do diário, então páginas com e sem o campo nunca
+  divergem. Teste: `ConversationJournalActivityGroupsTests` com a fixture do
+  servidor, inclusive o extra sozinho na página.
 - **Testes do iOS:** suíte inteira passa, menos 2 testes que já falhavam no
   código anterior (conferido numa cópia limpa do commit 14161f05):
   `aPermanentHoldCannotBeDowngradedByAContradictoryPendingRead("day_closed")` e
@@ -767,6 +768,17 @@ Antes: gerador, migration e servidor prontos no repositório.
     - Golden `audit-12-09-meal-add-or-correct.test.ts` (7), do print P07-092 de 18/05 (salada e depois arroz, feijão, bife e cebola às 12h37), sem o "Heads up" do print.
     - > RC P07-092 — a hora da salada não está no print (o teste usa 12h15); responder "adiciona"/"corrige" digitando NÃO coberta (pendência da audit 2026-12-09).
     - Apagar pela tela do registro fica fora da trilha da conversa: fecha o desfazer da edição ligada daquela refeição, como qualquer mudança feita fora (já testado na C3).
+    - **No app (09/12/2026, branch `ajudante/conversa-nova`).** A conversa grava no envio (não há passo de confirmar), então a pergunta vem DEPOIS de gravar:
+      - Gêmeo Swift da regra: `ConversationMealAddOrCorrect` (`Core/FlowChat`), travado pelos mesmos 7 casos do golden em `ConversationMealAddOrCorrectTests`.
+      - Vale só para refeição registrada nesta sessão do app, no dia de hoje. O app lê (só leitura) a refeição atual dos registros anteriores da mesma refeição e do mesmo dia que a conversa conhece, e usa a hora em que cada um foi gravado (`committed_at`). O "agora" é a hora em que o registro novo foi gravado.
+      - O balão do Flow mostra o texto da regra, com dois botões: "Somar" e "Era correção".
+      - "Somar" só fecha a pergunta. Não grava nada. A escolha fica na memória da tela; numa nova sessão a pergunta não volta.
+      - "Era correção" apaga os itens ANTERIORES por um caminho que o app já tem, sempre com confirmação:
+        - se há UM registro anterior envolvido, ele ainda pode ser desfeito pela conversa (o servidor deixa por alguns minutos, e o editor está livre) e todos os itens dele estão na lista, o app pede confirmação e usa o "Desfazer registro" da própria conversa. A pergunta só some quando o desfazer acontece de verdade; se ele for recusado, a pergunta continua na tela;
+        - senão (dois ou mais registros, tempo passado, editor ocupado, registro com item de outra refeição), abre a tela Registro do primeiro item, e a exclusão de lá (1 a 30 itens, com a confirmação dela) faz o resto.
+      - A pergunta acompanha a mensagem: quando o histórico passa a mostrar a mensagem desta sessão, a pergunta aparece embaixo dela.
+      - Nada é apagado sem o toque e a confirmação da pessoa, e nada é reenviado.
+      - > RC P07-092 — responder "adiciona"/"corrige" digitando continua NÃO coberto no app (pendência da audit 2026-12-09).
   - retirar um item pelo chat precisa de uma operação nova na edição ligada;
   - iOS: mandar o cabeçalho, aceitar v3, aplicar a regra e mostrar o balão com "Aplicar".
   - BFF: com o build da árvore, falham só os 7 certificados de módulo que já falhavam e o teste do grafo social da Jornada (a rota de ranking carrega 106 arquivos, o teste espera 105). Este último já falhava no commit anterior à C5 (976fb6c0), conferido com build; não foi regravado. A contagem de rotas do teste de esclarecimento de treino quebrou com a rota do bom dia (C5) e foi corrigida aqui, como família aditiva.

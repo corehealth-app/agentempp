@@ -93,3 +93,72 @@ enum ConversationMealAddOrCorrect {
     return TimeInterval(instant.seconds) + TimeInterval(instant.nanos) / 1_000_000_000
   }
 }
+
+/// How the app asks C4: it records on send, so the question comes AFTER the
+/// new registration is saved and looks at the earlier registrations of the
+/// same day the conversation already knows. "Somar" keeps both (nothing is
+/// written); "Era correção" removes the earlier items through a deletion
+/// path the app already has, always with the person's confirmation:
+///
+/// - `.undo`: exactly ONE earlier registration is involved, it can still be
+///   undone in the conversation (the server allows it for a few minutes and
+///   the editor is free) and all of its items are the ones to remove — the
+///   same "Desfazer registro" of the meal controls;
+/// - `.openLog`: otherwise the Registro screen of the first item opens, and
+///   its own delete (1 to 30 items, with its confirmation) is used.
+extension ConversationMealAddOrCorrect {
+  struct Earlier: Equatable, Sendable {
+    struct Item: Equatable, Sendable {
+      let id: UUID
+      let foodName: String
+      let mealType: String?
+    }
+    let commandID: UUID
+    let localDate: String
+    /// When the earlier registration was saved (`committed_at`).
+    let committedAt: String
+    let dayClosed: Bool
+    let canUndoRegistration: Bool
+    let items: [Item]
+  }
+  enum Correction: Equatable, Sendable {
+    case undo(commandIDs: [UUID])
+    case openLog(rowID: String)
+  }
+  struct Ask: Equatable, Sendable {
+    let question: Question
+    let correction: Correction
+  }
+
+  static func ask(
+    mealType: String?, localDate: String, committedAt: String, earlier: [Earlier],
+    english: Bool = false
+  ) -> Ask? {
+    guard let now = instant(committedAt) else { return nil }
+    let sameDay = earlier.filter { $0.localDate == localDate && !$0.dayClosed }
+    let items = sameDay.flatMap { registration in
+      registration.items.map {
+        Item(
+          id: $0.id.uuidString.lowercased(), foodName: $0.foodName, mealType: $0.mealType,
+          loggedAt: registration.committedAt)
+      }
+    }
+    guard
+      let question = question(
+        todayItems: items, draftMealType: mealType,
+        now: Date(timeIntervalSince1970: now), english: english),
+      let first = question.correctRemoves.first
+    else { return nil }
+    let removes = Set(question.correctRemoves)
+    let involved = sameDay.filter { registration in
+      registration.items.contains { removes.contains($0.id.uuidString.lowercased()) }
+    }
+    let undoable = involved.count == 1 && involved.allSatisfy { registration in
+      registration.canUndoRegistration
+        && registration.items.allSatisfy { removes.contains($0.id.uuidString.lowercased()) }
+    }
+    return .init(
+      question: question,
+      correction: undoable ? .undo(commandIDs: involved.map(\.commandID)) : .openLog(rowID: first))
+  }
+}

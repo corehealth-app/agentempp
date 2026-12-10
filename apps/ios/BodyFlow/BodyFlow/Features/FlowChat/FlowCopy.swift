@@ -64,12 +64,62 @@ enum FlowCopy: CaseIterable, Sendable {
   case unsentAnswerWillBeErased
   // Earlier messages with a question
   case couldNotLoadEarlierMessages, seeOlderMessages, loadingEarlierMessagesShort
+  // One conversation (Entrega 3)
+  case notSent, emptyInvitation, emptyTry
+  case suggestionMeal, suggestionWorkout, suggestionPhoto, suggestionQuestion
+  case todayTitle, todayFoodLeft, todayFoodOver, todayProteinLeft, todayProteinDone
+  case todayOpenSummary, todayUnavailable, proteinTargetReached
+  case quickWhichMeal, quickHowMuch, quickOtherAmount, quickMoreOptions, quickSend
+  case cardItems, cardOneItem, macroProtein, macroCarbs, macroFat
+  case takePhotoOfPlate
+  // Add or correct the same meal (C4)
+  case addOrCorrectAdd, addOrCorrectCorrect, addOrCorrectConfirmTitle
+  case addOrCorrectConfirmUndo, addOrCorrectConfirmLog, addOrCorrectDelete, addOrCorrectOpenLog
 
   func text(english: Bool) -> String { english ? pair.en : pair.pt }
 
   // swiftlint:disable:next function_body_length cyclomatic_complexity
   private var pair: (pt: String, en: String) {
     switch self {
+    case .notSent: ("Não enviou.", "Not sent.")
+    case .emptyInvitation:
+      ("Conte ao Flow o que você comeu ou como treinou. Ele registra e mostra como está o seu dia.",
+       "Tell Flow what you ate or how you trained. It records it and shows how your day is going.")
+    case .emptyTry: ("Experimente", "Try")
+    case .suggestionMeal: ("No almoço comi arroz, feijão e frango", "For lunch I had rice, beans and chicken")
+    case .suggestionWorkout: ("Fiz 40 min de musculação", "I did 40 min of weight training")
+    case .suggestionPhoto: ("Mandar foto do prato", "Send a photo of my plate")
+    case .suggestionQuestion: ("Quanto ainda posso comer hoje?", "How much can I still eat today?")
+    case .todayTitle: ("Hoje", "Today")
+    case .todayFoodLeft: ("restam para comida", "left for food")
+    case .todayFoodOver: ("acima da meta de comida", "over the food target")
+    case .todayProteinLeft: ("de proteína faltam", "of protein to go")
+    case .todayProteinDone: ("meta de proteína batida", "protein target reached")
+    case .todayOpenSummary: ("Abrir o resumo do dia", "Open the day summary")
+    case .todayUnavailable: ("Resumo do dia indisponível agora", "Day summary unavailable now")
+    case .proteinTargetReached: ("Você bateu a meta de proteína de hoje.", "You reached today's protein target.")
+    case .quickWhichMeal: ("Qual refeição?", "Which meal?")
+    case .quickHowMuch: ("Quanto?", "How much?")
+    case .quickOtherAmount: ("Outra quantidade", "Another amount")
+    case .quickMoreOptions: ("Mais opções", "More options")
+    case .quickSend: ("Responder", "Reply")
+    case .cardItems: ("alimentos", "items")
+    case .cardOneItem: ("alimento", "item")
+    case .macroProtein: ("Proteína", "Protein")
+    case .macroCarbs: ("Carboidrato", "Carbs")
+    case .macroFat: ("Gordura", "Fat")
+    case .takePhotoOfPlate: ("Tirar foto do prato", "Take a photo of the plate")
+    case .addOrCorrectAdd: ("Somar", "Add")
+    case .addOrCorrectCorrect: ("Era correção", "It was a correction")
+    case .addOrCorrectConfirmTitle: ("Apagar o registro anterior?", "Delete the earlier entry?")
+    case .addOrCorrectConfirmUndo:
+      ("O registro anterior desta refeição sai do dia e fica só este.",
+       "The earlier entry of this meal leaves the day and only this one stays.")
+    case .addOrCorrectConfirmLog:
+      ("O registro anterior já não pode ser desfeito por aqui. Abra o registro para apagar os itens.",
+       "The earlier entry can no longer be undone here. Open the entry to delete its items.")
+    case .addOrCorrectDelete: ("Apagar o anterior", "Delete the earlier one")
+    case .addOrCorrectOpenLog: ("Abrir o registro", "Open the entry")
     case .backToConversation: ("Voltar à conversa", "Back to conversation")
     case .answerFlow: ("Responder ao Flow", "Answer Flow")
     case .writeAnotherMessage: ("Escrever outra mensagem", "Write another message")

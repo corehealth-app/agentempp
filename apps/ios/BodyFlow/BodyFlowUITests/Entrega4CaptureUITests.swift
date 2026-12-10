@@ -60,6 +60,8 @@ final class Entrega4CaptureUITests: XCTestCase {
         try save("06-jornada")
         app.swipeUp()
         try save("07-jornada-historico")
+        app.swipeUp()
+        try save("07b-jornada-fim")
 
         open("navigation.profile")
         XCTAssertTrue(app.descendants(matching: .any)["screen.perfil"].firstMatch.waitForExistence(timeout: 8))

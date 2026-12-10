@@ -191,3 +191,55 @@ struct JourneyPresentationTests {
         #expect(JourneyPresentation.reevaluation(days: 12, language: .englishUnitedStates) == "In 12 days")
     }
 }
+
+@Suite("Journey shows each figure once")
+struct JourneyOmissionTests {
+    private func snapshot(blockOn: Bool, reevaluation: String?) -> ProgressSnapshot {
+        var snapshot = ProgressSnapshot(
+            xpTotal: 120, level: 2, currentStreak: 4, longestStreak: 9, blocksCompleted: 3,
+            deficitBlock: 611, currentWeight: 80, currentBodyFatPercent: 21, badgesEarned: [],
+            lastActiveDate: "2026-12-08", nextReevaluation: reevaluation,
+            updatedAt: APITimestamp(value: Date(timeIntervalSince1970: 1_796_000_000))
+        )
+        snapshot.currentProtocol = "recomposicao"
+        snapshot.block7700Enabled = blockOn
+        return snapshot
+    }
+
+    private func journey(_ snapshot: ProgressSnapshot?) -> JourneyPresentation {
+        JourneyPresentation(snapshot: snapshot, profile: nil, trends: nil, language: .portugueseBrazil,
+                            serverLocalDate: "2026-12-09")
+    }
+
+    @Test("everything the overview draws leaves the progress content below it")
+    func overviewCoversItsFigures() {
+        let omitted = ProgressContentOmission.covered(by: journey(snapshot(blockOn: true, reevaluation: "2027-01-08")))
+        #expect(omitted == [.weight, .streaks, .completedBlocks, .nextReevaluation])
+    }
+
+    @Test("what the overview does not draw stays below, once")
+    func uncoveredFiguresStay() {
+        let noBlock = ProgressContentOmission.covered(by: journey(snapshot(blockOn: false, reevaluation: nil)))
+        #expect(noBlock == [.weight, .streaks])
+        // Without the progress read, the overview has no streaks to show.
+        #expect(ProgressContentOmission.covered(by: journey(nil)) == [.weight])
+    }
+
+    @Test("the line's start is the one trends weight figure the hero adds")
+    func weightStart() throws {
+        let trends = TrendsSnapshot(days: 30, daily: [], weights: [
+            TrendsWeight(date: "2026-06-22", weightKG: 80),
+            TrendsWeight(date: "2026-07-20", weightKG: Decimal(string: "78.4")!),
+        ])
+        let two = JourneyPresentation(snapshot: nil, profile: nil, trends: trends,
+                                      language: .portugueseBrazil, serverLocalDate: nil)
+        let start = try #require(two.weightStartText)
+        #expect(start.hasPrefix("Início: "))
+        #expect(start.contains("80"))
+        #expect(!start.contains("78,4"))
+        let one = JourneyPresentation(snapshot: nil, profile: nil,
+                                      trends: TrendsSnapshot(days: 30, daily: [], weights: [trends.weights[0]]),
+                                      language: .portugueseBrazil, serverLocalDate: nil)
+        #expect(one.weightStartText == nil)
+    }
+}

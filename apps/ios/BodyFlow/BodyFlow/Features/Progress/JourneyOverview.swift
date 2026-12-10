@@ -11,6 +11,9 @@ struct JourneyPresentation: Equatable, Sendable {
     let weightDateText: String?
     /// The official weights, oldest first, for the line.
     let weights: [ProgressTrendsPresentation.WeightPoint]
+    /// Where the line starts ("Início: 22 de jun. · 80,0 kg"), the one
+    /// figure of the old trends weight card the hero does not repeat.
+    let weightStartText: String?
     let currentStreakText: String?
     let longestStreakText: String?
     let reevaluationText: String?
@@ -48,6 +51,12 @@ struct JourneyPresentation: Equatable, Sendable {
             weightDateText = nil
         }
         weights = trends.map { ProgressTrendsPresentation(snapshot: $0, language: language).weights } ?? []
+        if weights.count >= 2, let first = weights.first {
+            weightStartText = String(format: Self.copy("journey.weight.start", language), first.label,
+                ProgressTrendsPresentation.kilograms(Decimal(first.kilograms), language: language))
+        } else {
+            weightStartText = nil
+        }
         currentStreakText = snapshot.map { Self.days($0.currentStreak, language: language) }
         longestStreakText = snapshot.map { Self.days($0.longestStreak, language: language) }
 
@@ -112,6 +121,8 @@ struct JourneyOverview: View {
     let entries: [ConversationalEntry]
     /// The weight readers have not answered yet.
     var isLoading = false
+    /// The profile weight read failed: the card says so and offers a retry.
+    var weightRetry: (@MainActor () -> Void)? = nil
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -170,6 +181,21 @@ struct JourneyOverview: View {
                     JourneyWeightLine(points: presentation.weights)
                         .frame(height: 96)
                         .accessibilityLabel(copy("journey.weight.chart"))
+                    if let start = presentation.weightStartText {
+                        Text(verbatim: start)
+                            .font(BodyFlowTypography.caption)
+                            .foregroundStyle(BodyFlowColor.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("journey.weight.start")
+                    }
+                }
+                if let weightRetry {
+                    VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
+                        BodyFlowStatusLine(copy("progress.weight.read-failed"), kind: .warning)
+                        Button(copy("progress.weight.retry"), action: weightRetry)
+                            .buttonStyle(BodyFlowButtonStyle(role: .secondary))
+                            .accessibilityIdentifier("journey.weight.retry")
+                    }
                 }
                 ForEach(entries.filter { if case .present = $0.action { return true } else { return false } }) {
                     ConversationalEntryRow(entry: $0)

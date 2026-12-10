@@ -134,6 +134,8 @@ struct ProgressTrendsPresentation: Equatable, Sendable {
 struct ProgressTrendsSection: View {
     let model: ProgressTrendsViewModel
     let showsBlock7700: Bool
+    /// Journey draws the weight line in its overview; the card stays out.
+    var showsWeight = true
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedDate: Date?
@@ -152,6 +154,9 @@ struct ProgressTrendsSection: View {
             let presentation = ProgressTrendsPresentation(snapshot: snapshot, language: language)
             if presentation.isEmpty {
                 emptyCard
+            } else if !showsWeight, presentation.calories.isEmpty {
+                // Only weights, and Journey's overview already draws them.
+                EmptyView()
             } else {
                 charts(presentation)
             }
@@ -180,7 +185,7 @@ struct ProgressTrendsSection: View {
     private func charts(_ presentation: ProgressTrendsPresentation) -> some View {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
             BodyFlowSectionHeader(copy("progress.trends.title"), symbol: .trends)
-            if !presentation.weights.isEmpty { weightCard(presentation) }
+            if showsWeight, !presentation.weights.isEmpty { weightCard(presentation) }
             if !presentation.calories.isEmpty {
                 caloriesCard(presentation)
                 if showsBlock7700 { blockCard(presentation) }

@@ -73,6 +73,37 @@ final class ConversationalNavigationUITests: XCTestCase {
         attachment.name = "candidate-library-from-profile"; attachment.lifetime = .keepAlways; add(attachment)
     }
 
+    /// Journey draws weight, streaks, reevaluation and block in its overview;
+    /// the progress content below keeps only what the overview does not show.
+    func testJourneyShowsEachFigureOnce() {
+        let app = launch(candidate: true)
+        defer { app.terminate() }
+        XCTAssertTrue(tabBar(app).waitForExistence(timeout: 15))
+        tabBar(app).buttons["tab.progresso"].tap()
+        XCTAssertTrue(element("journey.overview", app).waitForExistence(timeout: 8))
+        XCTAssertTrue(element("progress.received-values", app).waitForExistence(timeout: 8))
+        func count(_ id: String) -> Int { app.descendants(matching: .any).matching(identifier: id).count }
+        // Once, in the overview.
+        XCTAssertEqual(count("journey.weight.value"), 1)
+        XCTAssertEqual(count("journey.streak"), 1)
+        XCTAssertEqual(count("journey.reevaluation"), 1)
+        XCTAssertLessThanOrEqual(count("progress.block.detail"), 1)
+        // Not again below it.
+        XCTAssertEqual(count("progress.profile-weight"), 0)
+        XCTAssertEqual(count("progress.trends.weight"), 0)
+        XCTAssertEqual(count("progress.consistency"), 0)
+        XCTAssertEqual(count("progress.metric.next-reevaluation"), 0)
+        if count("progress.block.detail") == 1 {
+            XCTAssertEqual(count("progress.metric.completed-blocks"), 0)
+        }
+        // What only the old content had stays, once.
+        XCTAssertEqual(count("progress.body"), 1)
+        XCTAssertEqual(count("progress.metric.body-fat"), 1,
+                       "Body fat exists only in the old content and stays once")
+        XCTAssertEqual(count("progress.dates"), 1)
+        XCTAssertEqual(count("progress.summary"), 1)
+    }
+
     func testPlansPushedFromProfileRetainJourneyOriginAndTabPathsSurviveSwitch() {
         let app = launch(candidate: true)
         defer { app.terminate() }

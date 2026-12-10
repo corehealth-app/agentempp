@@ -26,12 +26,11 @@ struct ProgressRootView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
                         if let journeyEntries {
+                            // A failed weight read keeps its retry, inside
+                            // the weight card: the weight is drawn once.
                             JourneyOverview(presentation: journeyPresentation, entries: journeyEntries,
-                                            isLoading: journeyWeightPending)
-                            // A failed weight read keeps its own retry.
-                            if journeyWeightFailed, let weightState = model.profileWeight.state {
-                                ProfileWeightCard(state: weightState, language: language, retryAction: retry)
-                            }
+                                            isLoading: journeyWeightPending,
+                                            weightRetry: journeyWeightFailed ? retry : nil)
                         }
                         if let clinicalFull { ClinicalFullEntryCard(model:clinicalFull) }
                         if let journeySocial { JourneySocialEntryCard(coordinator: journeySocial) }
@@ -48,7 +47,8 @@ struct ProgressRootView: View {
                         // records has trends even before any gamification.
                         ProgressTrendsSection(
                             model: model.trends,
-                            showsBlock7700: model.state.presentation.value?.blockPresentationPolicy.showsBlock ?? false
+                            showsBlock7700: model.state.presentation.value?.blockPresentationPolicy.showsBlock ?? false,
+                            showsWeight: journeyEntries == nil
                         )
                         FeatureReadStateView(state: model.state, retryAction: retry) { snapshot in
                             let presentation = ProgressPresentation(snapshot: snapshot, language: language)
@@ -57,7 +57,10 @@ struct ProgressRootView: View {
                                     presentation: presentation,
                                     selectedTab: $selectedTab,
                                     profileWeightState: model.profileWeight.state,
-                                    retryProfileWeight: retry
+                                    retryProfileWeight: retry,
+                                    // Journey's overview already shows these.
+                                    omitted: journeyEntries == nil
+                                        ? [] : ProgressContentOmission.covered(by: journeyPresentation)
                                 )
                                 // Journey draws the block in its overview.
                                 if presentation.blockPolicy.showsBlock, journeyEntries == nil {
@@ -120,7 +123,7 @@ struct ProgressRootView: View {
 
     private var journeyWeightFailed: Bool {
         switch model.profileWeight.state {
-        case .failed(nil, _)?, .offline(nil)?: return true
+        case .failed?, .offline?: return true
         default: return false
         }
     }

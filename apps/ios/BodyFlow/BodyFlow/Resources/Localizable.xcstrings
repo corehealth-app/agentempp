@@ -1,6 +1,7 @@
 {
   "sourceLanguage" : "pt-BR",
   "strings" : {
+    "journey.weight.start": {"localizations": {"pt-BR": {"stringUnit": {"state": "translated", "value": "Início: %@ · %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Start: %@ · %@"}}}},
     "journey.weight.recorded": {"localizations": {"pt-BR": {"stringUnit": {"state": "translated", "value": "Registrado: %@"}}, "en": {"stringUnit": {"state": "translated", "value": "Recorded: %@"}}}},
     "navigation.profile.title": {"localizations": {"pt-BR": {"stringUnit": {"state": "translated", "value": "Perfil"}}, "en": {"stringUnit": {"state": "translated", "value": "Profile"}}}},
     "navigation.profile.detail": {"localizations": {"pt-BR": {"stringUnit": {"state": "translated", "value": "Conta, planos e preferências"}}, "en": {"stringUnit": {"state": "translated", "value": "Account, plans and preferences"}}}},

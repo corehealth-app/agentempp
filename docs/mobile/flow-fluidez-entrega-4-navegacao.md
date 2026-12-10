@@ -48,7 +48,16 @@ Tudo vem do servidor; o app não faz conta nova.
 - **Jornada:** peso em destaque com a linha do peso, sequência atual e maior,
   reavaliação ("em N dias", contados entre o dia local do servidor, vindo do
   `/today`, e a data que o servidor manda; sem o dia do servidor, só a data),
-  Bloco 7.700, histórico e conversas anteriores.
+  Bloco 7.700, histórico e conversas anteriores. Cada número aparece uma vez
+  só: o conteúdo antigo do Progresso, abaixo da visão nova, deixa de fora o
+  que ela já mostra (`ProgressContentOmission`): peso (o cartão "Peso" das
+  Tendências inclusive), sequências, blocos concluídos e próxima
+  reavaliação. Continuam embaixo, uma vez, o que só existia lá: gordura
+  corporal, XP e nível, déficit, conquistas, as datas de última atividade e
+  de atualização e os gráficos de comida, bloco e dias com registro. Do
+  cartão "Peso" das Tendências, o ponto de partida da linha passou para a
+  visão nova ("Início: 22 de jun. · 80,0 kg"). Quando a leitura do peso
+  falha, o aviso e o "Tentar de novo" ficam dentro do cartão do peso.
 - **Perfil:** cabeçalho com objetivo, meta (`goal_type` e `goal_value` do
   `/profile`), peso, altura (`height_cm`) e metas do dia; objetivo e meta
   seguem a política clínica. Depois vêm "Meus planos", "Biblioteca" e a

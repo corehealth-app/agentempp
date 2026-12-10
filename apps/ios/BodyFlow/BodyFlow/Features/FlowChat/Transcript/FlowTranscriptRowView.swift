@@ -124,6 +124,11 @@ struct FlowTranscriptRowView: View {
         photoReview: group?.photoReview, group: group,
         showsOutcome: context.completedMeals.showsOutcome(for: entry) && pending == nil,
         answerQuestion: answerAction(for: entry))
+      .background {
+        if let sessionMeal = sessionMealCommandID(intakeID: entry.intakeID) {
+          FlowConversationAddOrCorrectLoader(model: model, commandID: sessionMeal)
+        }
+      }
       if let pending, let neutral = context.neutral { neutral.pendingRow(pending) }
       // C4: once the history shows the message, the question moves with it.
       if let sessionMeal = sessionMealCommandID(intakeID: entry.intakeID) {

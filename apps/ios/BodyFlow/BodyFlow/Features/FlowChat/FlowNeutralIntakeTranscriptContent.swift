@@ -296,6 +296,11 @@ struct FlowNeutralIntakeTranscriptContent: View {
         row: row, english: english, compact: true, media: model.mediaPreview(for: row.id),
         photoReview: conversation?.currentGroup(commandID: row.childID)?.photoReview,
         group: conversation?.currentGroup(commandID: row.childID))
+      .background {
+        if case .meal = row.acknowledgement, let conversation {
+          FlowConversationAddOrCorrectLoader(model: conversation, commandID: row.childID)
+        }
+      }
       if case .meal = row.acknowledgement, let conversation {
         FlowConversationAddOrCorrectContent(model: conversation, commandID: row.childID)
         FlowConversationMealControlsContent(

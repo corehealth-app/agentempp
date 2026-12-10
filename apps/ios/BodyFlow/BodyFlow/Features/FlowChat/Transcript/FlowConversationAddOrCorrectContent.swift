@@ -20,6 +20,14 @@ struct FlowConversationAddOrCorrectContent: View {
   }
 
   private var receipt: SavedConversationMealCommandResultSnapshot.Receipt? {
+    Self.receipt(model: model, commandID: commandID)
+  }
+
+  private var earlierIDs: [UUID] { Self.earlierIDs(model: model, commandID: commandID) }
+
+  static func receipt(model: FlowConversationModel, commandID: UUID)
+    -> SavedConversationMealCommandResultSnapshot.Receipt?
+  {
     model.neutralIntake?.savedRows.lazy.compactMap { row in
       if case .meal(let saved) = row.acknowledgement, row.childID == commandID {
         return saved.receipt
@@ -28,8 +36,8 @@ struct FlowConversationAddOrCorrectContent: View {
     }.first
   }
 
-  private var earlierIDs: [UUID] {
-    guard let receipt else { return [] }
+  static func earlierIDs(model: FlowConversationModel, commandID: UUID) -> [UUID] {
+    guard let receipt = receipt(model: model, commandID: commandID) else { return [] }
     return model.addOrCorrectEarlierCommandIDs(
       excluding: commandID, localDate: receipt.localDate, mealType: receipt.mealType.rawValue)
   }
@@ -44,21 +52,13 @@ struct FlowConversationAddOrCorrectContent: View {
       english: english)
   }
 
+  // The earlier meals are read by `FlowConversationAddOrCorrectLoader`, hung
+  // on a view that is always on screen. A `.task` here would never run while
+  // there is no question yet: a modifier on an empty `Group` goes to its
+  // (zero) children, so the question waited for a read that never started.
   var body: some View {
-    Group {
-      if let ask {
-        question(ask)
-      }
-    }
-    // Reads (never writes) the current meal of the earlier registrations of
-    // the same meal, so the rule sees their items and times.
-    .task(id: earlierIDs) {
-      guard !model.addOrCorrectSettled.contains(commandID) else { return }
-      for id in earlierIDs where model.currentGroup(commandID: id) == nil
-        && !model.groupUnavailable(commandID: id)
-      {
-        await model.loadCurrentGroup(commandID: id)
-      }
+    if let ask {
+      question(ask)
     }
   }
 
@@ -108,5 +108,32 @@ struct FlowConversationAddOrCorrectContent: View {
     } message: {
       Text(FlowCopy.addOrCorrectConfirmUndo.text(english: english))
     }
+  }
+}
+
+/// Reads (never writes) the current meal of the earlier registrations of the
+/// same meal, so the C4 rule sees their items and times. Put it in the
+/// `.background` of a view that is always on screen under the new meal: it
+/// takes no room, draws nothing and is not read by VoiceOver.
+@MainActor
+struct FlowConversationAddOrCorrectLoader: View {
+  let model: FlowConversationModel
+  let commandID: UUID
+
+  private var earlierIDs: [UUID] {
+    FlowConversationAddOrCorrectContent.earlierIDs(model: model, commandID: commandID)
+  }
+
+  var body: some View {
+    Color.clear
+      .accessibilityHidden(true)
+      .task(id: earlierIDs) {
+        guard !model.addOrCorrectSettled.contains(commandID) else { return }
+        for id in earlierIDs where model.currentGroup(commandID: id) == nil
+          && !model.groupUnavailable(commandID: id)
+        {
+          await model.loadCurrentGroup(commandID: id)
+        }
+      }
   }
 }

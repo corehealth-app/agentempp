@@ -38,6 +38,7 @@ export function createConversationFeedbackPublicComposition(
       parallelMappingReads: deps.parallelMappingReads === true,
       ...(deps.auth ? { auth: deps.auth } : {}),
       ...(deps.clinical ? { clinical: deps.clinical } : {}),
+      ...(deps.singleTrip ? { singleTrip: deps.singleTrip } : {}),
       ...(() => {
         const education = registrationEducationV2FromEnv(db)
         return education ? { education } : {}

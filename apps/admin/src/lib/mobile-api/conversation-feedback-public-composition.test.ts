@@ -81,4 +81,43 @@ describe('actual source/receipt bridge composition for public presentation', () 
     expect(ensureReply).not.toHaveBeenCalled()
     expect(ensureWorkout).not.toHaveBeenCalled()
   })
+  it('passes the one-call scope observation to the presentation service', async () => {
+    const f = publicFeedbackV3Fixture(),
+      isAdmin = vi.fn(async () => false),
+      loadPatient = vi.fn(async () => f.who.patient),
+      capture = vi.fn(async () => f.state),
+      observe = vi.fn(async () => ({
+        schema: 'conversation.scope-observation.v1',
+        admin: false,
+        patient: f.who.patient,
+        clinical: f.state,
+        admin_after: false,
+        patient_after: f.who.patient,
+      })),
+      service = createConversationFeedbackPublicComposition(
+        {} as ServiceClient,
+        f.who,
+        f.state.epoch,
+        {
+          auth: { verifyAccessToken: async () => f.who.identity, loadPatient, isAdmin },
+          clinical: { capture },
+          singleTrip: { observe },
+          original: {
+            readRoot: vi.fn().mockResolvedValue(f.canonical),
+            readReply: vi.fn().mockResolvedValue(f.canonical),
+            readWorkout: vi.fn(),
+            ensureRoot: vi.fn(),
+            ensureReply: vi.fn(),
+            ensureWorkout: vi.fn(),
+          },
+        },
+      )
+    expect((await service.readHistorical({ auth: f.who, proof: f.proof }))?.schema).toBe(
+      'conversation.feedback-presentation.v2',
+    )
+    expect(observe).toHaveBeenCalled()
+    expect(isAdmin).not.toHaveBeenCalled()
+    expect(loadPatient).not.toHaveBeenCalled()
+    expect(capture).not.toHaveBeenCalled()
+  })
 })

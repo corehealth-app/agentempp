@@ -499,6 +499,7 @@ export function createConversationFeedbackPresentationV2Service(
             }),
           }
         : {}),
+      ...(dependencies.singleTrip ? { singleTrip: dependencies.singleTrip } : {}),
     }
   return Object.freeze({
     async readHistorical(

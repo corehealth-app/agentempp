@@ -653,7 +653,7 @@ function restoreWorkoutFacadeLinkR140(body: string): string {
       // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
       // MOBILE_FLOW_FAST_* options, all off by default; with them off the
       // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
-      'd644c0e3a560c9ec8830a1f5ef6cfe25cdcee27f5d0e7e0ecac8838a56dc479a',
+      'b806f82e6718cda4a62954efd01e9c6d2ec046fdfd21da090e7ce5a8e84efcc7',
     ],
     [
       'conversation-workout-command-service.ts',
@@ -818,7 +818,7 @@ function certifyNegotiatedIntakeTable(chunk: string): string {
       // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
       // MOBILE_FLOW_FAST_* options, all off by default; with them off the
       // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
-      '058bd4fa0adcf5707c0bc256ff67692c570cbbab2a35bcc2ecd7b5afc252b729',
+      '6f2ba9911f9a57a75c68e5d6fb03143719caa1aa41c4326909a315ea6ccc3f24',
     ],
     [
       'conversation-intake-store.ts',
@@ -2227,7 +2227,7 @@ describe('authoritative Mobile API source surface', () => {
     // key-gated parallelRecheck and singleTrip options; with both off the
     // observation order is unchanged (conversation-current-scope-fast.test.ts).
     expect(createHash('sha256').update(scope.text).digest('hex')).toBe(
-      'd644c0e3a560c9ec8830a1f5ef6cfe25cdcee27f5d0e7e0ecac8838a56dc479a',
+      'b806f82e6718cda4a62954efd01e9c6d2ec046fdfd21da090e7ce5a8e84efcc7',
     )
     const journal = scope.statements.find(
         (node): node is ts.ImportDeclaration =>

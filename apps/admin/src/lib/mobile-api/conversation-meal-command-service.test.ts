@@ -109,13 +109,14 @@ function ports() {
     },
   }
 }
-function fixture() {
+function fixture(extra: Partial<Parameters<typeof createConversationMealCommandService>[1]> = {}) {
   const p = ports(),
     service = createConversationMealCommandService(
       { rpc: vi.fn(), from: vi.fn() } as unknown as ServiceClient,
       {
         ...p,
         journal: () => p.journal,
+        ...extra,
       },
     )
   return {
@@ -191,6 +192,27 @@ describe('public command submission and effect-only reconciliation', () => {
       [{ userId: command.ownerId, mode: 'profile', expectedEpoch: writerEpoch }],
       [{ userId: command.ownerId, mode: 'profile', expectedEpoch: writerEpoch }],
     ])
+  })
+  it('single trip: the saved-result guards observe in one SQL call each, with the same result', async () => {
+    const off = fixture()
+    off.p.writer.readPrepared.mockResolvedValue(stored())
+    const state = await off.p.clinical.capture(),
+      observe = vi.fn(async () => ({
+        schema: 'conversation.scope-observation.v1',
+        admin: false,
+        patient: candidateAuth.patient,
+        clinical: state,
+        admin_after: false,
+        patient_after: candidateAuth.patient,
+      })),
+      on = fixture({ singleTrip: { observe } })
+    on.p.writer.readPrepared.mockResolvedValue(stored())
+    off.p.clinical.capture.mockClear()
+    expect(await on.submit()).toEqual(await off.submit())
+    expect(observe).toHaveBeenCalledTimes(2)
+    expect(on.p.clinical.capture).not.toHaveBeenCalled()
+    expect(on.p.auth.isAdmin).not.toHaveBeenCalled()
+    expect(on.p.auth.loadPatient).not.toHaveBeenCalled()
   })
   it('passes the exact fenced journal to the real registration boundary and never returns raw private feedback', async () => {
     const f = fixture(),

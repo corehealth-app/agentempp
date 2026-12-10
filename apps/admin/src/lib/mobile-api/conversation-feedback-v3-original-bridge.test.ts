@@ -35,7 +35,7 @@ type Case =
   | { family: 'workout'; input: ConversationFeedbackV3WorkoutInput }
 function setup(
   family: 'root' | 'reply' | 'workout',
-  options: { empty?: boolean; lost?: boolean; canonicalFailure?: boolean } = {},
+  options: { empty?: boolean; lost?: boolean; canonicalFailure?: boolean; singleTrip?: boolean } = {},
 ) {
   const f =
     family === 'workout'
@@ -143,7 +143,19 @@ function setup(
     isAdmin: vi.fn(async (_id: string) => state.admin),
   }
   const clinical = { capture: vi.fn(async () => structuredClone(state.clinical)) }
-  const deps = { auth: ports, clinical }
+  // MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP: admin, patient, clinical, admin and
+  // patient again, in one SQL observation (same reads as the separate ports).
+  const singleTrip = {
+    observe: vi.fn(async () => ({
+      schema: 'conversation.scope-observation.v1',
+      admin: state.admin,
+      patient: structuredClone(state.patient),
+      clinical: structuredClone(state.clinical),
+      admin_after: state.admin,
+      patient_after: structuredClone(state.patient),
+    })),
+  }
+  const deps = { auth: ports, clinical, ...(options.singleTrip ? { singleTrip } : {}) }
   const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
     if (name === 'get_mobile_current_clinical_state')
       throw new Error('Synthetic optional day unavailable')
@@ -207,6 +219,7 @@ function setup(
     state,
     ports,
     clinical,
+    singleTrip,
     deps,
     rpc,
     from,
@@ -339,6 +352,28 @@ describe('canonical v3 original-enrichment bridge; inert until trusted server se
     else h.state.clinical.epoch = '99999999-0000-4000-8000-000000000001'
     expect(await h.read()).toBeNull()
     expect(h.rpc).not.toHaveBeenCalled()
+  })
+  it('single trip: observes in one SQL call with the same result, and still closes on an admin', async () => {
+    const off = setup('root', { empty: true }),
+      on = setup('root', { empty: true, singleTrip: true })
+    expect(await on.ensure()).toEqual(await off.ensure())
+    expect(on.singleTrip.observe).toHaveBeenCalled()
+    expect(on.ports.isAdmin).not.toHaveBeenCalled()
+    expect(on.ports.loadPatient).not.toHaveBeenCalled()
+    expect(on.clinical.capture).not.toHaveBeenCalled()
+    expect(on.ports.verifyAccessToken).toHaveBeenCalled()
+    expect(canonicalNames(on)).toEqual(canonicalNames(off))
+
+    const h = setup('root', { singleTrip: true })
+    h.state.afterRPC = () => {
+      h.state.admin = true
+    }
+    expect(await h.read()).toBeNull()
+    h.state.admin = false
+    h.state.afterRPC = null
+    const calls = h.rpc.mock.calls.length
+    expect(await h.ensure()).toBeNull()
+    expect(h.rpc).toHaveBeenCalledTimes(calls)
   })
   it('rejects returned success after revocation and keeps the original factory closed', async () => {
     const h = setup('root')

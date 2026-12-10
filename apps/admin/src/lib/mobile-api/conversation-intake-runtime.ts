@@ -12,6 +12,7 @@ import {
   createSupabaseConversationScopeSingleTrip,
   parseConversationReadonlyIdentity,
   parseConversationReadonlyPatient,
+  verifyConversationScopeSingleTrip,
 } from './conversation-current-scope'
 import type { ConversationFeedbackPresentationNegotiation } from './conversation-feedback-presentation-negotiation'
 import { createConversationFeedbackPublicComposition } from './conversation-feedback-public-composition'
@@ -337,6 +338,10 @@ export function createConversationIntakeRuntime(
                 )
                   throw changed()
                 const value = workoutSnapshot(await observeScope(request))
+                // Latch here every refusal the separate admin, patient and
+                // clinical ports latched, also for child-service scopes that
+                // swallow their own failures.
+                await verifyConversationScopeSingleTrip(value, request)
                 available()
                 return value
               } catch (error) {
@@ -347,11 +352,16 @@ export function createConversationIntakeRuntime(
           })
         })()
       : null,
-    // Only this request's own lane takes the new options; child services keep
-    // their existing observations.
+    // This request's own lane takes every option. The meal and feedback
+    // child services take only the one-call observation (same reads, same
+    // order, same errors); their observations stay sequential and unshared.
     lane = createConversationCurrentScope(db, auth, binding, {
       ...scopeDependencies,
       ...(fast.parallelRecheck ? { parallelRecheck: true } : {}),
+      ...(singleTrip ? { singleTrip } : {}),
+    }),
+    childScopeDependencies = Object.freeze({
+      ...scopeDependencies,
       ...(singleTrip ? { singleTrip } : {}),
     })
   async function checkedAuth<T>(read: () => Promise<T>): Promise<T> {
@@ -452,15 +462,15 @@ export function createConversationIntakeRuntime(
       },
     }),
     meal = createConversationMealCommandService(mealDb, {
-      ...scopeDependencies,
+      ...childScopeDependencies,
       feedbackV3: (who, epoch) =>
         createConversationFeedbackPublicComposition(mealDb, who, epoch, {
-          ...scopeDependencies,
+          ...childScopeDependencies,
           // The canonical store and its clinical reader already fence each
           // dispatch through the same sticky request authority. Avoid nesting
           // mealRpc's identical fences inside those guarded operations.
           original: createConversationFeedbackV3OriginalBridge(db, who, epoch, {
-            ...scopeDependencies,
+            ...childScopeDependencies,
             sharePendingObservation: true,
           }),
         }),

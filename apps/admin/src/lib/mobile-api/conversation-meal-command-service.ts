@@ -262,6 +262,9 @@ export function createConversationMealCommandService(
     clinical,
     ...(rootAuth ? { auth: rootAuth } : {}),
     parallelMappingReads: ports.parallelMappingReads === true,
+    // MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP: the request's own one-call port,
+    // when the runtime passes it. Absent keeps the separate reads.
+    ...(ports.singleTrip ? { singleTrip: ports.singleTrip } : {}),
   })
   const feedback3 =
       ports.feedbackV3?.bind(ports) ??

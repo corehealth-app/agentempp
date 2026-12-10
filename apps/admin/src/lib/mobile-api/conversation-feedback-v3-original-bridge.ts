@@ -156,6 +156,7 @@ export function createConversationFeedbackV3OriginalBridge(
       isAdmin: a.isAdmin.bind(a),
     }),
     clinical: Object.freeze({ capture: c.capture.bind(c) }),
+    ...(dependencies.singleTrip ? { singleTrip: dependencies.singleTrip } : {}),
   })
   let closed = false
   function inputAuth(value: MobileAuthContext) {

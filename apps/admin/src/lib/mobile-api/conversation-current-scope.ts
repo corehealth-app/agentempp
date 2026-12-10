@@ -85,6 +85,23 @@ export function parseConversationScopeSingleTrip(
     recheck: () => mapping(value.admin_after, value.patient_after),
   })
 }
+/** Every refusal a one-call observation can carry, in the order of the
+ * separate reads: admin, patient, the clinical capture checks, then admin and
+ * patient again. The request runtime runs this inside its own sticky latch, so
+ * a refusal first seen by a child service still closes the whole request, as
+ * the separate admin/patient/clinical ports did. The scope decodes the same
+ * value again afterwards; the checks are pure and give the same answer. */
+export async function verifyConversationScopeSingleTrip(
+  raw: unknown,
+  binding: Readonly<ConversationScopeSingleTripRequest>,
+): Promise<void> {
+  const decoded = parseConversationScopeSingleTrip(raw, binding.authUserId, binding.ownerId)
+  await captureCurrentClinicalState(
+    { capture: async () => decoded.clinical },
+    { userId: binding.ownerId, mode: 'profile', expectedEpoch: binding.epoch },
+  )
+  decoded.recheck()
+}
 /** Service-role transport for `observe_conversation_scope_v1`. The SQL errors
  * keep the clinical capture contract (40001 changed, 55P03 busy). */
 export function createSupabaseConversationScopeSingleTrip(

@@ -96,9 +96,27 @@ function fixture(kind: 'root' | 'linked' = 'root') {
   })
   return { who, state: structuredClone(parsedState), proof, canonical, receipt }
 }
-function setup(kind: 'root' | 'linked' = 'root', photoReview?: readonly string[]) {
+function setup(
+  kind: 'root' | 'linked' = 'root',
+  photoReview?: readonly string[],
+  withSingleTrip = false,
+) {
   const f = fixture(kind),
     events: string[] = [],
+    single = { adminAfter: false },
+    singleTrip = {
+      observe: vi.fn(async () => {
+        events.push('single')
+        return {
+          schema: 'conversation.scope-observation.v1',
+          admin: false,
+          patient: f.who.patient,
+          clinical: f.state,
+          admin_after: single.adminAfter,
+          patient_after: f.who.patient,
+        }
+      }),
+    },
     auth = {
       verifyAccessToken: vi.fn(async () => {
         events.push('token')
@@ -126,8 +144,9 @@ function setup(kind: 'root' | 'linked' = 'root', photoReview?: readonly string[]
       clinical: { capture },
       original: { readOriginal },
       ...(photoReview ? { readPhotoReview: async () => photoReview } : {}),
+      ...(withSingleTrip ? { singleTrip } : {}),
     })
-  return { ...f, auth, capture, readOriginal, service, events }
+  return { ...f, auth, capture, readOriginal, service, events, single, singleTrip }
 }
 const find = (sections: readonly { key: string; text: string }[], key: string) =>
   requireValue(sections.find((s) => s.key === key)).text
@@ -271,6 +290,19 @@ describe('new current-safe v3 presentation without modifying wrapper1', () => {
               }
             : originalProof
     expect(await h.service.readHistorical({ auth: h.who, proof })).toBe(null)
+    expect(h.readOriginal).not.toHaveBeenCalled()
+  })
+  it('single trip: same presentation from one SQL observation, and an admin seen after is refused', async () => {
+    const off = setup(),
+      on = setup('root', undefined, true)
+    expect(await on.service.readHistorical({ auth: on.who, proof: on.proof })).toEqual(
+      await off.service.readHistorical({ auth: off.who, proof: off.proof }),
+    )
+    expect(on.events).toContain('single')
+    expect(on.events.filter((e) => ['admin', 'patient', 'profile'].includes(e))).toEqual([])
+    const h = setup('root', undefined, true)
+    h.single.adminAfter = true
+    expect(await h.service.readHistorical({ auth: h.who, proof: h.proof })).toBe(null)
     expect(h.readOriginal).not.toHaveBeenCalled()
   })
   it('latches post-read admin revocation and never publishes returned original text', async () => {

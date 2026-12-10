@@ -7,6 +7,7 @@ import {
   createConversationCurrentScope,
   createSupabaseConversationScopeSingleTrip,
   parseConversationScopeSingleTrip,
+  verifyConversationScopeSingleTrip,
 } from './conversation-current-scope'
 
 type Mode = { parallelRecheck?: boolean; singleTrip?: boolean }
@@ -195,6 +196,41 @@ describe('MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP', () => {
     f.authPort.verifyAccessToken.mockResolvedValueOnce(null as never)
     expect(await f.scope.check(f.binding)).toBe(false)
     expect(f.single.observe).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['admin', { admin: true }],
+    ['missing patient', { patient: null }],
+    ['inactive patient', { patient: 'inactive' }],
+    ['missing clinical', { clinical: null }],
+    ['invalid clinical', { clinical: { version: 1 } }],
+    ['admin after the clinical read', { admin_after: true }],
+    ['inactive patient after the clinical read', { patient_after: 'inactive' }],
+    ['admin before and after', { admin: true, admin_after: true }],
+    ['bad clinical and admin after', { clinical: { version: 1 }, admin_after: true }],
+  ])('the request latch sees the same first refusal as the scope: %s', async (_name, change) => {
+    const h = setup({ singleTrip: true }),
+      inactive = { ...h.auth.patient, status: 'inactive' }
+    for (const [key, value] of Object.entries(change))
+      (h.sql as Record<string, unknown>)[key] = value === 'inactive' ? inactive : value
+    const raw = await h.single.observe(),
+      latched = await verifyConversationScopeSingleTrip(raw, h.binding).then(
+        () => null,
+        (error: { code?: string }) => error.code,
+      ),
+      scoped = await h.scope.observe().then(
+        () => null,
+        (error: { code?: string }) => error.code,
+      )
+    expect(latched).not.toBeNull()
+    expect(latched).toBe(scoped)
+  })
+
+  it('the request latch accepts a valid one-call observation', async () => {
+    const h = setup({ singleTrip: true })
+    await expect(
+      verifyConversationScopeSingleTrip(await h.single.observe(), h.binding),
+    ).resolves.toBeUndefined()
   })
 
   it('decodes the exact SQL row shape of observe_conversation_scope_v1', () => {

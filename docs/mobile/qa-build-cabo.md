@@ -93,6 +93,16 @@ funcionou:
 
 ## Estado em 10/12/2026
 
+- **Preview `dpl_GX4HiUYmTcNsdAefAkoNPog3nJ8p`**
+  (`agentempp-mobile-bff-staging-e67wxdab0-…`), fonte `71f91c57` (o verbo
+  escolhe a refeição no mesmo dia), mesmas chaves do `dpl_ATAT…`, gru1, 401
+  sem login; recibos em `~/Library/Caches/performe-qa/bff-verbo-horario/`.
+  "lanchei 2 ovos cozidos" às 11h44 foi gravado no lanche (conferido no banco).
+  "lanchei 1 iogurte natural" não gravou: o Flow pediu a quantidade, como já
+  fazia antes. **Build 102** amarrado a ele, assinatura conferida, fonte
+  limpa, instalado no iPhone do Eduardo pelo cabo na primeira tentativa, em
+  10/12. É o build atual dele. Não foi ao TestFlight.
+
 - **Preview `dpl_ATATuY7X5XLp8bK92iE5hcUqXeEd`**
   (`agentempp-mobile-bff-staging-epns3sj1x-…`), fonte `66fc421f` ("almocei",
   "jantei" e "lanchei" no caminho rápido), mesmas chaves do `dpl_6sxr…`, gru1,

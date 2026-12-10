@@ -260,11 +260,40 @@ arroz e 120 g de frango grelhado" foi de 12,5 s para **10,6 s**, mesmo com a
 instância fria. A refeição foi gravada aos 5,9 s (antes 7,3 s) e somou as mesmas
 383 kcal. Sobraram duas chamadas de modelo em vez de três.
 
-Problema antigo, que vale nos dois caminhos e **não foi mexido**: no dia de
-hoje, o verbo não escolhe o horário da refeição. `detectExplicitMealType`
-reconhece "jantar", mas não "jantei". Assim, "jantei 2 ovos" mandado às 15h
-cai no horário da rotina, não no jantar. Só nos relatos com "ontem" ou
-"anteontem" o verbo vira horário.
+Problema antigo, que valia nos dois caminhos: no dia de hoje, o verbo não
+escolhia a refeição. Isso foi resolvido na seção abaixo.
+
+### O verbo escolhe a refeição no mesmo dia (10/12, tarde)
+
+Commit `71f91c57`, só no registro de refeição do app. O motor compartilhado não
+foi mexido. Uma mensagem do dia que começa com "almocei/almoçar",
+"jantei/jantar", "lanchei/lanchar" ou "ceei/cear" (depois de "hoje", "eu" ou
+"acabei de", se houver) vai para essa refeição. As palavras "almoço", "jantar"
+e "lanche" já faziam isso. A ordem de prioridade continua: primeiro a refeição
+escolhida no app, depois a palavra escrita, depois a regra de "ontem". O
+horário da rotina fica como último recurso. Os números de nutrientes não
+dependem da refeição.
+
+A revisão independente achou onde o verbo enganaria. Nesses casos continua
+valendo o horário da rotina, como antes:
+
+- **Antes da hora da refeição:** "jantei 2 ovos" às 08:00 ou às 00:40
+  provavelmente fala da noite anterior. Valem a partir de: almoço 10h, lanche
+  9h, jantar 17h, ceia 19h.
+- **"ontem" ou "anteontem"** em qualquer lugar da frase.
+- **Verbo numa linha de baixo**, como "comi pão\njantei arroz".
+- **"jantei não, …"**.
+
+A pergunta de continuação ("qual refeição?") não mudou e continua perguntando.
+
+Conferido no staging (preview `dpl_GX4HiUYmTcNsdAefAkoNPog3nJ8p`,
+`agentempp-mobile-bff-staging-e67wxdab0`): "lanchei 2 ovos cozidos" às 11h44
+foi gravado no **lanche**. Antes, a rotina dessa conta mandava esse horário
+para o almoço.
+
+Risco aceito: as janelas pessoais aprendem com a hora de envio. Um "almocei…"
+mandado às 16h vira amostra de almoço às 16h. Isso já acontecia com a palavra
+"almoço" e agora fica mais frequente.
 
 Com a leitura barata, a reutilização de 200 ms de
 `MOBILE_FLOW_FAST_SCOPE_REUSE` começa a valer de fato. Antes, uma checagem

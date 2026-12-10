@@ -20,6 +20,7 @@ import {
   runWithConversationFeedbackPresentation,
 } from './conversation-feedback-presentation-selection'
 import {
+  fixedEducationInBubbles,
   relativeConversationDay,
   renderConversationFeedbackPresentationV3Sections,
 } from './conversation-feedback-presentation-v3'
@@ -409,5 +410,156 @@ describe('C1 review fixes (09/12/2026)', () => {
     expect(relativeConversationDay('2026-05-20', '2027-01-15', false)).toBe(
       'quarta, 20 de mai. de 2026',
     )
+  })
+})
+
+/** Staging, 10/12/2026: "lanchei 1 pera" showed the fixed comment "Entre os
+ * itens registrados, pera tem a maior contribuição de energia e pera a maior
+ * contribuição de proteína. … Quer me contar o que você prefere…?" when the
+ * model comment was refused. After a registration the Flow asks nothing. */
+describe('C2: the fixed comment in the bubbles', () => {
+  const food = (
+    food_name: string,
+    grams: number,
+    kcal: number,
+    protein_g: number,
+    log_id: string,
+  ) => ({
+    kcal,
+    protein_g,
+    carbs_g: 10,
+    fat_g: 0.2,
+    log_id,
+    food_name,
+    quantity_g: grams,
+    quantity: { value: grams, unit: 'g' as const, estimated: false, reference_id: null },
+    nutrition_source: 'canonical_fuzzy' as const,
+  })
+  const withEducation = (
+    items: ReturnType<typeof food>[],
+    locale: 'pt-BR' | 'en' = 'pt-BR',
+    preferencesKnown = false,
+  ) => {
+    const registration: FeedbackV3Registration = {
+      kind: 'meal',
+      meal_kind: 'lanche',
+      items,
+      totals: {
+        kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0) * 10) / 10,
+        protein_g: Math.round(items.reduce((s, i) => s + i.protein_g, 0) * 10) / 10,
+        carbs_g: Math.round(items.reduce((s, i) => s + i.carbs_g, 0) * 10) / 10,
+        fat_g: Math.round(items.reduce((s, i) => s + i.fat_g, 0) * 10) / 10,
+      },
+    }
+    const c = card(MEAL, locale)
+    const fresh = prepareRegistrationFeedbackV3({
+      registrationId: '7c1d8a43-25a4-4f43-9a3c-2d1b8e0c5f10',
+      localDate: '2026-05-20',
+      locale,
+      registration,
+      officialDay: null,
+      policy: null,
+      preferencesKnown,
+    })
+    // The card's day is recomposição with the block available: the catalog
+    // adds the block sentence before the closing offer, as the parser expects.
+    if (fresh.education.status !== 'available') throw new Error('education unavailable')
+    const block =
+      locale === 'en'
+        ? ' Your long-term block uses consolidated days, not an immediate credit for this record.'
+        : ' Seu bloco de longo prazo usa dias consolidados, sem crédito imediato por este registro.'
+    const offer = fresh.education.text.search(locale === 'en' ? / Would you like/u : / Quer /u)
+    const education = {
+      ...fresh.education,
+      text: fresh.education.text.slice(0, offer) + block + fresh.education.text.slice(offer),
+    }
+    return { ...c, registration: fresh.registration, education }
+  }
+  const pera = food('pera', 130, 74.1, 0.5, '6f1c2a10-1111-4a3e-9a61-3f0f0d1e2a11')
+  const kiwi = food('kiwi', 100, 51.1, 1.1, '6f1c2a10-2222-4a3e-9a61-3f0f0d1e2a11')
+  const ovo = food('ovo cozido', 50, 77.5, 6.3, '6f1c2a10-3333-4a3e-9a61-3f0f0d1e2a11')
+
+  it('the canonical v1 text still has the offer and the repeated name (the app checks it)', () => {
+    const saved = withEducation([pera])
+    expect(saved.education.status).toBe('available')
+    if (saved.education.status !== 'available') return
+    expect(saved.education.text).toContain('pera tem a maior contribuição de energia e pera')
+    expect(saved.education.text).toContain('Quer me contar o que você prefere')
+  })
+
+  it('one food: names it once and asks nothing', () => {
+    const education = text(
+      renderConversationFeedbackPresentationV3Sections(
+        withEducation([pera]),
+        policy(),
+        [],
+        '2026-05-20',
+      ),
+      'education',
+    )
+    expect(education).toBe(
+      'A porção de pera define a energia e a proteína deste registro; mudar a quantidade muda as duas. Seu bloco de longo prazo conta os dias já fechados; este registro não gera crédito imediato.',
+    )
+    expect(education).not.toContain('?')
+  })
+
+  it('one food leading both in a longer meal: "de energia e de proteína"', () => {
+    const education = text(
+      renderConversationFeedbackPresentationV3Sections(
+        withEducation([kiwi, ovo]),
+        policy(),
+        [],
+        '2026-05-20',
+      ),
+      'education',
+    )
+    expect(education).toContain(
+      'Entre os itens registrados, ovo cozido tem a maior contribuição de energia e de proteína.',
+    )
+    expect(education.match(/ovo cozido/gu)).toHaveLength(1)
+    expect(education).not.toContain('?')
+  })
+
+  it('two different leaders keep the sentence, without the question', () => {
+    const lean = food('peito de peru', 40, 40, 8, '6f1c2a10-4444-4a3e-9a61-3f0f0d1e2a11')
+    const education = text(
+      renderConversationFeedbackPresentationV3Sections(
+        withEducation([pera, lean], 'pt-BR', true),
+        policy(),
+        [],
+        '2026-05-20',
+      ),
+      'education',
+    )
+    expect(education).toContain(
+      'Entre os itens registrados, pera tem a maior contribuição de energia e peito de peru a maior contribuição de proteína.',
+    )
+    expect(education).not.toContain('?')
+  })
+
+  it('English: the same', () => {
+    const education = text(
+      renderConversationFeedbackPresentationV3Sections(
+        withEducation([pera], 'en'),
+        policy(),
+        [],
+        '2026-05-20',
+      ),
+      'education',
+    )
+    expect(education).toContain(
+      'The portion of pera sets the energy and protein of this record; changing the amount changes both.',
+    )
+    expect(education).not.toContain('?')
+  })
+
+  it('a workout comment only loses the question', () => {
+    const workout = card(WORKOUT)
+    expect(
+      fixedEducationInBubbles(
+        'Este treino de força registra um estímulo de fortalecimento muscular. Quer me contar o que você prefere para conversarmos sobre um ajuste adequado?',
+        workout.registration,
+      ),
+    ).toBe('Este treino de força registra um estímulo de fortalecimento muscular.')
   })
 })

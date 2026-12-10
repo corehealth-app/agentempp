@@ -6,7 +6,10 @@ import {
 import type { LLMCallParams, LLMResult } from '@mpp/providers'
 import { describe, expect, it, vi } from 'vitest'
 import { clinical } from './__fixtures__/feedback-v2-source'
-import { renderConversationFeedbackPresentationV3Sections } from './conversation-feedback-presentation-v3'
+import {
+  fixedEducationInBubbles,
+  renderConversationFeedbackPresentationV3Sections,
+} from './conversation-feedback-presentation-v3'
 import { projectCurrentClinicalPublicPolicy } from './current-clinical-read-model'
 import { readCurrentClinicalState } from './current-clinical-state'
 import {
@@ -440,13 +443,16 @@ describe('C2 — o balão de educação da v3', () => {
     expect(educationOf(sections)).toBe(MODEL_TEXT)
   })
 
-  it('sem texto gravado, continua o revisado', () => {
+  it('sem texto gravado, continua o revisado, sem a pergunta do fim (10/12)', () => {
     const { policy: p } = policy()
     const saved = sealed()
     const sections = renderConversationFeedbackPresentationV3Sections(saved, p, [], TODAY)
     expect(educationOf(sections)).toBe(
-      saved.education.status === 'available' ? saved.education.text : '',
+      saved.education.status === 'available'
+        ? fixedEducationInBubbles(saved.education.text, saved.registration)
+        : '',
     )
+    expect(educationOf(sections)).not.toContain('?')
   })
 
   it('sob pausa clínica, o texto gravado nunca aparece', () => {

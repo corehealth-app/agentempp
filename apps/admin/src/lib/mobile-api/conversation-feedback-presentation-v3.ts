@@ -157,6 +157,51 @@ function quantityText(item: FeedbackV3MealItem, en: boolean, amount: (v: number)
   return `${shown} ${unit}${q.estimated ? (en ? ', estimated' : ', estimado') : ''}`
 }
 
+// The reviewed v1 text closes with an offer ("Quer me contar…?"). In the
+// bubbles the Flow asks nothing after a registration (C2, Roberto), and the
+// same comment is what the person sees whenever the model comment is absent.
+const FIXED_EDUCATION_OFFERS = [
+  ' Quer pensar em um ajuste que respeite as preferências que você já informou?',
+  ' Quer me contar o que você prefere para conversarmos sobre um ajuste adequado?',
+  ' Would you like to explore an adjustment that respects the preferences you already shared?',
+  ' Would you like to tell me what you prefer so we can discuss a suitable adjustment?',
+] as const
+
+/** The reviewed v1 education as the bubbles show it: no closing question,
+ * and one food named once when it leads both energy and protein ("pera tem a
+ * maior contribuição de energia e pera a maior contribuição de proteína"). The
+ * canonical v1 text, which the app checks, is not changed. */
+export function fixedEducationInBubbles(
+  text: string,
+  registration: RegistrationFeedbackV3['registration'],
+): string {
+  let shown = text
+  for (const offer of FIXED_EDUCATION_OFFERS) shown = shown.replace(offer, '')
+  if (registration.kind !== 'meal' || registration.items.length === 0) return shown
+  const items = registration.items
+  // Same choice as the catalog (registration-feedback-v3 `educationFor`): ties keep the first.
+  const energy = items.reduce((a, b) => (a.kcal >= b.kcal ? a : b))
+  const protein = items.reduce((a, b) => (a.protein_g >= b.protein_g ? a : b))
+  if (energy !== protein) return shown
+  const name = energy.food_name
+  const pt = `Entre os itens registrados, ${name} tem a maior contribuição de energia e ${name} a maior contribuição de proteína. Mudar uma porção afeta a energia e os nutrientes; compare os itens antes de decidir o que ajustar.`
+  const en = `Among the recorded items, ${name} has the largest energy contribution and ${name} the largest protein contribution. Changing a portion affects both energy and nutrients; compare the items before deciding what to adjust.`
+  const single = items.length === 1
+  return shown
+    .replace(
+      pt,
+      single
+        ? `A porção de ${name} define a energia e a proteína deste registro; mudar a quantidade muda as duas.`
+        : `Entre os itens registrados, ${name} tem a maior contribuição de energia e de proteína. Mudar uma porção afeta a energia e os nutrientes; compare os itens antes de decidir o que ajustar.`,
+    )
+    .replace(
+      en,
+      single
+        ? `The portion of ${name} sets the energy and protein of this record; changing the amount changes both.`
+        : `Among the recorded items, ${name} has the largest contribution of both energy and protein. Changing a portion affects both energy and nutrients; compare the items before deciding what to adjust.`,
+    )
+}
+
 export function renderConversationFeedbackPresentationV3Sections(
   raw: RegistrationFeedbackV3,
   policy: Policy,
@@ -318,15 +363,18 @@ export function renderConversationFeedbackPresentationV3Sections(
       : display.education.status === 'available'
         ? {
             key: 'education',
-            text: display.education.text
-              .replace(
-                ' Seu bloco de longo prazo usa dias consolidados, sem crédito imediato por este registro.',
-                ' Seu bloco de longo prazo conta os dias já fechados; este registro não gera crédito imediato.',
-              )
-              .replace(
-                ' Your long-term block uses consolidated days, not an immediate credit for this record.',
-                ' Your long-term block counts days already closed; this record gives no immediate credit.',
-              ),
+            text: fixedEducationInBubbles(
+              display.education.text
+                .replace(
+                  ' Seu bloco de longo prazo usa dias consolidados, sem crédito imediato por este registro.',
+                  ' Seu bloco de longo prazo conta os dias já fechados; este registro não gera crédito imediato.',
+                )
+                .replace(
+                  ' Your long-term block uses consolidated days, not an immediate credit for this record.',
+                  ' Your long-term block counts days already closed; this record gives no immediate credit.',
+                ),
+              r,
+            ),
             facts: { status: 'available' },
           }
         : {

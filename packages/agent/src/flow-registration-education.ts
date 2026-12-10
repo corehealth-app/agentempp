@@ -207,11 +207,25 @@ const isControl = (char: string) => {
 const plural = (word: string) =>
   word.endsWith('ao') ? `(?:${word}|${word.slice(0, -2)}(?:oes|aes|aos))` : `${word}(?:e?s)?`
 
+// Staging, 10/12/2026: "pera" and "maçã, castanha de caju" fell to the fixed
+// text as phantom_food (the comment calls the fruit "fruta"), and so did
+// "bebida achocolatada" (chocolate, milk and sugar are what the drink is).
+// A word the listed food itself implies is not a food that was not recorded.
+const FRUITS =
+  /\b(?:banana|maca|laranja|mamao|morango|uva|abacate|manga|melancia|abacaxi|pera|kiwi|tangerina|mexerica|bergamota|goiaba|caqui|ameixa|pessego|melao|acerola|maracuja|figo|framboesa|mirtilo|amora|jabuticaba|carambola|lichia|nectarina|fruta)s?\b/u
+const IMPLIED: Readonly<Record<string, (listed: string) => boolean>> = {
+  fruta: (listed) => FRUITS.test(listed),
+  chocolate: (listed) => /\bachocolatad/u.test(listed),
+  leite: (listed) => /\bachocolatad/u.test(listed),
+  acucar: (listed) => /\bachocolatad/u.test(listed),
+}
+
 function mentionsAbsentFood(folded: string, items: readonly FlowEducationItem[]): boolean {
   const listed = items.map((item) => fold(item.food_name)).join(' | ')
   return FOOD_LEXICON.some((food) => {
     const pattern = new RegExp(String.raw`\b${plural(food)}\b`, 'gu')
     if (new RegExp(pattern.source, 'u').test(listed)) return false
+    if (IMPLIED[food]?.(listed)) return false
     for (const match of folded.matchAll(pattern)) {
       const before = folded.slice(Math.max(0, (match.index ?? 0) - 4), match.index)
       if (before !== 'sem ' && !before.endsWith(' sem ')) return true

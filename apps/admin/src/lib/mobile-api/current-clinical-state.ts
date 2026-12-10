@@ -318,6 +318,12 @@ export async function captureCurrentClinicalState(
         if (error.code === safe.code && error.status === safe.status) throw safe
       }
     }
+    // Diagnostic (10/12/2026): which inner error became "clinical unavailable".
+    console.warn('[mobile-flow] current_clinical_capture_rewrapped', {
+      error_name: error instanceof Error ? error.name : typeof error,
+      code: error instanceof MobileApiError ? error.code : null,
+      message: error instanceof Error ? error.message.slice(0, 160) : null,
+    })
     throw failure('unavailable')
   }
   return parse(raw, request)

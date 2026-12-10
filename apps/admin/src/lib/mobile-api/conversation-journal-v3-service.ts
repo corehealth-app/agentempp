@@ -172,6 +172,11 @@ function logJournalCause(stage: string, error: unknown) {
     at: stack.map((line) => line.trim().replace(/^at /u, '').slice(0, 160)),
   })
 }
+/** Diagnostic (10/12/2026): every silent close says where it happened. */
+function closeAt(error: MobileApiError, site: string, rpc?: string): MobileApiError {
+  console.warn('[mobile-flow] conversation_journal_closed_at', { site, code: error.code, rpc: rpc ?? null })
+  return error
+}
 function unavailable(): MobileApiError {
   return new MobileApiError(
     503,
@@ -291,7 +296,7 @@ export function createConversationJournalV3Service(
               expected.mode !== 'profile' ||
               expected.expectedEpoch !== request.epoch
             ) {
-              closed = changed()
+              closed = closeAt(changed(), 'site_294')
               throw closed
             }
             // This is a fresh actual observation, not a cached/fabricated clinical clock.
@@ -301,7 +306,7 @@ export function createConversationJournalV3Service(
         rpc = async (...parameters: Parameters<ServiceClient['rpc']>) => {
           const [name, rawArgs, rawOptions] = parameters
           if (!readonlyRPCs.has(name)) {
-            closed = unavailable()
+            closed = closeAt(unavailable(), 'site_304', String(name))
             throw closed
           }
           const args = rawArgs === undefined ? undefined : workoutSnapshot(rawArgs),
@@ -310,7 +315,7 @@ export function createConversationJournalV3Service(
             name === 'read_conversation_meal_prepared' &&
             (!args || !('p_user_id' in args) || args.p_user_id !== owner)
           ) {
-            closed = changed()
+            closed = closeAt(changed(), 'site_313')
             throw closed
           }
           await observe()
@@ -339,7 +344,7 @@ export function createConversationJournalV3Service(
         }),
         feedbackV3 = (input: MobileAuthContext, epoch: string) => {
           if (!isDeepStrictEqual(input, who) || epoch !== request.epoch) {
-            closed = changed()
+            closed = closeAt(changed(), 'site_342')
             throw closed
           }
           return createConversationFeedbackPublicComposition(sdk, who, request.epoch, {
@@ -350,7 +355,7 @@ export function createConversationJournalV3Service(
         store = createSupabaseConversationJournalV3Store(sdk, {
           async checkCurrentScope(candidate) {
             if (!isDeepStrictEqual(candidate, { ownerId: owner, epoch: request.epoch })) {
-              closed = changed()
+              closed = closeAt(changed(), 'site_353')
               throw closed
             }
             await observe()
@@ -370,14 +375,14 @@ export function createConversationJournalV3Service(
               async readHistorical(input) {
                 const pinned = workoutSnapshot(input)
                 if (!isDeepStrictEqual(pinned.auth, who)) {
-                  closed = changed()
+                  closed = closeAt(changed(), 'site_373')
                   throw closed
                 }
                 return createSupabaseConversationMealContinuationFeedback(sdk, {
                   clinicalSource: clinical,
                   async checkCurrentScope(candidate) {
                     if (!isDeepStrictEqual(workoutSnapshot(candidate), pinned)) {
-                      closed = changed()
+                      closed = closeAt(changed(), 'site_380')
                       throw closed
                     }
                     await observe()

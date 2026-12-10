@@ -235,8 +235,36 @@ O que sobra em ~9–12 s:
   decisão de segurança, porque muda quando uma sessão revogada é percebida, e
   não foi mexido.
 
-"almocei…" ainda passa pelo roteador de IA, porque o caminho rápido de
-refeição escrita só cobre "comi/bebi".
+"almocei…" passava pelo roteador de IA, porque o caminho rápido de
+refeição escrita só cobria "comi/bebi". Isso foi resolvido na seção abaixo.
+
+### "almocei", "jantei" e "lanchei" no caminho rápido (10/12, tarde)
+
+Commit `66fc421f`. `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE` agora aceita também
+frases que começam com "almocei", "jantei", "lanchei" ou "acabei de
+almoçar/jantar/lanchar". As mesmas travas de "comi" continuam valendo, e o
+roteador só decide que a mensagem é refeição. O leitor de refeição decide de
+novo o que gravar. O horário da refeição é escolhido depois, como no caminho
+pela IA.
+
+A revisão independente achou frases que o atalho pegaria errado, e elas agora
+vão para a IA, também com "comi":
+
+- atividade no infinitivo ou pelo nome ("almocei 1 prato e fui correr");
+- só horário, sem comida ("jantei às 20h");
+- repetição ou brincadeira ("já tinha mandado", "kkk").
+
+Preview `dpl_ATATuY7X5XLp8bK92iE5hcUqXeEd`
+(`agentempp-mobile-bff-staging-epns3sj1x`), mesmas chaves. "almocei 150 g de
+arroz e 120 g de frango grelhado" foi de 12,5 s para **10,6 s**, mesmo com a
+instância fria. A refeição foi gravada aos 5,9 s (antes 7,3 s) e somou as mesmas
+383 kcal. Sobraram duas chamadas de modelo em vez de três.
+
+Problema antigo, que vale nos dois caminhos e **não foi mexido**: no dia de
+hoje, o verbo não escolhe o horário da refeição. `detectExplicitMealType`
+reconhece "jantar", mas não "jantei". Assim, "jantei 2 ovos" mandado às 15h
+cai no horário da rotina, não no jantar. Só nos relatos com "ontem" ou
+"anteontem" o verbo vira horário.
 
 Com a leitura barata, a reutilização de 200 ms de
 `MOBILE_FLOW_FAST_SCOPE_REUSE` começa a valer de fato. Antes, uma checagem

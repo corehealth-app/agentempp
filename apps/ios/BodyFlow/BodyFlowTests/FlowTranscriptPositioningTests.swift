@@ -144,6 +144,40 @@ struct FlowTranscriptPositioningTests {
     #expect(policy.positionAfterViewportChange(from: before, to: expandedComposer) == nil)
   }
 
+  // Simulador 10/12/2026: tirar um alimento (e depois desfazer) encolheu a
+  // conversa e deixou a tela em branco, com o conteúdo inteiro acima.
+  @Test func shrinkingContentPastTheOffsetReturnsToTheRealEnd() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest"]))
+    let before = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 2_400, offset: 1_950, maximumOffset: 1_950)
+    let itemRemoved = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_600, offset: 1_950, maximumOffset: 1_150)
+    #expect(policy.positionAfterViewportChange(from: before, to: itemRemoved) == .latest)
+
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    #expect(policy.positionAfterViewportChange(from: before, to: itemRemoved) == .offset(1_150))
+
+    // A drag past the end (rubber band) is the person's own move.
+    policy.userScrolled()
+    #expect(policy.positionAfterViewportChange(from: before, to: itemRemoved) == nil)
+  }
+
+  @Test func shrinkingContentAboveAnInRangeOffsetStaysWithTheAnchors() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest", "old"]))
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    let before = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 2_400, offset: 600, maximumOffset: 1_950)
+    let collapsed = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_600, offset: 600, maximumOffset: 1_150)
+    #expect(policy.positionAfterViewportChange(from: before, to: collapsed) == nil)
+  }
+
   @Test func viewportGrowthClampsTheOffsetWithoutOverridingAHistoryReplacement() {
     let owner = Owner()
     var policy = FlowTranscriptPositioning()

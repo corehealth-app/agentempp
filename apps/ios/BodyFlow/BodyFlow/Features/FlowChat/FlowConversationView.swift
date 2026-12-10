@@ -372,7 +372,7 @@ struct FlowConversationView: View {
           .foregroundStyle(BodyFlowColor.secondaryText)
           .frame(maxWidth: .infinity)
         // The opening skeleton is swapped out, never kept alive off screen
-        // inside the lazy list.
+        // inside the list.
         if showsOpeningSkeleton {
           FlowHistorySkeleton(
             label: FlowCopy.openingConversation.text(english: english),
@@ -380,8 +380,13 @@ struct FlowConversationView: View {
         } else {
           transcriptRows(
             english: english, earlierMessagesExpanded: $earlierMessagesExpanded, part: .top)
-          // The scroll position anchors are the rows of this lazy list.
-          LazyVStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+          // The scroll position anchors are the rows of this list. It is a
+          // plain VStack on purpose: a LazyVStack measured rows late, its
+          // content height stopped matching where the rows were drawn, and the
+          // transcript came up empty at the bottom (on open, and after an item
+          // was removed) until the person dragged. History arrives in pages of
+          // ten, so laying out every row is cheap.
+          VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
             transcriptRows(
               english: english, earlierMessagesExpanded: $earlierMessagesExpanded, part: .list)
           }

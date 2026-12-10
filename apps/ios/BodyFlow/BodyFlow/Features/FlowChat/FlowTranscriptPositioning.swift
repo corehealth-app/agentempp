@@ -70,6 +70,14 @@ struct FlowTranscriptPositioning {
     from before: Viewport, to after: Viewport,
     composerFocused: Bool = false, historyLoading: Bool = false
   ) -> ViewportPosition? {
+    // Content that shrinks under a settled offset (an item removed, a card
+    // collapsed, rows measured again) leaves the offset past the new end.
+    // The scroll view does not pull it back, so the transcript shows only empty
+    // space until the person drags. Return to the real end.
+    if !userIsMoving, after.height > 0, after.offset - after.maximumOffset > 1 {
+      finishPreservingDraftPosition()
+      return readingEarlier ? .offset(after.maximumOffset) : .latest
+    }
     // Leave history replacement and pagination to the message anchors.
     guard initiallyPositioned, !userIsMoving, before.height > 0, after.height > 0,
       abs(before.contentHeight - after.contentHeight) <= 0.5

@@ -969,10 +969,19 @@ O agente do WhatsApp assumia "moderada" quando a pessoa não dizia
 ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
 
 **Outros achados abertos:**
-- Às vezes a conversa fica em branco (barra de rolagem sem conteúdo). Visto
-  de novo ao abrir o app e logo depois de tirar e de devolver um alimento.
-  Nesses dois casos, rolar para cima mostrou a conversa inteira: a lista
-  fica rolada além do fim quando o conteúdo encolhe. Sem correção ainda.
+- **Resolvido no iOS (10/12):** a conversa ficava em branco (barra de
+  rolagem sem conteúdo) ao abrir o app e logo depois de tirar e de devolver
+  um alimento. Um registro temporário mostrou a rolagem parada no fim certo
+  (4037 de 4037) e a lista dizendo que nenhuma linha estava visível. A causa
+  era a `LazyVStack` que entrou em `0e0a476a`: ela media as linhas tarde, e a
+  altura do conteúdo deixava de bater com o lugar onde as linhas eram
+  desenhadas. A lista voltou a ser um `VStack` comum, como era antes. O
+  histórico vem em páginas de 10, então desenhar todas as linhas custa pouco.
+  Ficou também uma guarda em `FlowTranscriptPositioning`: se o conteúdo
+  encolher e a rolagem passar do fim, ela volta para o fim real (testes em
+  `FlowTranscriptPositioningTests`). Conferido no simulador: três aberturas
+  seguidas, tirar o queijo pela lixeira e desfazer, sem tela em branco. O
+  banco do staging conferiu os dois itens de volta.
 - O texto da C2 às vezes repete o nome do único item e termina com pergunta.
 - Os GETs de acompanhamento ainda podem gerar o comentário da C2 dentro de
   2 minutos (custo dobrado; achado LOW da revisão).

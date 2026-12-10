@@ -337,6 +337,26 @@ function isChatRecordCorrection(
   )
 }
 
+// "Posso trocar o arroz por batata doce?" asks for advice: the model's
+// clarification stays (review of the 10/12/2026 change). Only an order to
+// change a record ("Troca o iogurte natural por iogurte grego") overrides it.
+const SWAP_QUESTION_OPENING =
+  /^(?:e |mas )?(?:posso|pode|podia|poderia|da pra|da para|vale|valeria|se eu|e se|me sugere|sugere|sugira|seria|devo|deveria|melhor|e melhor|qual|quais|como|o que|tem como|faz sentido|compensa)\b/u
+function asksAboutASwap(
+  sources: ReturnType<typeof conversationIntakeDiscourse>['sources'],
+): boolean {
+  return sources.some((source) => {
+    if (source.text === undefined) return false
+    const text = source.text
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/gu, ' ')
+    return text.includes('?') || SWAP_QUESTION_OPENING.test(text)
+  })
+}
+
 function isStandaloneConversationQuestion(text: string): boolean {
   const normalized = text
     .normalize('NFD')
@@ -710,7 +730,8 @@ export function createOpenRouterConversationIntakeRouter(
         if (
           (decision.kind === 'meal.report' ||
             decision.kind === 'workout.report' ||
-            decision.kind === 'clarification_required') &&
+            (decision.kind === 'clarification_required' &&
+              !asksAboutASwap(payload.sources))) &&
           (source.context.media === null || source.context.media.kind === 'audio_note') &&
           isChatRecordCorrection(payload.sources)
         )

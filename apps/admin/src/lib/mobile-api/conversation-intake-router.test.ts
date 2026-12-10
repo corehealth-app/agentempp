@@ -288,6 +288,25 @@ describe('neutral provider routing without performed or nutrition authority', ()
       reason: 'correction_request',
     })
   })
+  it.each([
+    // Review 10/12/2026: advice about a swap is not an order to change a record.
+    'Posso trocar o arroz por batata doce?',
+    'Dá pra substituir o whey por albumina?',
+    'Vale a pena trocar refrigerante por suco?',
+    'Se eu trocar o pão por ovo, fica melhor?',
+    'Me sugere trocar o pão por tapioca no café',
+    'pode trocar o arroz por batata doce na minha dieta',
+  ])('keeps the model\'s clarification for a swap question: %s', async (text) => {
+    const f = setup(
+      JSON.stringify({
+        ...decision,
+        kind: 'clarification_required',
+        reason: 'ambiguous_instruction_or_substitution',
+        question: { field: 'record_kind', text: 'Você quer registrar ou quer uma sugestão de troca?' },
+      }),
+    )
+    expect(await f.router.route(source(text))).toMatchObject({ kind: 'clarification_required' })
+  })
   it('keeps the model\'s clarification when the text is not a correction', async () => {
     const f = setup(
       JSON.stringify({

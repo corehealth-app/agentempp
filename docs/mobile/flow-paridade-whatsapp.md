@@ -1054,6 +1054,31 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     resposta curta ainda diz que não monta cardápio quando é ela que responde
     (só em erro ou tempo esgotado do Flow completo).
 
+- **Teste no iPhone do Eduardo pelo espelhamento (10/12, noite).** Build 108
+  (mesma fonte do app da 106; só mudam o endereço da prévia
+  `dpl_2Edts59QoNFQcLGwrTYJuPQSta1L` e o recibo dela) instalada pelo Wi-Fi.
+  A build 107, feita antes, tinha o recibo da prévia antiga e foi trocada pela
+  108. Na conta do Eduardo:
+  - "Como estou hoje?" foi respondido pelo Flow completo em 17 s, pelo servidor
+    novo.
+  - **Achado (já existia antes da correção, desde 14:51):** toda resposta do
+    Flow repete as respostas de todas as perguntas anteriores do dia ("respondo
+    tudo em ordem"), e cada uma termina com "O Bloco 7.700 é exibido apenas na
+    recomposição corporal." (resposta a uma pergunta antiga). Causa: com a
+    leitura clínica atual, o histórico vai ao modelo só com as mensagens da
+    pessoa e sem as respostas do Flow (`pipeline.ts`, `recentMessages` filtrado
+    por `role === 'user'`, de `5f1af80a`, feito para o modelo não repetir
+    números antigos). O modelo vê perguntas "sem resposta" e responde tudo de
+    novo. **Não corrigido.**
+  - **Cardápio não saiu na conta do Eduardo:** o Flow disse para tentar "quando
+    o servidor estiver estável", sem chamar ferramenta nenhuma (nenhum rascunho
+    criado, sem erro no log). Nessa conta a meta de calorias aparece como
+    "indisponível" (a faixa Hoje também some), embora a mensagem de bom dia
+    tenha mostrado 2.988 kcal. **Causa não investigada.** Na conta QA o
+    cardápio funcionou (ver acima).
+  - Digitar pelo espelhamento embaralha o texto quando é rápido; em partes
+    funciona.
+
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.

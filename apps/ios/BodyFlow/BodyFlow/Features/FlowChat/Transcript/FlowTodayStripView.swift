@@ -82,9 +82,14 @@ struct FlowTodayStripView: View {
         ? AnyLayout(VStackLayout(alignment: .leading, spacing: BodyFlowSpacing.xs))
         : AnyLayout(HStackLayout(spacing: BodyFlowSpacing.md))
       layout {
-        Text(FlowCopy.todayTitle.text(english: english))
-          .font(BodyFlowTypography.headline)
-          .foregroundStyle(BodyFlowColor.color(.textPrimary))
+        // At accessibility sizes the strip stacks; the title is dropped there
+        // so the fixed strip does not take half the screen away from the
+        // conversation. The figures say what they are on their own.
+        if !dynamicType.isAccessibilitySize {
+          Text(FlowCopy.todayTitle.text(english: english))
+            .font(BodyFlowTypography.headline)
+            .foregroundStyle(BodyFlowColor.color(.textPrimary))
+        }
         if let calories = values.calories {
           figure(
             ring: BodyFlowRing(
@@ -113,6 +118,10 @@ struct FlowTodayStripView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    // Fixed chrome above the conversation: like the tab bar, its text stops
+    // growing at the first accessibility size. The day summary it opens keeps
+    // the full size.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .background(BodyFlowColor.color(.backgroundSecondary))
     .accessibilityElement(children: .combine)
     .accessibilityHint(FlowCopy.todayOpenSummary.text(english: english))

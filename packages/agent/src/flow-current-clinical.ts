@@ -19,8 +19,16 @@ export interface FlowClinicalPolicy {
     block: boolean
   }
 }
-export type FlowClinicalToday = Omit<DailyState, 'block_7700'> & {
+/** The day the Flow reads. A workout without an estimated expenditure makes
+ * `exercise_kcal` null (unavailable, never zero) instead of refusing the read
+ * (staging 10/12/2026: the refusal dropped every Flow reply of that day). */
+export type FlowClinicalToday = Omit<
+  DailyState,
+  'block_7700' | 'exercise_kcal' | 'calculation_version'
+> & {
   block_7700: Omit<DailyState['block_7700'], 'target_kcal'> & { target_kcal: number | null }
+  exercise_kcal: number | null
+  calculation_version: DailyState['calculation_version'] | 'bodyflow.daily-state.v4'
 }
 export interface FlowClinicalRead {
   version: 1
@@ -240,6 +248,14 @@ export function flowClinicalFacts(value: Readonly<FlowClinicalRead>): Record<str
     carboidratos_g: t.consumed.carbs_g,
     gorduras_g: t.consumed.fat_g,
     exercicio_kcal: t.exercise_kcal,
+    // A tool result reaches the model without the context's rule lines: say
+    // here that null is unavailable, never zero (staging 10/12/2026).
+    ...(t.exercise_kcal === null
+      ? {
+          exercicio_indisponivel:
+            'Um treino de hoje está sem gasto estimado: o gasto do exercício está indisponível (NULL não é zero). Não diga 0 kcal, não estime o gasto e não calcule o balanço com exercício. O que resta para comida não muda.',
+        }
+      : {}),
     restam_para_comida_kcal: p.hide.calories ? null : t.remaining_food_kcal,
     excedente_de_comida_kcal: p.hide.calories ? null : t.food_excess_kcal,
     balanco_do_dia_kcal: p.hide.balance ? null : t.daily_balance_kcal,

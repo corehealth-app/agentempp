@@ -75,9 +75,13 @@ export function renderFlowDayStatus(
         : `Restam: ${n(today.remaining_food_kcal)} kcal para comida.`,
     )
   lines.push(
-    en
-      ? `Recorded exercise: ${n(today.exercise_kcal)} kcal. This expenditure does not increase the food remaining.`
-      : `Exercício registrado: ${n(today.exercise_kcal)} kcal. Esse gasto não aumenta o que resta para comida.`,
+    today.exercise_kcal === null
+      ? en
+        ? 'Recorded exercise: expenditure unavailable (a workout has no estimated expenditure). It does not increase the food remaining.'
+        : 'Exercício registrado: gasto indisponível (um treino está sem gasto estimado). Ele não aumenta o que resta para comida.'
+      : en
+        ? `Recorded exercise: ${n(today.exercise_kcal)} kcal. This expenditure does not increase the food remaining.`
+        : `Exercício registrado: ${n(today.exercise_kcal)} kcal. Esse gasto não aumenta o que resta para comida.`,
   )
 
   const protein = today.protein_status

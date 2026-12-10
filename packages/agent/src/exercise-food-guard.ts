@@ -24,8 +24,10 @@ export interface ExerciseFoodDay {
   /** The day's target as the Flow context shows it; null when there is none. */
   caloriesTarget: number | null
   caloriesConsumed: number
-  /** Exercise of the day in the database (not what the patient typed). */
-  exerciseCalories: number
+  /** Exercise of the day in the database (not what the patient typed).
+   * Null = a workout of the day has no estimated expenditure (unavailable,
+   * never zero). */
+  exerciseCalories: number | null
   protocol: string | null
 }
 
@@ -366,7 +368,11 @@ export function renderExerciseFoodAnswer(
       ? Math.round(day.caloriesTarget)
       : null
   const consumed = Number.isFinite(day.caloriesConsumed) ? Math.round(day.caloriesConsumed) : 0
-  const exercise = Number.isFinite(day.exerciseCalories) ? Math.round(day.exerciseCalories) : 0
+  const unknownExercise = day.exerciseCalories === null
+  const exercise =
+    day.exerciseCalories !== null && Number.isFinite(day.exerciseCalories)
+      ? Math.round(day.exerciseCalories)
+      : 0
   // Block wording only in recomposição. In ganho de massa / manutenção the
   // workout "stays apart": by the client's rule it is not in the day's
   // balance either (docs/CALCULO-MPP.md §2c). This text uses only the food
@@ -400,8 +406,19 @@ export function renderExerciseFoodAnswer(
     statedCalories != null &&
     Number.isFinite(statedCalories) &&
     Math.round(statedCalories) !== exercise
-  const exerciseSentence =
-    exercise <= 0
+  // A workout without an estimated expenditure: no number is said (never 0),
+  // and the rule is the same — it does not free food.
+  const unknownDoesNot =
+    food == null || food < 0
+      ? 'não entra no que resta para comida'
+      : food === 0
+        ? 'não libera mais comida'
+        : 'não apaga esse excedente'
+  const exerciseSentence = unknownExercise
+    ? recomp
+      ? `O treino registrado hoje está sem gasto estimado. Ele acelera o bloco de 7.700 kcal, mas ${unknownDoesNot}.`
+      : `O treino registrado hoje está sem gasto estimado. Ele fica à parte e ${unknownDoesNot}.`
+    : exercise <= 0
       ? NO_WORKOUT_STORED
       : statedAnotherNumber
         ? `${storedSentence} ${STORED_VALUE_NOTE}`

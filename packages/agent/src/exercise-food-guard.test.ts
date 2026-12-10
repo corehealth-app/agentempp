@@ -1115,7 +1115,7 @@ describe('renderExerciseFoodAnswer', () => {
 
   it('the block is named only in recomposição, and only when a workout is stored', () => {
     for (const [, day, expected] of variants) {
-      if (day.protocol === 'recomposicao' && day.exerciseCalories > 0) {
+      if (day.protocol === 'recomposicao' && (day.exerciseCalories ?? 0) > 0) {
         expect(expected).toContain('o bloco de 7.700 kcal')
       } else {
         expect(expected).not.toContain('7.700')
@@ -1127,7 +1127,7 @@ describe('renderExerciseFoodAnswer', () => {
   it('no workout stored: never speaks as if there were one', () => {
     for (const [, day] of variants) {
       const text = renderExerciseFoodAnswer(day)
-      if (day.exerciseCalories > 0) {
+      if ((day.exerciseCalories ?? 0) > 0) {
         expect(text).not.toContain('Não encontrei treino')
         expect(text).toMatch(/kcal de treino registradas? hoje (?:fica|ficam|acelera|aceleram) /)
       } else {

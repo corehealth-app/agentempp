@@ -14,7 +14,7 @@ import { currentFlowDraftFixture } from './testing/current-flow-draft-fixture'
 import { currentOnboardingWire } from './testing/current-onboarding-fixture'
 import { consentAuth } from './testing/reevaluation-photo-consent-fixture'
 
-function setup(kind: 'healthy' | 'hold' | 'no_plan' = 'healthy') {
+function setup(kind: 'healthy' | 'hold' | 'no_plan' = 'healthy', energy = false) {
   const state = currentOnboardingWire(kind),
     order: string[] = [],
     capture = vi.fn(async (_request: { userId: string; mode: string }) => structuredClone(state)),
@@ -58,6 +58,32 @@ function setup(kind: 'healthy' | 'hold' | 'no_plan' = 'healthy') {
       order.push('today')
       return day
     },
+    ...(energy
+      ? {
+          // A workout without an estimated expenditure (staging 10/12/2026).
+          todayWithEnergy: async () => {
+            order.push('todayWithEnergy')
+            return {
+              ...day,
+              calculation_version: 'bodyflow.daily-state.v4' as const,
+              exercise_kcal: null,
+              exercise_energy: {
+                status: 'unavailable' as const,
+                reason: 'unknown_workout_energy' as const,
+              },
+              daily_balance_kcal: null,
+              daily_balance_reference_kcal: null,
+              daily_balance_includes_exercise: null,
+              daily_balance_energy: {
+                status: 'unavailable' as const,
+                reason: 'unknown_workout_energy' as const,
+              },
+            } as unknown as Awaited<
+              ReturnType<NonNullable<CurrentClinicalReaderSources['todayWithEnergy']>>
+            >
+          },
+        }
+      : {}),
     progress: async () => null,
     plan: async () => ({ training: null, nutrition: [] }),
     trends: async () => {
@@ -96,7 +122,7 @@ function setup(kind: 'healthy' | 'hold' | 'no_plan' = 'healthy') {
   const context: MobileRouteContext = {
     auth: consentAuth,
     request: new Request(
-      'https://performe.test/api/mobile/v1/flow/chat?clinical_policy=current_clinical_v1',
+      `https://performe.test/api/mobile/v1/flow/chat?clinical_policy=current_clinical_v1${energy ? '&day_energy=field_availability_v1' : ''}`,
     ),
     requestId: 'qa',
     supabase: client,
@@ -132,6 +158,21 @@ describe('dormant current Flow clinical composition', () => {
       /safety_revision|health_state|profile_hash|context_hash|signup_generation|calculation_config|reduced_intake/,
     )
     expect(Object.isFrozen(a.profile)).toBe(true)
+  })
+  it('with the day-energy representation, a workout without expenditure reads as null instead of refusing the day', async () => {
+    const s = setup('healthy', true)
+    const a = await s.port.read()
+    expect(s.order).toContain('todayWithEnergy')
+    expect(s.order).not.toContain('today')
+    expect(a.today.exercise_kcal).toBeNull()
+    expect(a.today.daily_balance_kcal).toBeNull()
+    expect(a.today.consumed.calories_kcal).toBe(1000)
+  })
+  it('without it, keeps the legacy day read', async () => {
+    const s = setup('healthy')
+    await s.port.read()
+    expect(s.order).toContain('today')
+    expect(s.order).not.toContain('todayWithEnergy')
   })
   it('requires explicit known representation before any effects', () => {
     const s = setup()

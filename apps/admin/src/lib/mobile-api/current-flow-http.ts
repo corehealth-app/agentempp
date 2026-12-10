@@ -121,6 +121,8 @@ export function createCurrentFlowRoutes(
     // independently gated before and after the operation; no legacy formula port.
     const internal = new URL(url)
     internal.searchParams.set('clinical_policy', 'current_clinical_v1')
+    // Internal only: a workout without expenditure reads as null, not a 409.
+    internal.searchParams.set('day_energy', 'field_availability_v1')
     const internalContext = Object.freeze({
       ...context,
       request: new Request(internal, context.request.clone()),

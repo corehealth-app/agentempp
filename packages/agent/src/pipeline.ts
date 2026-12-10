@@ -859,7 +859,9 @@ interface UserContext {
     protein_g: number
     carbs_g: number
     fat_g: number
-    exercise_calories: number
+    /** Null only in the app's Flow: a workout without an estimated
+     * expenditure (unavailable, never zero). */
+    exercise_calories: number | null
     daily_balance: number | null
     deficit_accumulated: number | null
     day_status: string | null
@@ -1252,7 +1254,8 @@ async function processResolvedMessage(
       {
         caloriesTarget: ctx.dailyTargets.calories_target ?? null,
         caloriesConsumed: ctx.todaySnapshot?.calories_consumed ?? 0,
-        exerciseCalories: ctx.todaySnapshot?.exercise_calories ?? 0,
+        // Null (a workout without expenditure) stays null: never said as 0.
+        exerciseCalories: ctx.todaySnapshot ? ctx.todaySnapshot.exercise_calories : 0,
         protocol: ctx.profile.currentProtocol ?? null,
       },
       statedWorkoutCalories(semanticPatientText),

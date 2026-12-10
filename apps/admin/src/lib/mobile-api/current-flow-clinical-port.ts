@@ -72,7 +72,16 @@ export function createCurrentFlowClinicalPort(
     periodRows = dependencies.periodRows.bind(dependencies)
   const authority = bindCurrentFlowDraftAuthority(dependencies.drafts)
   const model = createModel(client)
-  const today = model.today.bind(model),
+  // With the explicit day-energy representation, a workout without an
+  // estimated expenditure reads as exercise_kcal null instead of a 409
+  // day_energy_client_update_required, which dropped every Flow reply of
+  // that day (staging, 10/12/2026). The Flow says it is unavailable.
+  const energyRead =
+    readClinicalRepresentation(url).dayEnergyCompatible && model.todayWithEnergy
+      ? model.todayWithEnergy.bind(model)
+      : undefined
+  const today = (who: typeof auth, at: string) =>
+      energyRead ? energyRead(who, at) : model.today(who, at),
     progress = model.progress.bind(model),
     preflight = model.preflight.bind(model)
   let initial: Promise<CurrentFlowDraftContext> | undefined

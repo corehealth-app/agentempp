@@ -606,7 +606,11 @@ export function createSupabaseConversationTurnReplies(
         const context: MobileRouteContext = {
           auth,
           supabase: db,
-          request: new Request('https://performe.invalid/?clinical_policy=current_clinical_v1'),
+          // day_energy: a workout without expenditure reads as unavailable
+          // instead of a refusal that sent the turn to the short reply.
+          request: new Request(
+            'https://performe.invalid/?clinical_policy=current_clinical_v1&day_energy=field_availability_v1',
+          ),
           requestId: binding.intake_id,
         }
         const admission = createCurrentClinicalAdmission(

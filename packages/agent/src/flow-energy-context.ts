@@ -83,7 +83,10 @@ export interface FlowEnergyInput {
   /** The target printed in the same context (the day row's, else the profile's). */
   caloriesTarget: number | null | undefined
   caloriesConsumed: number
-  exerciseCalories: number
+  /** Null = a workout of the day has no estimated expenditure: unavailable,
+   * never zero. The food line does not use it; a day balance that subtracts
+   * exercise becomes unavailable too. */
+  exerciseCalories: number | null
   /** Absent/null = the legacy day balance (net, against the target). */
   protocol?: string | null
   /** `ganho_massa_surplus_multiplier` of the loaded calc config. */
@@ -97,7 +100,8 @@ export interface FlowEnergyInput {
 export interface FlowEnergyNumbers {
   target: number | null
   consumed: number
-  exercise: number
+  /** Null = unavailable (a workout without an estimated expenditure). */
+  exercise: number | null
   /** consumed − target, WITHOUT exercise (§2a). Negative = still left to eat. */
   food: number | null
   /** The day's balance of the protocol (§2c). Negative = deficit. */
@@ -116,7 +120,8 @@ export function flowEnergyNumbers(input: FlowEnergyInput): FlowEnergyNumbers {
   const t = input.caloriesTarget
   const target = t != null && Number.isFinite(t) && t > 0 ? t : null
   const consumed = finiteOrZero(input.caloriesConsumed)
-  const exercise = finiteOrZero(input.exerciseCalories)
+  const unknownExercise = input.exerciseCalories === null
+  const exercise = unknownExercise ? 0 : finiteOrZero(input.exerciseCalories as number)
   const day =
     target == null
       ? null
@@ -129,13 +134,16 @@ export function flowEnergyNumbers(input: FlowEnergyInput): FlowEnergyNumbers {
           programmedDeficitKcal: input.programmedDeficitKcal,
           targetMatchesProtocol: input.targetMatchesProtocol,
         })
+  // A balance that subtracts an unknown exercise is unknown, never computed
+  // with 0 (that would understate the day's deficit).
+  const netKnown = day != null && !(unknownExercise && day.includesExercise)
   return {
     target,
     consumed,
-    exercise,
+    exercise: unknownExercise ? null : exercise,
     // `+ 0` turns a rounded -0 into 0, so no line ever prints "-0".
     food: target == null ? null : Math.round(eatingBalance(consumed, target)) + 0,
-    net: day == null ? null : Math.round(day.balance) + 0,
+    net: netKnown ? Math.round(day.balance) + 0 : null,
     reference: day == null ? null : Math.round(day.referenceKcal) + 0,
     netIncludesExercise: day?.includesExercise ?? true,
     netBasis: day?.basis ?? 'target',
@@ -169,7 +177,9 @@ export function flowEnergyContextLines(input: FlowEnergyContextInput): string[] 
   }
   if (input.hasSnapshot) {
     lines.push(
-      `- Exercício hoje: ${n.exercise} kcal queimadas — NÃO aumenta a meta e NÃO entra no que resta para comida`,
+      n.exercise === null
+        ? '- Exercício hoje: gasto indisponível (um treino está sem gasto estimado; não é zero) — NÃO aumenta a meta e NÃO entra no que resta para comida'
+        : `- Exercício hoje: ${n.exercise} kcal queimadas — NÃO aumenta a meta e NÃO entra no que resta para comida`,
     )
     if (n.net != null) {
       // On the day the protocol changed, the legacy number is measured against
@@ -177,6 +187,10 @@ export function flowEnergyContextLines(input: FlowEnergyContextInput): string[] 
       // recomposição wording "déficit programado − este número" would be
       // false there, so that day gets the plain legacy wording.
       lines.push(dayBalanceLine(n, recomp && input.targetMatchesProtocol !== false))
+    } else if (n.exercise === null && n.target != null) {
+      lines.push(
+        '- Balanço calórico de hoje COM exercício: indisponível enquanto um treino estiver sem gasto estimado — não calcule nem estime esse número',
+      )
     }
   }
   // With a food surplus there is no "what is left" to show: the rule points

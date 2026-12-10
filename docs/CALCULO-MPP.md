@@ -662,6 +662,29 @@ Decisão do Eduardo, para ficar igual ao agente do WhatsApp
   `conversation-workout-foundation.test.ts` e
   `conversation-workout-writer.test.ts`.
 
+**Treino sem gasto no Flow do app: indisponível, nunca zero (desde 2026-12-10).**
+Nenhuma fórmula mudou; muda só como o Flow lê e diz o dia.
+- Um treino sem gasto estimado (sem peso no perfil, ou gravado antes da regra
+  "moderada") deixa o gasto do exercício do dia **indisponível**. Antes, a
+  leitura do dia do Flow recusava o dia inteiro (409
+  `day_energy_client_update_required`), e o Flow não respondia nada naquele
+  dia (staging, conta QA).
+- Agora o Flow lê o dia como a tela Hoje (`day_energy=field_availability_v1`):
+  `exercise_kcal` nulo.
+  - A comida não muda: "Restam/Excedente" = consumido − meta, SEM exercício.
+  - O balanço do dia COM exercício fica indisponível quando o protocolo soma o
+    exercício (recomposição e balanço legado).
+  - Em ganho de massa e manutenção o balanço do dia não usa exercício (§2c),
+    então continua.
+- O Flow nunca diz "0 kcal" de exercício nem estima o gasto. Valem o status do
+  dia, a resposta "posso comer mais porque treinei?", o contexto de energia e os
+  fatos das ferramentas (`exercicio_indisponivel`).
+- Onde: `current-flow-clinical-port.ts` (lê `todayWithEnergy`),
+  `flow-energy-context.ts`, `exercise-food-guard.ts`,
+  `flow-day-status-message.ts`, `flow-current-clinical.ts`.
+- Teste: `__golden__/audit-12-10-flow-unknown-workout-energy.test.ts` e
+  `current-flow-clinical-port.test.ts`.
+
 **App, desde 2026-10-04.** No iPhone o tipo é texto livre e a API o passava
 como digitado: "Natação" não é o slug `natacao` e saía pela taxa genérica, sem
 aviso. Agora a API do app, **só para a consulta da taxa**, normaliza o texto

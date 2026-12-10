@@ -121,10 +121,21 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
 
 As chaves de checagem de sessão (`PARALLEL_RECHECK`, `SCOPE_REUSE`,
 `SCOPE_SINGLE_TRIP`) valem para o caminho principal da mensagem: a entrada, o
-roteamento e o registro de refeição. Os serviços filhos que criam a própria
-checagem (por exemplo `conversation-meal-command-service.ts` e o retorno de
-feedback) ainda não recebem essas opções. Passar as opções para eles fica
-para uma próxima etapa.
+roteamento e o registro de refeição.
+
+Desde 10/12 (commit `f799ad36`), os serviços filhos que criam a própria
+checagem também usam a leitura numa ida só (`SCOPE_SINGLE_TRIP`). São eles: o
+registro de refeição (`conversation-meal-command-service.ts`), a composição e a
+apresentação do retorno, e a ponte do retorno original. Eles não recebem
+`PARALLEL_RECHECK` nem `SCOPE_REUSE`; as checagens deles continuam em
+sequência e sem compartilhar resultado.
+
+A porta compartilhada roda dentro da trava do pedido todas as recusas que as
+leituras separadas faziam, na mesma ordem: admin, paciente, estado clínico,
+admin e paciente de novo. Assim, uma recusa vista primeiro num filho que
+engole o próprio erro ainda fecha o pedido inteiro, como antes. Essa garantia
+faltava na primeira versão; a revisão adversarial achou o problema e ele foi
+corrigido antes do commit.
 
 ## A causa principal da lentidão (medida em 10/12/2026)
 
@@ -177,8 +188,8 @@ e as 28 funções chamando a função nova. O preview não mudou (`dpl_9kzr…`,
 Depois da correção, cada `observe_conversation_scope_v1` leva ~35 ms e cada
 `get_mobile_current_clinical_state` ~25 ms, contra ~178 e ~167 ms antes. O que
 sobra: ~6 s de modelo em três chamadas e ~3 s de Auth (123 checagens de
-token). Há também 61 + 61 leituras de `admin_users` e `users` nos serviços
-filhos, que ainda não usam a leitura numa ida só.
+token). Havia também 61 + 61 leituras de `admin_users` e `users` nos serviços
+filhos; isso foi resolvido na seção abaixo.
 
 Risco aceito: um nome de fuso que saia da base de fusos sem mudar a versão do
 servidor continuaria aceito. O cabeçalho da migration diz que a IANA não
@@ -200,6 +211,32 @@ cabeçalho, as permissões e as configurações ficaram iguais. Uma das funçõe
 Ela só funciona quando chamada por uma das 357 funções de permissão própria do
 staging; todas pertencem a `postgres`, o mesmo dono da função nova. O app nunca
 a chama diretamente, e o schema `private` não fica exposto na API.
+
+### Os serviços filhos na leitura numa ida só (10/12, tarde)
+
+Preview `dpl_6sxr…` (`agentempp-mobile-bff-staging-5d0bne8hx`, fonte
+`f799ad36`, mesmas chaves), conta de QA, mesmas mensagens:
+
+| Mensagem | só o fuso | + filhos numa ida | refeição gravada |
+|---|---:|---:|---:|
+| "almocei 150 g de arroz e 120 g de frango grelhado" | 14,2 s | 12,5 s | 7,4 s → 7,3 s |
+| "comi 2 ovos cozidos" (quente) | 11,8 s | 9,4 s | 5,2 s → 4,6 s |
+
+Idas ao banco por refeição: 390 → 247. `admin_users` e `users` caíram de 61
+para 1 cada, e `get_mobile_current_clinical_state` de 33 para 3. As
+`observe_conversation_scope_v1` subiram de 37 para ~63, porque substituem as
+leituras separadas. O cartão da refeição saiu completo, com excedente,
+proteína, bloco e comentário.
+
+O que sobra em ~9–12 s:
+
+- ~6–7 s de modelo, em três chamadas;
+- ~2,7–3,3 s de Auth: 125–129 checagens de token por mensagem. Cortar isso é
+  decisão de segurança, porque muda quando uma sessão revogada é percebida, e
+  não foi mexido.
+
+"almocei…" ainda passa pelo roteador de IA, porque o caminho rápido de
+refeição escrita só cobre "comi/bebi".
 
 Com a leitura barata, a reutilização de 200 ms de
 `MOBILE_FLOW_FAST_SCOPE_REUSE` começa a valer de fato. Antes, uma checagem

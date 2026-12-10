@@ -93,6 +93,25 @@ funcionou:
 
 ## Estado em 10/12/2026
 
+- **Preview `dpl_6sxrRyMw9HVFJ5g2kmjpSGPuujns`**
+  (`agentempp-mobile-bff-staging-5d0bne8hx-…`), fonte `f799ad36` (serviços
+  filhos com a leitura numa ida só), mesmas chaves do `dpl_9kzr…`, gru1, 401
+  sem login; recibos em `~/Library/Caches/performe-qa/bff-filhos-uma-ida/`.
+  Junto com a migration de fusos já aplicada no staging, uma refeição escrita
+  caiu para 12,5 s ("almocei…") e 9,4 s ("comi 2 ovos cozidos", quente),
+  contra 30,5 s e 26,4 s de manhã. Detalhes em `flow-fluidez-servidor.md`.
+  - **Build 100** amarrado a ele, assinatura conferida, em
+    `~/Library/Caches/performe-qa/build100-paridade/`. **Não instalado:** as
+    três tentativas pelo cabo caíram por conexão com o iPhone (CoreDevice 4000,
+    tempo esgotado). Para instalar, com o iPhone desbloqueado e no cabo:
+    `xcrun devicectl device install app --device 00008110-001649510208401E
+    ~/Library/Caches/performe-qa/build100-paridade/PerformeAI-staging-b100.xcarchive/Products/Applications/BodyFlow.app`.
+    Enquanto isso, o iPhone segue com o build 99, que aponta para o
+    `dpl_9kzr…`: ele já ganha a correção de fusos, que está no banco, mas não
+    a dos serviços filhos.
+  - O build marca `dirty_worktree: true` só porque esta documentação estava
+    sendo editada; o código é o do commit `f799ad36`.
+
 - **Preview `dpl_9kzrXyVStWqUB8exd3YvATftMazA`**
   (`agentempp-mobile-bff-staging-47crmtr2e-…`), fonte `50b972db` (o "com"
   vira acompanhamento próprio), mesmas chaves, gru1, 401 sem login; recibos em

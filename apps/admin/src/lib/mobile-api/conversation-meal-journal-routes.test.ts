@@ -90,6 +90,43 @@ describe('read-only authenticated conversation journal GET', () => {
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect((await response.json()).data.schema).toBe('conversation.journal-page.v3')
   })
+  it('passes the split-workout request to journal3 only when asked, and echoes it (W10)', async () => {
+    const f = setup(),
+      read3 = vi.fn().mockResolvedValue({
+        schema: 'conversation.journal-page.v3',
+        mode: 'historical',
+        items: [],
+      }),
+      routes = createConversationMealJournalRoutes(
+        { enabled: () => true, service: f.service, version3Service: () => ({ read: read3 }) },
+        f.runtime,
+      ),
+      asked = await routes.GET(
+        request('?version=3&limit=2', { 'X-Conversation-Workout-Activities': '1' }),
+      ),
+      plain = await routes.GET(request('?version=3&limit=2'))
+    expect(read3).toHaveBeenNthCalledWith(1, journalAuth(), {
+      epoch: writerEpoch,
+      limit: 2,
+      cursor: null,
+      workoutActivities: true,
+    })
+    expect(read3).toHaveBeenNthCalledWith(2, journalAuth(), {
+      epoch: writerEpoch,
+      limit: 2,
+      cursor: null,
+    })
+    expect(asked.headers.get('X-Conversation-Workout-Activities')).toBe('1')
+    expect(plain.headers.get('X-Conversation-Workout-Activities')).toBeNull()
+    for (const r of [asked, plain])
+      expect(r.headers.get('vary')).toBe(
+        'Authorization, X-Conversation-Turns, X-Conversation-Workout-Activities',
+      )
+    const legacy = await routes.GET(
+      request('?version=2', { 'X-Conversation-Workout-Activities': '1' }),
+    )
+    expect(legacy.headers.get('X-Conversation-Workout-Activities')).toBeNull()
+  })
   it('uses actual Auth/entitlement, owner/epoch preconditions and the standard no-store envelope', async () => {
     const f = setup(),
       response = await f.routes.GET(request('?limit=2&cursor=opaque'))

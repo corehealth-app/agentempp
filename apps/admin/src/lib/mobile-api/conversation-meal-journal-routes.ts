@@ -4,6 +4,10 @@ import {
   conversationFeedbackPresentationMobileHeaders,
   negotiateConversationFeedbackPresentation,
 } from './conversation-feedback-presentation-negotiation'
+import {
+  CONVERSATION_JOURNAL_ACTIVITIES_HEADER,
+  conversationJournalActivitiesRequested,
+} from './conversation-journal-activity-origins'
 import { createConversationJournalV3Service } from './conversation-journal-v3-service'
 import { conversationMealCommandsEnabled } from './conversation-meal-command-routes'
 import { createConversationMealJournalService } from './conversation-meal-journal-service'
@@ -83,6 +87,8 @@ export function createConversationMealJournalRoutes(
       ),
       { version, ...input } = query(context.request),
       turns = version === '3' && conversationTurnRepliesRequested(context.request.headers),
+      activities =
+        version === '3' && conversationJournalActivitiesRequested(context.request.headers),
       selected =
         version === '2'
           ? negotiateConversationFeedbackPresentation(context.request.headers)
@@ -106,6 +112,7 @@ export function createConversationMealJournalRoutes(
             epoch,
             ...input,
             ...(turns ? { turnReplies: true } : {}),
+            ...(activities ? { workoutActivities: true } : {}),
           })
         : await (version === '2' ? version2Service : service)(context.supabase).read(
             context.auth,
@@ -129,8 +136,13 @@ export function createConversationMealJournalRoutes(
     }
     return mobileSuccess(value, context.requestId, 200, {
       ...conversationFeedbackPresentationMobileHeaders(selected),
-      ...(version === '3' ? { Vary: `Authorization, ${CONVERSATION_TURNS_HEADER}` } : {}),
+      ...(version === '3'
+        ? {
+            Vary: `Authorization, ${CONVERSATION_TURNS_HEADER}, ${CONVERSATION_JOURNAL_ACTIVITIES_HEADER}`,
+          }
+        : {}),
       ...(turns ? { [CONVERSATION_TURNS_HEADER]: '1' } : {}),
+      ...(activities ? { [CONVERSATION_JOURNAL_ACTIVITIES_HEADER]: '1' } : {}),
     })
   }
   const legacy = createMobileRoute(handler, runtime),

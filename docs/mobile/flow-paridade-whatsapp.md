@@ -524,7 +524,12 @@ quando o servidor responde no formato novo.
   (`mealAddOrCorrectQuestion`), mas ela pergunta ANTES de confirmar um relato,
   e a conversa grava na hora do envio, sem passo de confirmar. Falta decidir
   onde a pergunta entra.
-- **Não feito:** juntar no histórico os treinos extras de uma mesma mensagem
+- **Servidor pronto em 09/12 noite (iOS ainda falta):** o diário v3 diz de qual
+  mensagem vem cada treino extra (`activity_group`), só quando o app manda
+  `X-Conversation-Workout-Activities: 1` no GET do diário; migration
+  `20261210031000_conversation_journal_activity_origins.sql`. Ver
+  `docs/mobile/conversation-workout-multiple-activities.md`, "Parte 3".
+- **Antes:** juntar no histórico os treinos extras de uma mesma mensagem
   (W10). Na hora do envio eles aparecem juntos; ao reabrir o app, o diário
   lista cada treino por comando e não diz qual é extra (`activity.index` fica
   só no comando privado). Precisa de um campo no diário público antes do iOS.

@@ -268,13 +268,12 @@ struct AppShellView: View {
                   conversationModel.acceptedIdentity?.authUserID == UUID(uuidString: sessionOwner.userID) else { return }
             // A verified factual ACK invalidates the official readers. Their
             // independent refresh failure never revokes or repeats that ACK.
+            // Only Today is read again here: History reads its new revision
+            // itself when it is on screen (`MainHistoryView`'s task), so a
+            // record no longer costs a history request nobody is looking at.
             invalidationCenter.record(.registrationConfirmed)
             let todayRevision = invalidationCenter.revision(for: .today)
-            let historyRevision = invalidationCenter.revision(for: .history)
-            Task {
-                await todayViewModel.load(revision: todayRevision)
-                await historyViewModel.load(revision: historyRevision)
-            }
+            Task { await todayViewModel.load(revision: todayRevision) }
         }
         .onChange(of: invalidationCenter.revision(for: .routineList(kind: .supplement))) {
             Task { await localReminders?.refresh() }
@@ -690,7 +689,7 @@ struct AppShellView: View {
     private func rootView(for tab: AppTab) -> some View {
         if navigationLayout == .conversationalPreview {
             candidateRootView(for: tab)
-                .toolbar { candidateSecondaryNavigation }
+                .toolbar { candidateToolbar(for: tab) }
         } else { legacyRootView(for: tab) }
     }
 
@@ -709,11 +708,16 @@ struct AppShellView: View {
         case .register:
             TrainingWindowRootView(model: trainingViewModel, plan: planViewModel,
                 revision: invalidationCenter.revision(for: .today), isSelected: selectedTab == .register,
-                execution: sessionOwner.trainingExecution)
+                execution: sessionOwner.trainingExecution,
+                entries: ConversationalDestinations.entries(on: .training,
+                    registrationAvailable: registrationAvailable))
         case .progress:
             ProgressRootView(model: progressViewModel, selectedTab: tabSelection, clinicalFull: clinicalFullModel,
                 journeySocial: sessionOwner.journeySocial,
-                navigationTitle: navigationLayout.title(for: .progress, language: presentationLanguage))
+                navigationTitle: navigationLayout.title(for: .progress, language: presentationLanguage),
+                journeyEntries: ConversationalDestinations.entries(on: .journey,
+                    registrationAvailable: registrationAvailable),
+                serverLocalDate: todayViewModel.state.presentation.value?.localDate)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("screen.jornada")
         case .profile: legacyRootView(for: .profile)
@@ -724,37 +728,50 @@ struct AppShellView: View {
         conversationModel ?? sessionOwner.flowConversation?.model
     }
 
+    /// The four-tab top bar: Profile on every root and, on Flow, the day
+    /// summary. The former "Mais" menu is gone; its entries now live on the
+    /// surfaces listed in `ConversationalDestinations`.
     @ToolbarContentBuilder
-    private var candidateSecondaryNavigation: some ToolbarContent {
+    private func candidateToolbar(for tab: AppTab) -> some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            NavigationLink(value: AppRoute.legacyRoot(.profile)) {
-                Label(presentationLanguage == .englishUnitedStates ? "Profile" : "Perfil", systemImage: "person.crop.circle")
+            if tab == .today {
+                ForEach(ConversationalDestinations.entries(on: .flowToolbar)) { candidateToolbarLink($0) }
             }
-            .accessibilityIdentifier("navigation.profile")
-            Menu {
-                NavigationLink(value: AppRoute.legacyRoot(.today)) {
-                    Label(presentationLanguage == .englishUnitedStates ? "Day overview" : "Resumo do dia", systemImage: "house")
-                }.accessibilityIdentifier("navigation.overview")
-                NavigationLink(value: AppRoute.legacyRoot(.register)) {
-                    Label(presentationLanguage == .englishUnitedStates ? "Record" : "Registrar", systemImage: "plus.circle")
-                }.accessibilityIdentifier("navigation.registrations")
-                NavigationLink(value: AppRoute.legacyRoot(.plan)) {
-                    Label(presentationLanguage == .englishUnitedStates ? "All plans" : "Todos os planos", systemImage: "list.clipboard")
-                }.accessibilityIdentifier("navigation.plans")
-                NavigationLink(value: AppRoute.content(.library(initialSelection: .all))) {
-                    Label(presentationLanguage == .englishUnitedStates ? "Library" : "Biblioteca", systemImage: "books.vertical")
-                }.accessibilityIdentifier("navigation.library")
-                NavigationLink(value: AppRoute.flowChat) {
-                    Label(presentationLanguage == .englishUnitedStates ? "Earlier conversations" : "Conversas anteriores", systemImage: "bubble.left.and.bubble.right")
-                }.accessibilityIdentifier("navigation.legacy-conversation")
-                NavigationLink(value: AppRoute.mainHistory) {
-                    Label(presentationLanguage == .englishUnitedStates ? "History" : "Histórico", systemImage: "clock.arrow.circlepath")
-                }.accessibilityIdentifier("navigation.history")
-            } label: {
-                Label(presentationLanguage == .englishUnitedStates ? "More" : "Mais", systemImage: "ellipsis.circle")
-            }
-            .accessibilityIdentifier("navigation.secondary-menu")
+            ForEach(ConversationalDestinations.entries(on: .rootToolbar)) { candidateToolbarLink($0) }
         }
+    }
+
+    @ViewBuilder
+    private func candidateToolbarLink(_ entry: ConversationalEntry) -> some View {
+        if case let .push(route) = entry.action {
+            NavigationLink(value: route) {
+                Label(verbatim: entry.title(presentationLanguage), symbol: entry.symbol)
+            }
+            .accessibilityIdentifier(entry.id)
+        }
+    }
+
+    private var registrationAvailable: Bool { dependencies.isRegistrationAvailable }
+
+    /// What Profile shows above its rows in the four-tab navigation: the
+    /// readers the shell already holds, plus the entries that moved in from
+    /// the former "Mais" menu. Nothing is read or computed for it.
+    private var profileOverview: ProfileOverview {
+        ProfileOverview(
+            profile: progressViewModel.profileWeight.state?.presentation.value,
+            progressPolicy: progressViewModel.state.presentation.value?.clinicalPolicy,
+            today: todayViewModel.state.presentation.value,
+            entries: ConversationalDestinations.entries(on: .profile,
+                registrationAvailable: registrationAvailable),
+            // Only `/profile`, and only when nothing was read yet; the
+            // clinical policy comes from `/today`, which the shell holds.
+            loadProfile: { [progressViewModel] in
+                switch progressViewModel.profileWeight.state {
+                case nil, .idle?: await progressViewModel.profileWeight.load()
+                default: break
+                }
+            }
+        )
     }
 
     private var legacyProfileTutorialAction: (@MainActor () -> Void)? {
@@ -820,7 +837,8 @@ struct AppShellView: View {
                 showTutorial: legacyProfileTutorialAction,
                 showsCurrentObjective: currentObjectiveModel != nil,
                 showsBilling: dependencies.billingSessionSource != nil,
-                signOut: signOutWithReminderCleanup
+                signOut: signOutWithReminderCleanup,
+                overview: navigationLayout == .conversationalPreview ? profileOverview : nil
             )
         }
     }
@@ -830,6 +848,17 @@ struct AppShellView: View {
         switch route {
         case let .legacyRoot(tab):
             legacyRootView(for: tab, isSecondary: true)
+        case .daySummary:
+            TodayRootView(
+                model: todayViewModel,
+                recommendations: todayRecommendationsViewModel,
+                mascot: todayMascotViewModel,
+                week: todayWeekViewModel,
+                invalidationCenter: invalidationCenter,
+                showsDemonstrationSummaryLink: false,
+                style: .daySummary(entries: ConversationalDestinations.entries(
+                    on: .daySummary, registrationAvailable: registrationAvailable))
+            )
         case .detail:
             FeatureDetailView(route: route)
         case .mainHistory:

@@ -8,8 +8,6 @@ struct NutritionWindowRootView: View {
   let isSelected: Bool
   @Environment(\.locale) private var locale
   @Environment(\.scenePhase) private var scenePhase
-  private var portuguese: Bool { BodyFlowPresentationLanguage.resolve(locale) == .portugueseBrazil }
-  private func text(_ pt: String, _ en: String) -> String { portuguese ? pt : en }
   private struct LoadKey: Hashable {
     let revision: Int
     let selected: Bool
@@ -20,7 +18,8 @@ struct NutritionWindowRootView: View {
       NutritionWindowContentView(model: model, revision: revision)
     }
     .background(BodyFlowColor.background)
-    .navigationTitle(text("Alimentação", "Nutrition"))
+    .navigationTitle(AppNavigationLayout.conversationalPreview.title(
+      for: .plan, language: BodyFlowPresentationLanguage.resolve(locale)))
     .navigationBarTitleDisplayMode(.inline)
     .accessibilityIdentifier("screen.alimentacao")
     .task(id: LoadKey(revision: revision, selected: isSelected)) {

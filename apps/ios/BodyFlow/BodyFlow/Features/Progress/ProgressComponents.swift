@@ -260,6 +260,27 @@ enum ProgressCopy {
     }
 }
 
+/// What Journey's overview already shows, so the progress content below it
+/// leaves it out: each figure appears once on the screen.
+struct ProgressContentOmission: OptionSet, Sendable {
+    let rawValue: Int
+    static let weight = Self(rawValue: 1 << 0)
+    static let streaks = Self(rawValue: 1 << 1)
+    static let completedBlocks = Self(rawValue: 1 << 2)
+    static let nextReevaluation = Self(rawValue: 1 << 3)
+
+    /// The overview always draws the weight (value, failure or placeholder)
+    /// and the streaks when the progress read answered; the block count and
+    /// the reevaluation only when it has them.
+    static func covered(by journey: JourneyPresentation) -> Self {
+        var omitted: Self = [.weight]
+        if journey.currentStreakText != nil { omitted.insert(.streaks) }
+        if journey.completedBlocksText != nil { omitted.insert(.completedBlocks) }
+        if journey.reevaluationText != nil { omitted.insert(.nextReevaluation) }
+        return omitted
+    }
+}
+
 /// The progress screen: one heading, the patient's body and consistency
 /// figures in one card, the official summary in its own card, achievements
 /// (restart, medals, missions) in a third, and the reference dates as a quiet
@@ -270,6 +291,8 @@ struct ProgressContentView: View {
     @Binding var selectedTab: AppTab
     var profileWeightState: FeatureReadState<ProfileWeightSnapshot>? = nil
     var retryProfileWeight: @MainActor () -> Void = {}
+    /// Figures Journey's overview already shows above this content.
+    var omitted: ProgressContentOmission = []
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -305,16 +328,18 @@ struct ProgressContentView: View {
         BodyFlowCard(surface: .card) {
             VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
                 metricGroup(copy("progress.section.measurements")) {
-                    if let profileWeightState {
-                        ProfileWeightContent(state: profileWeightState, language: language, retryAction: retryProfileWeight)
-                    } else {
-                        metricRow(
-                            copy("progress.metric.current-weight"),
-                            presentation.weightText,
-                            symbol: .weight
-                        )
+                    if !omitted.contains(.weight) {
+                        if let profileWeightState {
+                            ProfileWeightContent(state: profileWeightState, language: language, retryAction: retryProfileWeight)
+                        } else {
+                            metricRow(
+                                copy("progress.metric.current-weight"),
+                                presentation.weightText,
+                                symbol: .weight
+                            )
+                        }
+                        Divider()
                     }
-                    Divider()
                     if let originText = presentation.bodyFatOriginText {
                         VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
                             metricRow(
@@ -328,36 +353,43 @@ struct ProgressContentView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("progress.metric.body-fat")
                     } else {
                         metricRow(
                             copy("progress.metric.body-fat"),
                             presentation.bodyFatText,
                             symbol: .bodyComposition
                         )
+                        .accessibilityIdentifier("progress.metric.body-fat")
                     }
                 }
                 .accessibilityIdentifier("progress.measurements")
 
-                Divider()
-
-                metricGroup(copy("progress.section.consistency")) {
-                    metricRow(
-                        copy("progress.metric.current-streak"),
-                        presentation.currentStreakText,
-                        symbol: .streak
-                    )
+                if !omitted.contains(.streaks) {
                     Divider()
-                    metricRow(
-                        copy("progress.metric.longest-streak"),
-                        presentation.longestStreakText,
-                        symbol: .longestStreak
-                    )
+                    consistencyGroup
                 }
-                .accessibilityIdentifier("progress.consistency")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progress.body")
+    }
+
+    private var consistencyGroup: some View {
+        metricGroup(copy("progress.section.consistency")) {
+            metricRow(
+                copy("progress.metric.current-streak"),
+                presentation.currentStreakText,
+                symbol: .streak
+            )
+            Divider()
+            metricRow(
+                copy("progress.metric.longest-streak"),
+                presentation.longestStreakText,
+                symbol: .longestStreak
+            )
+        }
+        .accessibilityIdentifier("progress.consistency")
     }
 
     // MARK: Card B — official summary
@@ -380,13 +412,15 @@ struct ProgressContentView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(presentation.levelText)
                 if presentation.blockPolicy.showsBlock {
-                    Divider()
-                    metricRow(
-                        copy("progress.metric.completed-blocks"),
-                        presentation.completedBlocksText,
-                        symbol: .completedBlocks
-                    )
-                    .accessibilityIdentifier("progress.metric.completed-blocks")
+                    if !omitted.contains(.completedBlocks) {
+                        Divider()
+                        metricRow(
+                            copy("progress.metric.completed-blocks"),
+                            presentation.completedBlocksText,
+                            symbol: .completedBlocks
+                        )
+                        .accessibilityIdentifier("progress.metric.completed-blocks")
+                    }
                     Divider()
                     metricRow(
                         copy("progress.metric.reported-deficit"),
@@ -525,10 +559,13 @@ struct ProgressContentView: View {
                 title: copy("progress.metric.last-activity"),
                 value: presentation.lastActiveDateText
             )
-            ProgressProvenanceRow(
-                title: copy("progress.metric.next-reevaluation"),
-                value: presentation.nextReevaluationText
-            )
+            if !omitted.contains(.nextReevaluation) {
+                ProgressProvenanceRow(
+                    title: copy("progress.metric.next-reevaluation"),
+                    value: presentation.nextReevaluationText
+                )
+                .accessibilityIdentifier("progress.metric.next-reevaluation")
+            }
             ProgressProvenanceRow(
                 title: copy("progress.metric.updated-at"),
                 value: presentation.updatedAtText

@@ -237,6 +237,22 @@ struct TodayPresentation: Equatable, Sendable {
     }
 }
 
+/// The five-tab first screen (`dashboard`) or the four-tab day summary
+/// opened from Flow (`daySummary`): the same readers and sections, ordered
+/// around what remains of the day, without the Flow/Library shortcuts (Flow
+/// is a tab; the Library moved to Profile).
+enum TodayRootStyle: Equatable, Sendable {
+    case dashboard
+    case daySummary(entries: [ConversationalEntry])
+
+    var isDaySummary: Bool { self != .dashboard }
+
+    var entries: [ConversationalEntry] {
+        if case let .daySummary(entries) = self { return entries }
+        return []
+    }
+}
+
 @MainActor
 struct TodayRootView: View {
     let model: TodayViewModel
@@ -247,6 +263,7 @@ struct TodayRootView: View {
     /// The closing "Resumo do dia" card opens a screen that holds only the
     /// local demonstration notice, so it belongs to the demonstration alone.
     let showsDemonstrationSummaryLink: Bool
+    let style: TodayRootStyle
     /// Absent in previews and unit renders; open meal slots are then inert.
     @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.colorScheme) private var colorScheme
@@ -268,7 +285,8 @@ struct TodayRootView: View {
         mascot: MascotExperienceViewModel? = nil,
         week: TodayWeekViewModel? = nil,
         invalidationCenter: FeatureInvalidationCenter,
-        showsDemonstrationSummaryLink: Bool = true
+        showsDemonstrationSummaryLink: Bool = true,
+        style: TodayRootStyle = .dashboard
     ) {
         self.model = model
         self.recommendations = recommendations
@@ -276,6 +294,7 @@ struct TodayRootView: View {
         self.week = week
         self.invalidationCenter = invalidationCenter
         self.showsDemonstrationSummaryLink = showsDemonstrationSummaryLink
+        self.style = style
     }
 
     /// A real account never reaches the demonstration-only detail screen;
@@ -297,7 +316,7 @@ struct TodayRootView: View {
             // Library remain reachable independently of Today's state. Once
             // the snapshot is shown they move into the scrolling content,
             // after the day summary, instead of occupying a fixed band.
-            if model.state.presentation.value == nil {
+            if model.state.presentation.value == nil, !style.isDaySummary {
                 todayShortcuts
                     .padding(.horizontal, BodyFlowSpacing.md)
                     .padding(.vertical, BodyFlowSpacing.xs)
@@ -309,7 +328,7 @@ struct TodayRootView: View {
 #if DEBUG
         .accessibilityValue(colorScheme == .dark ? "dark" : "light")
 #endif
-        .navigationTitle(copy("tab.today"))
+        .navigationTitle(copy(style.isDaySummary ? "today.day-summary.title" : "tab.today"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: invalidationCenter.revision(for: .today)) {
             let revision = invalidationCenter.revision(for: .today)
@@ -330,7 +349,7 @@ struct TodayRootView: View {
         }
         .toolbar {
             let navigation = TodayRootNavigationPresentation(state: model.state)
-            if let appearance {
+            if let appearance, !style.isDaySummary {
                 ToolbarItem(placement: .topBarLeading) {
                     BodyFlowAppearanceMenu(store: appearance)
                 }
@@ -356,7 +375,7 @@ struct TodayRootView: View {
                     .accessibilityLabel(copy("today.refresh"))
                     .accessibilityIdentifier("today.refresh")
                 }
-            } else if navigation.toolbarRoutes.contains(.mainHistory) {
+            } else if navigation.toolbarRoutes.contains(.mainHistory), !style.isDaySummary {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: AppRoute.mainHistory) {
                         Label(verbatim: copy("today.history.title"), symbol: .history)
@@ -460,11 +479,27 @@ struct TodayRootView: View {
                 )
                 .transition(transition)
             } else if let snapshot = presentation.value {
-                loadedContent(
-                    TodayPresentation(snapshot: snapshot, language: language),
-                    showsStaleBanner: presentation.showsStaleBanner
-                )
-                .transition(transition)
+                if style.isDaySummary {
+                    TodayDaySummaryContent(
+                        presentation: TodayPresentation(snapshot: snapshot, language: language),
+                        showsStaleBanner: presentation.showsStaleBanner,
+                        entries: style.entries,
+                        recommendations: recommendations,
+                        mascot: mascot,
+                        week: week,
+                        invalidationCenter: invalidationCenter,
+                        isRefreshing: refreshCoordinator.isRunning || model.isRefreshing,
+                        retry: retry,
+                        refreshAll: refreshAll
+                    )
+                    .transition(transition)
+                } else {
+                    loadedContent(
+                        TodayPresentation(snapshot: snapshot, language: language),
+                        showsStaleBanner: presentation.showsStaleBanner
+                    )
+                    .transition(transition)
+                }
             }
         }
         .animation(

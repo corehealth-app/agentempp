@@ -45,11 +45,19 @@ struct BodyFlowAppearanceTests {
     }
 
     @MainActor
-    @Test("Real runs default to the clock and remember the choice; demo runs follow the system in memory")
+    @Test("Real runs follow the iPhone until a choice and remember it; demo runs follow the system in memory")
     func store() throws {
         let suite = "appearance-tests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+
+        // Entrega 4: a real account that never chose follows the iPhone; a
+        // stored choice (the clock schedule included) is kept.
+        let fresh = BodyFlowAppearanceStore.make(isDemo: false, defaults: defaults)
+        #expect(fresh.mode == .system && fresh.colorScheme == nil)
+        fresh.mode = .schedule
+        #expect(BodyFlowAppearanceStore.make(isDemo: false, defaults: defaults).mode == .schedule)
+        defaults.removePersistentDomain(forName: suite)
 
         let first = BodyFlowAppearanceStore(defaults: defaults, fallback: .schedule, now: date(12))
         #expect(first.mode == .schedule)

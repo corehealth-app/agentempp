@@ -197,17 +197,21 @@ struct FeatureActionLabel: View {
     let detail: String
     let systemImage: String
     let showsDisclosureIndicator: Bool
+    /// A domain color for the glyph; `nil` keeps the brand accent.
+    let tint: BodyFlowColor.Role?
 
     init(
         title: String,
         detail: String,
         systemImage: String,
-        showsDisclosureIndicator: Bool = true
+        showsDisclosureIndicator: Bool = true,
+        tint: BodyFlowColor.Role? = nil
     ) {
         self.title = title
         self.detail = detail
         self.systemImage = systemImage
         self.showsDisclosureIndicator = showsDisclosureIndicator
+        self.tint = tint
     }
 
     var disclosureSystemImage: String? {
@@ -247,7 +251,7 @@ struct FeatureActionLabel: View {
     private var actionIcon: some View {
         Image(systemName: systemImage)
             .font(BodyFlowTypography.title)
-            .foregroundStyle(BodyFlowColor.accent)
+            .foregroundStyle(tint.map(BodyFlowColor.color) ?? BodyFlowColor.accent)
             .frame(minWidth: BodyFlowSpacing.minimumTapTarget)
             .accessibilityHidden(true)
     }

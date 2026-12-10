@@ -93,6 +93,24 @@ funcionou:
 
 ## Estado em 10/12/2026
 
+- **Preview `dpl_9kzrXyVStWqUB8exd3YvATftMazA`**
+  (`agentempp-mobile-bff-staging-47crmtr2e-…`), fonte `50b972db` (o "com"
+  vira acompanhamento próprio), mesmas chaves, gru1, 401 sem login; recibos em
+  `~/Library/Caches/performe-qa/bff-com-split/`. **Build 99** amarrado a ele,
+  assinatura conferida, instalado no iPhone do Eduardo pelo cabo em 10/12 (a
+  primeira instalação caiu por conexão; a segunda instalou). É o build atual
+  dele; o 98 ficou com a chave morta. Não foi ao TestFlight.
+  - Reteste no simulador: "no cafe da manha comi 2 ovos mexidos e 1 pao
+    frances com manteiga" **registrou** (ovos mexidos 100 g 149 kcal,
+    pão francês 50 g 149,9, manteiga 10 g 72,6 estimada; total 372, conferido
+    no banco). Ainda 26,4 s com a instância quente.
+  - "tomei um cafe com leite" e "tomei uma bebida achocolatada" não travam
+    mais, mas o Flow pede "O que você comeu e em que quantidade?": o modelo
+    marca "um"/"uma" como `other` e a triagem cai em
+    `unaccounted_discourse`. **Próximo conserto** (ainda não feito).
+  - A resposta do Flow depois da refeição saiu robótica ("este registro não
+    gera crédito imediato…").
+  - C4 (adiciono ou corrijo) e W10 (treinos) não foram retestados nesta rodada.
 - **Chave trocada e reteste (10/12, fim da manhã).** O Eduardo trocou
   `PERFORME_OPENROUTER_QA_RC_KEY` (Preview) na Vercel. Preview novo
   **`dpl_LcKKDoM17fJryqD9J7pwwrgKzvQ3`**

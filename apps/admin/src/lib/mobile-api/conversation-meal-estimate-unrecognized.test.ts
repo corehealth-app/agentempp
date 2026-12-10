@@ -36,22 +36,31 @@ const ATTEMPT = '10000000-0000-4000-8000-000000000031'
 const NOT_RECORDED_NAME = 'unqualified_whole_name'
 
 /** Catálogo vazio: nenhum nome é reconhecido pelo catálogo, como no relato. */
-function emptyCatalog(names: string[] = []) {
+function emptyCatalog(names: string[] = [], related: Record<string, string[]> = {}) {
   const rpc = vi.fn(async (_fn: string, args: Record<string, unknown>) => ({
-    data: names
-      .filter((name) => name.toLowerCase() === args.search_term)
-      .map((name, index) => ({
-        id: 900 + index,
-        name_pt: name,
-        category: 'alimento',
-        similarity: 1,
-        kcal_per_100g: 100,
-        protein_g: 10,
-        carbs_g: 10,
-        fat_g: 2,
-        fiber_g: 0,
-        country_code: 'BR',
+    data: [
+      ...names
+        .filter((name) => name.toLowerCase() === args.search_term)
+        .map((name) => ({ name, similarity: 1, kcal: 100 })),
+      // Rows that are not the said name (e.g. its preparations), each with
+      // its own energy so the preparations differ.
+      ...(related[String(args.search_term)] ?? []).map((name, index) => ({
+        name,
+        similarity: 0.7,
+        kcal: 80 + 180 * index,
       })),
+    ].map(({ name, similarity, kcal }, index) => ({
+      id: 900 + index,
+      name_pt: name,
+      category: 'alimento',
+      similarity,
+      kcal_per_100g: kcal,
+      protein_g: 10,
+      carbs_g: 10,
+      fat_g: 2,
+      fiber_g: 0,
+      country_code: 'BR',
+    })),
     error: null,
   }))
   const from = vi.fn(() => {
@@ -200,6 +209,60 @@ async function materialize(text: string, items: Item[], catalog = emptyCatalog()
     confidenceThreshold: 0.6,
   })
 }
+
+/** The same phrase, said in a voice note (`media_transcript`). */
+function voiceNote(text: string, items: Item[]) {
+  const base = phrase(text, items)
+  const command = bindConversationCommand(writerOwner, `cmsg1:${writerCommandId}`, {
+    command_protocol: 'conversation.command.v1',
+    command_id: writerCommandId,
+    kind: 'meal.report',
+    source: {
+      channel: 'media',
+      media_asset_id: VOICE_ASSET,
+      user_action: 'register_consumed_meal',
+    },
+  })
+  const capture = {
+    ...base.capture,
+    context: {
+      ...base.capture.context,
+      input_hash: command.inputHash,
+      source_input: command.command,
+      source_units: ['media_transcript'],
+      source_evidence: { caption: null, transcript: text },
+      media: {
+        asset_id: VOICE_ASSET,
+        kind: 'audio_note',
+        status: 'processed',
+        processed_at: '2026-11-05T01:00:00Z',
+        updated_at: '2026-11-05T01:00:00Z',
+        context_text: null,
+        processing_result: { text, duration: 3.2, language: 'Portuguese' },
+      },
+    },
+  } as unknown as CapturedConversationMealSource
+  const ref = (value: ConversationMealInterpretation['foods'][number]['name']) =>
+    value ? { ...value, unit: 'media_transcript' as const } : null
+  const interpretation: ConversationMealInterpretation = {
+    ...base.interpretation,
+    input_hash: command.inputHash,
+    source_hash: capture.sourceHash,
+    source_units: ['media_transcript'],
+    foods: base.interpretation.foods.map((food) => ({
+      ...food,
+      name: ref(food.name),
+      quantity: ref(food.quantity),
+      unit: ref(food.unit),
+    })),
+    sources: base.interpretation.sources.map((value) => ({
+      ...value,
+      unit: 'media_transcript' as const,
+    })),
+  }
+  return { command, capture, interpretation }
+}
+const VOICE_ASSET = '10000000-0000-4000-8000-000000000077'
 
 const BREAD = 'pão francês com manteiga e 2 fatias de queijo'
 const BREAD_TWO_FOODS: Item[] = [
@@ -473,6 +536,68 @@ describe('W3 with the key on: a recognized neighbour keeps its catalogue line', 
     // Without an estimated input the calculation is returned as is.
     const plain = { inputs: [input(0), input(1)] } as unknown as typeof material
     expect(applyConversationMealNameEstimates(plain, calc)).toBe(calc)
+  })
+})
+
+describe('W3 with the key on: voice note and ambiguous preparation', () => {
+  it('a voice note saying "bebida achocolatada" is estimated like typed text', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { command, capture, interpretation } = voiceNote(DRINK, [{ name: DRINK }])
+    const result = await materializeConversationMealInterpretation(
+      emptyCatalog(),
+      command,
+      capture,
+      interpretation,
+      { confidenceThreshold: 0.6 },
+    )
+    expect(result).toMatchObject({
+      status: 'materialized',
+      inputs: [
+        {
+          calculation_input: { food_name: DRINK, quantity_g: 200 },
+          estimate: 'unrecognized_name',
+          estimate_reason: 'unqualified_whole_name',
+        },
+      ],
+    })
+    // With the key off the same voice note still asks the name.
+    vi.unstubAllEnvs()
+    expect(
+      await materializeConversationMealInterpretation(
+        emptyCatalog(),
+        command,
+        capture,
+        interpretation,
+        { confidenceThreshold: 0.6 },
+      ),
+    ).toMatchObject({ status: 'clarification_required', reason: 'unqualified_whole_name' })
+  })
+
+  it('"batata" with an ambiguous preparation asks the name as before, not a dead end', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const { result, writer } = await register(
+      'batata',
+      [{ name: 'batata' }],
+      emptyCatalog([], { batata: ['batata cozida', 'batata frita'] }),
+    )
+    expect(result).toMatchObject({
+      status: 'not_recorded',
+      reason: 'unqualified_whole_name',
+      foodIndexes: [0],
+    })
+    expect(writer.prepare).not.toHaveBeenCalled()
+    // The name itself was estimated; the question comes from the calculator
+    // line that still needs the preparation, not from the name gate.
+    expect(
+      await materialize(
+        'batata',
+        [{ name: 'batata' }],
+        emptyCatalog([], { batata: ['batata cozida', 'batata frita'] }),
+      ),
+    ).toMatchObject({
+      status: 'materialized',
+      inputs: [{ estimate: 'unrecognized_name', estimate_reason: 'unqualified_whole_name' }],
+    })
   })
 })
 

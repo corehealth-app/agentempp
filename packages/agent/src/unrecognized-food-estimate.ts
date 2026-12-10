@@ -117,8 +117,14 @@ const NOT_A_DRINK = /condensad|\bcreme\b|\bem po\b|soluvel|instantane|em flocos|
 const LEGUME = /^(?:feij(?:ao|oes)|lentilhas?|grao de bico)\b/u
 const UNIT_HEAD = /^(?:ovos?|pao|paes|paozinho|bananas?|macas?)\b/u
 // Cru, pó, farinha, tempero e ingrediente: a porção de prato não serve.
+// Seco, frito em palha ou chips, passa, massa crua e instantâneo também: a
+// densidade do catálogo é alta e a porção de prato daria números absurdos.
 const INGREDIENT =
-  /\b(?:crus?|cruas?|em po|po|ralad[oa]s?|farinhas?|farelo|polvilho|amido|fermento|condensad[oa]|creme|xarope|tempero|sal|acucar|adocante|sementes?|granola|aveia|chia|linhaca)\b/u
+  /\b(?:crus?|cruas?|em po|po|ralad[oa]s?|farinhas?|farelo|polvilho|amido|fermento|condensad[oa]|creme|xarope|tempero|sal|acucar|adocante|sementes?|granola|aveia|chia|linhaca|palha|chips|passas?|sec[oa]s?|desidratad[oa]s?|instantane[oa]s?|massa de)\b/u
+/** Pó de bebida que o catálogo costuma guardar como pó: um alimento
+ * reconhecido com esse nome pergunta a quantidade em vez de um copo. */
+const DRINK_POWDER =
+  /^(?:nescau|toddy|achocolatado|cappuccino|capuccino|cafe soluvel|leite em po)\b/u
 const CHOCOLATE_DRINK = /achocolatad|chocolate quente|toddynho|nescau/u
 /** Ingrediente, tempero ou pasta de colher: porção de uma colher (30 g). */
 const SPOON_FOOD =
@@ -127,7 +133,9 @@ export const ESTIMATED_SPOON_PORTION_G = 30
 /** Massa recheada e salada, que a reserva do motor não separa bem
  * ("lasanha" contém "asa" e cairia em frango). */
 const PASTA = /^(?:lasanhas?|nhoques?|raviolis?|capeletti|canelones?|panquecas?)\b/u
-const SALAD = /^saladas?\b/u
+/** Salada de folhas: "salada", "salada verde" ou salada de uma folha. Salada
+ * de frutas, maionese, batata ou caesar segue a categoria do próprio nome. */
+const SALAD = /^saladas?(?: verdes?| de (?:folhas?|alface|rucula|agriao|acelga|couve|espinafre))?$/u
 /** Recipiente dito no nome ("2 copos de suco", "3 colheres de arroz"). */
 const CONTAINER_GRAMS: Readonly<Record<string, number | 'portion'>> = Object.freeze({
   copo: 200,
@@ -212,6 +220,7 @@ function per100gOf(part: string, country: string): Omit<PartEstimate, 'grams' | 
     safeDefault:
       !INGREDIENT.test(words) &&
       !SPOON_FOOD.test(words) &&
+      !DRINK_POWDER.test(words) &&
       (UNIT_HEAD.test(words) ||
         drink ||
         LEGUME.test(words) ||
@@ -397,15 +406,14 @@ export function estimateUnrecognizedConsumedFood(
   if (!(kcal > 0) && !parts.every((part) => part.category === 'bebida_zero')) return null
   // A composed name is shown in grams: "6 fatias" would describe the cheese
   // slices of "2 fatias de queijo" as the whole sandwich.
-  const display =
-    parts.length > 1
-      ? { display_qty: quantityG, display_unit: parts.every((part) => part.drink) ? 'ml' : 'g' }
-      : naturalUnit(name, quantityG)
-  // "doce de leite" is not a drink: never shown in ml.
-  if (display.display_unit === 'ml' && !parts.every((part) => part.drink)) {
-    display.display_qty = quantityG
-    display.display_unit = 'g'
-  }
+  // A drink is shown in ml; "doce de leite" is not a drink, never in ml. A
+  // composed name is shown in grams.
+  const natural = naturalUnit(name, quantityG)
+  const display = parts.every((part) => part.drink)
+    ? { display_qty: quantityG, display_unit: 'ml' }
+    : parts.length > 1 || natural.display_unit === 'ml'
+      ? { display_qty: quantityG, display_unit: 'g' }
+      : natural
   const categories = [...new Set(parts.map((part) => part.label))]
   return {
     food_name: name,

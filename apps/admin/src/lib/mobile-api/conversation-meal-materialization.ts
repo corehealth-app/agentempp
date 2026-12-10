@@ -104,6 +104,10 @@ export interface MaterializedConversationMeal {
      * catalogue row chosen by similarity. Only the original registration sets
      * this, and only with `MOBILE_CONVERSATION_ESTIMATE_UNRECOGNIZED_ENABLED`. */
     estimate?: 'unrecognized_name'
+    /** W3: the reason the name would have been asked before. When the
+     * calculator still cannot price the line (ambiguous preparation), this
+     * outcome is returned so the name question opens as before. */
+    estimate_reason?: 'unqualified_whole_name' | 'ambiguous_source_group'
   }[]
   readonly source_groups: readonly ConversationMealSourceGroup[]
   /** Review hint only. No approved_nutrition or implicit label consent. */
@@ -613,10 +617,13 @@ async function materializeConversationMealCore(
     )
       unavailable()
     const country = owner.country
-    // W3 applies to typed or spoken text only. A linked answer keeps the
+    // W3 applies to typed text and voice notes. A linked answer keeps the
     // original question chain and its stored contract; a photo (with or
     // without caption) keeps its own review.
-    const estimate = estimateUnrecognized && !continuation && !record(context.media)
+    const photo =
+      record(context.media)?.kind === 'conversation_photo' ||
+      (Array.isArray(context.source_units) && context.source_units.includes('vision_items'))
+    const estimate = estimateUnrecognized && !continuation && !photo
     const threshold = z
       .object({ confidenceThreshold: z.number().finite().min(0).max(1) })
       .strict()
@@ -910,6 +917,7 @@ async function materializeConversationMealCore(
       const candidates: Candidate[] = []
       let rule: Rule = 'literal'
       let estimatedName = false
+      let estimatedReason: 'unqualified_whole_name' | 'ambiguous_source_group' | null = null
       if (captionPortion && isDeepStrictEqual(food, captionPortion.food)) {
         const visualConfidence = record(byUnit.get('vision_items')?.visual_items[0])?.confidence
         const confidence =
@@ -1097,6 +1105,12 @@ async function materializeConversationMealCore(
               (qualification === 'unqualified_whole_name' ||
                 qualification === 'ambiguous_source_group') &&
               !isProductCodeFoodName(name)
+            if (
+              estimatedName &&
+              (qualification === 'unqualified_whole_name' ||
+                qualification === 'ambiguous_source_group')
+            )
+              estimatedReason = qualification
             if (qualification !== 'qualified' && !estimatedName)
               return clarify(qualification, [food.index])
             let raw: MealDraftRawItem = { name },
@@ -1201,7 +1215,9 @@ async function materializeConversationMealCore(
           calculation_input: { food_name: candidate.name, quantity_g: candidate.quantity_g },
           candidate,
           source_group_index: groups.length,
-          ...(estimatedName ? { estimate: 'unrecognized_name' as const } : {}),
+          ...(estimatedName && estimatedReason
+            ? { estimate: 'unrecognized_name' as const, estimate_reason: estimatedReason }
+            : {}),
         })
       }
       groups.push({
@@ -1293,6 +1309,33 @@ export function applyConversationMealNameEstimates(
   } catch {
     return unavailable()
   }
+}
+
+/** W3: when the calculator still cannot price a line of an estimated name
+ * (an ambiguous preparation), registration returns the outcome the name had
+ * before W3, so the name question opens instead of a dead end. */
+export function conversationMealEstimateFallback(
+  materialization: MaterializedConversationMeal,
+  calculation: MealCalcResult,
+): { reason: 'unqualified_whole_name' | 'ambiguous_source_group'; food_indexes: number[] } | null {
+  const inputs = materialization.inputs
+  if (!inputs.some((input) => input.estimate === 'unrecognized_name')) return null
+  const indexes =
+    calculation.input_indexes ??
+    (calculation.items.length === inputs.length ? inputs.map((_, i) => [i]) : [])
+  for (const [line, item] of calculation.items.entries()) {
+    if (!item.preparation_options?.length) continue
+    for (const index of indexes[line] ?? []) {
+      const input = inputs[index]
+      if (input?.estimate !== 'unrecognized_name' || !input.estimate_reason) continue
+      const group = materialization.source_groups[input.source_group_index]
+      return {
+        reason: input.estimate_reason,
+        food_indexes: [...(group?.interpretation_food_indexes ?? [])],
+      }
+    }
+  }
+  return null
 }
 
 /** Compose output→expanded input→source group; never zip calculator lines

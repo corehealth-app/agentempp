@@ -48,6 +48,7 @@ import {
 } from './conversation-meal-interpretation-service'
 import {
   applyConversationMealNameEstimates,
+  conversationMealEstimateFallback,
   type MaterializedConversationMeal,
   mapConversationMealCalculationSources,
   materializeConversationMealInterpretation,
@@ -667,6 +668,10 @@ export async function registerPersistedConversationMeal(
       ),
       String(s.context.owner.country),
     )
+    // W3: an estimated name the calculator still cannot price (ambiguous
+    // preparation) asks its name again, as before, instead of a dead end.
+    const fallback = conversationMealEstimateFallback(m, calculation)
+    if (fallback) return notRecorded(command, fallback.reason, fallback.food_indexes)
     const hasUnresolved = !calculation.items.length || calculation.items.some(unresolvedItem)
     const result = hasUnresolved
       ? keepCalculatedPhotoItems(s, m, calculation)

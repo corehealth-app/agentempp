@@ -107,6 +107,51 @@ describe('audit 2026-12-09 — W3 porção padrão quando a pessoa não diz a qu
       expect(defaultFoodPortionGrams(name), name).toBeNull()
   })
 
+  it('palha, chips, passa, massa crua, instantâneo e pó de bebida perguntam', () => {
+    for (const name of [
+      'batata palha',
+      'batata chips',
+      'chips de mandioca',
+      'banana chips',
+      'banana passa',
+      'uva passa',
+      'massa de tapioca',
+      'massa de pizza',
+      'macarrão instantâneo',
+      'nescau',
+      'achocolatado',
+      'cappuccino',
+    ])
+      expect(defaultFoodPortionGrams(name), name).toBeNull()
+    // A bebida pronta continua com um copo.
+    expect(defaultFoodPortionGrams('toddynho')).toBe(200)
+    expect(defaultFoodPortionGrams(CHOCOLATE_DRINK)).toBe(200)
+  })
+
+  it('salada é folhoso só quando é salada de folhas', () => {
+    for (const name of ['salada', 'salada verde', 'salada de alface'])
+      expect(estimateUnrecognizedConsumedFood(name, 30)?.matched_taco_name, name).toBe(
+        '[estimativa vegetal_folhoso]',
+      )
+    for (const name of [
+      'salada de frutas',
+      'salada de maionese',
+      'salada de batata',
+      'salada caesar',
+    ])
+      expect(estimateUnrecognizedConsumedFood(name, 100)?.matched_taco_name, name).not.toBe(
+        '[estimativa vegetal_folhoso]',
+      )
+  })
+
+  it('bebida estimada aparece em ml', () => {
+    for (const name of ['água', 'café', 'água tônica', 'nescau', 'toddynho', CHOCOLATE_DRINK])
+      expect(estimateUnrecognizedConsumedFood(name, 200), name).toMatchObject({
+        display_qty: 200,
+        display_unit: 'ml',
+      })
+  })
+
   it('nome não reconhecido de ingrediente ou pasta recebe uma colher (30 g)', () => {
     for (const name of ['aveia', 'farofa', 'coco ralado', 'cacau em pó', 'creme de leite'])
       expect(estimatedFoodPortionGrams(name), name).toBe(30)

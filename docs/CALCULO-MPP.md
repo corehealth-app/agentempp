@@ -2990,7 +2990,8 @@ app. **Desligada por padrão.** Só o valor exato `true` liga. Desligada, nada
 muda: os testes antigos continuam valendo.
 
 **Onde vale:** só na conversa do app (`mobile_flow`), no registro original de
-um alimento digitado ou falado, sem foto. Não vale para:
+um alimento digitado ou dito em nota de áudio (`media_transcript`). Não vale
+para:
 - foto, com ou sem legenda (a leitura de foto está congelada para o Luan);
 - resposta a uma pergunta já aberta (continuação): segue o fluxo de perguntas;
 - WhatsApp antigo e `calcMealMacros`: não mudam.
@@ -3003,7 +3004,14 @@ Para alimento **reconhecido** (`defaultFoodPortionGrams`), só quando a porção
 segura. Continua perguntando a quantidade quando o nome é:
 - ingrediente, tempero, pó ou pasta (aveia, chia, farofa, sal, açúcar, adoçante,
   coco ralado, cacau em pó, creatina, creme de leite, nutella...);
-- alimento cru ("arroz cru", "macarrão cru"), farinha;
+- alimento cru ("arroz cru", "macarrão cru"), farinha, massa crua ("massa de
+  tapioca", "massa de pizza"), instantâneo ("macarrão instantâneo");
+- seco, desidratado, palha, chips ou passa ("batata palha", "chips de
+  mandioca", "banana chips", "uva passa");
+- pó de bebida ("nescau", "achocolatado", "cappuccino", "café solúvel",
+  "leite em pó"): o catálogo costuma guardar o pó, e um copo de 200 g de pó
+  seria absurdo. A bebida pronta ("toddynho", "bebida achocolatada") mantém o
+  copo;
 - doce, gordura, molho sozinho, oleaginosa;
 - prato sem categoria (cairia no prato genérico de 250 g).
 
@@ -3079,19 +3087,31 @@ registrou consumo."). Agora o item é gravado com estimativa marcada:
   cerveja, vinho, suco) usa a referência de fruta (55 kcal por 100 g), e não o
   prato genérico (150 kcal); "leite condensado" usa doce; lasanha, nhoque,
   ravióli e panqueca usam massa (a reserva leria "lasanha" como frango, por
-  conter "asa"); salada usa folhoso;
+  conter "asa"); salada de folhas ("salada", "salada verde", "salada de
+  alface") usa folhoso; salada de frutas, maionese, batata ou caesar segue a
+  categoria do próprio nome;
+- bebida estimada aparece em ml (água, café, nescau, toddynho...); nome que
+  não é bebida ("doce de leite") nunca aparece em ml;
 - quantidade dita é mantida; só a nutrição é estimada;
 - a linha do calculador para esse item é trocada pela estimativa, e o total é
   a soma das linhas gravadas;
-- nunca 0 kcal: se a estimativa der 0 fora da bebida zero, o envio falha como
-  indisponível (503), não grava.
+- nunca 0 kcal, exceto bebida zero: água, café ou chá sem leite em quantidade
+  pequena podem gravar 0 kcal, que é o valor real. Fora da bebida zero, se a
+  estimativa der 0 o envio falha como indisponível (503) e não grava;
+- se o calculador fundir a linha de um nome estimado com a de outro alimento
+  (por exemplo, "de arroz" com `ambiguous_source_group`, que vira "arroz", e
+  outro "arroz" no mesmo envio), o envio falha como indisponível (503) e não
+  grava, em vez de chutar a divisão. Caso raro, sem pergunta: pendência.
 
 Continua perguntando, mesmo com a chave ligada:
 - correção pessoal ainda em aprendizado (`personal_correction_unproven`);
 - código de produto (SKU, como "rap10"): o motor pede a foto do rótulo e não
   inventa densidade por categoria;
-- preparo ambíguo do calculador ("cozida ou frita?"): a linha mantém a
-  pergunta, como no §9j;
+- preparo ambíguo do calculador ("batata": cozida ou frita?): o calculador
+  não consegue precificar a linha, e um nome estimado volta ao desfecho de
+  antes do W3 (`unqualified_whole_name` ou `ambiguous_source_group`), que abre
+  a pergunta do nome. Não vira `nutrition_unresolved`, que não abre pergunta
+  (`conversationMealEstimateFallback`);
 - contagem sem peso por unidade ("8 guiozas"): `unsupported_quantity`;
 - volume de bebida sem densidade de referência ("bebida achocolatada 300 ml");
 - unidade sem número ("fatia de queijo").

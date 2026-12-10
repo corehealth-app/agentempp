@@ -945,13 +945,18 @@ publicadas a cada correção (a última traz os commits até `2399e62b`).
 | C3 lixeira | "lanchei 1 ovo cozido e 1 fatia de pao integral", depois a lixeira do pão em "Editar item" | **Funciona.** Pede confirmação ("Tirar este alimento? … Dá para desfazer por 5 minutos"); o pão sai do banco e o total cai de 1.361 para 1.323 kcal acima da meta. "Desfazer: devolver o alimento" devolve o pão (15 g, 38 kcal, como linha nova) e o total volta a 1.361. |
 
 **Decidido em 10/12/2026 pelo Eduardo: treino sem intensidade conta como
-moderada no gasto.** Regra em `docs/CALCULO-MPP.md` §2d. O código está pronto e
-testado no Postgres local, com a frase exata do simulador, mas ainda não vale no
-staging. Para valer, falta: (1) publicar a prévia do BFF com a nova conferência
-do servidor; (2) aplicar a migration
-`20261210050000_conversation_workout_default_moderate.sql`. Tem que ser nessa
-ordem: um servidor antigo recusa o gasto quando a intensidade é nula. O texto
-abaixo descreve como era antes.
+moderada no gasto.** Regra em `docs/CALCULO-MPP.md` §2d. Vale no staging desde
+10/12, nesta ordem: primeiro a prévia do BFF `dpl_H5m57FjNxBrfnm7TtB9TKwAGrXWP`
+(fonte `66ee41f6`), que aceita gasto com intensidade nula; depois, com ok do
+Eduardo, a migration `20261210050000_conversation_workout_default_moderate.sql`
+(ensaio com rollback, uma transação, histórico registrado). Prévias mais
+antigas recusam esse gasto: os aparelhos têm que usar a prévia nova.
+Conferido no simulador com a frase exata "fiz 40 min de musculacao e 18 min de
+bike": musculação 40 min com 288 kcal, bicicleta 18 min com 173 kcal,
+intensidade gravada vazia. O card do dia ainda mostrou "Gasto do exercício
+indisponível" porque a conta tinha dois treinos de antes da mudança, sem gasto
+(treinos antigos não mudam, e o dia fica incompleto). O texto abaixo descreve
+como era antes.
 
 **Era pendência de cálculo — treino sem intensidade fica sem gasto.** No staging,
 os 19 treinos da conversa com intensidade ("leve" ou "moderada") têm

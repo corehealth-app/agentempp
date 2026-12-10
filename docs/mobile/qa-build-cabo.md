@@ -93,6 +93,30 @@ funcionou:
 
 ## Estado em 09/12/2026
 
+- Preview da **paridade com as chaves ligadas**, publicado com o ok do
+  Eduardo ("Sim, preparar", 09/12 noite):
+  - Deploy **`dpl_9c4LZ45CDVJa1JHGF26yiU3QDjqY`**
+    (`agentempp-mobile-bff-staging-9sv7y61a8-…`), fonte `42aaf54e` (o
+    servidor é o mesmo de `0c5c4f1c`; o commit só traz o iOS).
+  - Mesmas configurações do preview anterior, mais
+    `MOBILE_CONVERSATION_DAILY_OPENING_ENABLED`,
+    `MOBILE_CONVERSATION_CORRECTION_PROPOSALS`,
+    `MOBILE_CONVERSATION_MEAL_ITEM_REMOVAL_ENABLED`,
+    `MOBILE_CONVERSATION_WORKOUT_ACTIVITIES_ENABLED` e
+    `MOBILE_CONVERSATION_FLOW_AGENT_REPLIES` com `true`.
+    `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED` (C2) continua sem valor: a
+    migration `20261209230000` não foi aplicada.
+  - Resultado: READY, `gru1::gru1`, 401 sem token e com token malformado.
+  - **Build 96** amarrado a ele, fonte `42aaf54e` (o iOS da paridade:
+    três balões, bom dia, vários treinos, correção pelo chat, lixeira,
+    textos simples), assinatura conferida, instalado no iPhone do Eduardo
+    pelo cabo (a primeira tentativa caiu por conexão; a segunda instalou).
+    Não foi ao TestFlight.
+  - Desligar a C3 depois de usada deixa em 503 os grupos cuja última
+    operação foi exclusão (ver `docs/runbook/flow-paridade-chaves.md`). Este
+    preview só serve os builds de cabo amarrados a ele.
+  - Recibos em `~/Library/Caches/performe-qa/bff-paridade-chaves/`.
+
 - Preview da **paridade com o WhatsApp, servidor completo** (C2, C4, C5,
   várias atividades e W11), publicado com o ok do Eduardo:
   - Deploy **`dpl_E9MVpLBKQKyDaLZ6Qq3AMhT93LB7`**

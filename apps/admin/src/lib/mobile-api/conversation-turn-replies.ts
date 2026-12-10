@@ -539,7 +539,17 @@ export function createConversationTurnReplies(
                   }
                 } catch (error) {
                   // Scope, epoch and owner changes are not provider failures.
-                  if (error instanceof MobileApiError) throw error
+                  // A day the Flow cannot represent (a workout without an
+                  // estimated expenditure: 409 day_energy_client_update_required)
+                  // is not a scope change. It used to drop the whole turn and
+                  // leave "Não sei se a mensagem chegou" (staging, 10/12/2026);
+                  // the person now gets the short reply below, which reads the
+                  // day with the explicit energy representation.
+                  if (
+                    error instanceof MobileApiError &&
+                    error.code !== 'day_energy_client_update_required'
+                  )
+                    throw error
                   if (error instanceof Error && /owner/i.test(error.message)) throw error
                   console.warn('[mobile-flow] conversation_turn_flow_agent_unavailable')
                 }

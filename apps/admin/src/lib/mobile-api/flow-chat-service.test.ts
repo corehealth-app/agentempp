@@ -661,6 +661,36 @@ describe('Onda A: a typed question in the conversation is answered by the Flow',
     expect(generate).not.toHaveBeenCalled()
   })
 
+  // Staging 10/12/2026, QA account: "Monta um cardapio para a semana com lista
+  // de compras" on a day with two workouts without expenditure. The Flow's day
+  // read refused with 409 day_energy_client_update_required, the turn failed in
+  // 877 ms and the app showed "Não sei se a mensagem chegou" for good.
+  it('answers with the short reply when the Flow cannot represent the day energy', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { source } = turn('Monta um cardapio para a semana com lista de compras')
+      const generate = vi.fn(async () => 'resposta curta')
+      const replies = createConversationTurnReplies(new FakeMessagesTable(), generate, () => ({
+        reply: vi.fn(async () =>
+          Promise.reject(
+            new MobileApiError(
+              409,
+              'day_energy_client_update_required',
+              'Update the app to view this information',
+            ),
+          ),
+        ),
+      }))
+      const checkScope = vi.fn(async () => undefined)
+      expect((await replies.answer(source, 'question', checkScope)).text).toBe('resposta curta')
+      expect(generate).toHaveBeenCalledOnce()
+      // The scope is still checked before the short reply is kept.
+      expect(checkScope).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it.each([
     'greeting_only',
     'correction_request',

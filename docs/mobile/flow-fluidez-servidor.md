@@ -98,8 +98,9 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   depois.
 - **Precisa da migration antes:** `20261210020000_observe_conversation_scope_v1.sql`.
   Ela só cria a função e foi testada num banco local
-  (`supabase/tests/observe_conversation_scope_v1.sql`). **Ainda não foi
-  aplicada no staging.** Ligar a chave sem ela faz todo registro responder 503.
+  (`supabase/tests/observe_conversation_scope_v1.sql`). Já está aplicada no
+  staging; os previews de 10/12 rodam com a chave ligada. Ligar a chave sem
+  ela faz todo registro responder 503.
 - **Ganho esperado:** de 4 s a 4,5 s por mensagem.
 - **Desligar:** seguro, a qualquer hora. A função pode ficar no banco.
 
@@ -124,6 +125,86 @@ roteamento e o registro de refeição. Os serviços filhos que criam a própria
 checagem (por exemplo `conversation-meal-command-service.ts` e o retorno de
 feedback) ainda não recebem essas opções. Passar as opções para eles fica
 para uma próxima etapa.
+
+## A causa principal da lentidão (medida em 10/12/2026)
+
+Com todas as chaves ligadas, uma refeição escrita ainda levava 26–30 s
+(preview `dpl_9kzr…`, conta de QA, instância quente: 26,4 s e 390 idas ao
+banco). O modelo de IA soma só uns 6 s, em três chamadas de ~2 s. O resto é
+banco:
+
+- 33 `get_mobile_current_clinical_state` (~167 ms cada) e 37
+  `observe_conversation_scope_v1` (~178 ms cada) somam ~12 s. Pelo
+  `pg_stat_statements` do staging, só a execução no banco leva 113 ms e 171 ms
+  em média.
+- Dentro do banco, ~100% desse tempo é a checagem de fuso horário
+  `EXISTS(SELECT 1 FROM pg_timezone_names WHERE name=X)`, que lê a base inteira
+  de fusos do disco a cada chamada: ~49 ms medidos. A leitura do estado clínico
+  faz isso três vezes: nela mesma, em `mobile_reevaluation_context_at` e em
+  `mobile_signup_clinical_safety_at`. A mesma checagem está em outras 25
+  funções do caminho do app: a entrada da mensagem, a gravação e a edição de
+  refeição, o fechamento do dia, o peso, os treinos de força e as rotinas.
+
+**Correção:** `supabase/migrations/20261210040000_timezone_name_cache.sql`.
+Cria `private.timezone_name_exists(X)`, que responde igual à checagem antiga
+a partir de uma cópia da lista de fusos, carimbada com a versão do servidor.
+Se não encontra o nome, ou se a versão mudou, faz a checagem original. As 28
+funções que usam a forma simples passam a chamar essa função. Nada mais muda
+nelas: a guarda confere o md5 de cada corpo antes e depois. As formas com
+JOIN, `COLLATE "C"` ou `lower(name)` ficam como estão: rotinas agendadas,
+aviso de refeição e semana de força.
+
+Ensaio no staging, com tudo desfeito no fim:
+
+- a leitura do estado clínico caiu de ~146 ms para ~3 ms;
+- a função nova deu a mesma resposta da antiga para os 1.196 fusos e para
+  nulo, vazio, maiúsculas, abreviações (`EST`, `BRT`), `UTC+3`, `Factory`,
+  `posixrules` e espaço no fim;
+- o estado clínico saiu idêntico; só muda a hora em que foi lido.
+
+**Aplicada no staging** (`xitugspwfxkcluxvrdeg`) em 10/12, com o ok do
+Eduardo. Ela foi aplicada numa transação junto com o registro em
+`supabase_migrations.schema_migrations`, sem `db push`. Conferido depois: 1.196
+nomes guardados, RLS ligada, `anon` e `authenticated` sem permissão de executar,
+e as 28 funções chamando a função nova. O preview não mudou (`dpl_9kzr…`, fonte
+`50b972db`), porque a melhoria está só no banco.
+
+| Mensagem (conta de QA) | antes | depois | refeição gravada (antes → depois) |
+|---|---:|---:|---:|
+| "almocei 150 g de arroz e 120 g de frango grelhado" (frio) | 30,5 s | 14,2 s | 17,7 s → 7,4 s |
+| "comi 2 ovos cozidos" (quente) | 26,4 s | 11,8 s | 14,6 s → 5,2 s |
+
+Depois da correção, cada `observe_conversation_scope_v1` leva ~35 ms e cada
+`get_mobile_current_clinical_state` ~25 ms, contra ~178 e ~167 ms antes. O que
+sobra: ~6 s de modelo em três chamadas e ~3 s de Auth (123 checagens de
+token). Há também 61 + 61 leituras de `admin_users` e `users` nos serviços
+filhos, que ainda não usam a leitura numa ida só.
+
+Risco aceito: um nome de fuso que saia da base de fusos sem mudar a versão do
+servidor continuaria aceito. O cabeçalho da migration diz que a IANA não
+remove nomes. **Isso está errado**, e o texto foi mantido só porque é o que foi
+aplicado. A IANA já removeu nomes raros: `US/Pacific-New` saiu em 2020b e
+`Canada/East-Saskatchewan` em 2017c. Também ficaria velho se a base de fusos
+do sistema operacional mudasse sem mudar o Postgres, ou se a tabela fosse
+restaurada em outro servidor. Nos três casos só um nome raro e já removido
+passaria. O fuso do paciente vem do app, que manda nomes atuais.
+
+Depois de uma atualização do Postgres no Supabase, a lista guardada passa a ser
+ignorada e a lentidão volta, mas a resposta continua certa. Para recuperar a
+velocidade, rodar de novo `SELECT private.refresh_timezone_name_cache();`.
+
+Revisão adversarial independente (10/12) não achou nada que mude o resultado.
+Ela comparou as 28 funções linha a linha: só as 30 ocorrências mudaram, e o
+cabeçalho, as permissões e as configurações ficaram iguais. Uma das funções,
+`private.routine_user_timezone`, tem permissão direta para o `service_role`.
+Ela só funciona quando chamada por uma das 357 funções de permissão própria do
+staging; todas pertencem a `postgres`, o mesmo dono da função nova. O app nunca
+a chama diretamente, e o schema `private` não fica exposto na API.
+
+Com a leitura barata, a reutilização de 200 ms de
+`MOBILE_FLOW_FAST_SCOPE_REUSE` começa a valer de fato. Antes, uma checagem
+levava mais que os 200 ms contados do seu início, e a reutilização nunca
+acontecia.
 
 ## Ordem sugerida para ligar no staging
 

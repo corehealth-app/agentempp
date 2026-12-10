@@ -47,6 +47,7 @@ import {
   interpretPersistedConversationMeal,
 } from './conversation-meal-interpretation-service'
 import {
+  applyConversationMealNameEstimates,
   type MaterializedConversationMeal,
   mapConversationMealCalculationSources,
   materializeConversationMealInterpretation,
@@ -655,11 +656,16 @@ export async function registerPersistedConversationMeal(
       sourceReader: s.sourceReader,
       auditSink: s.auditSink,
     })
-    const calculation = applyMobilePreparedDishEstimate(
-      structuredClone(initial),
-      inputs,
-      'mobile_app',
-      typeof s.context.owner.locale === 'string' ? s.context.owner.locale : null,
+    // W3: a name the catalogue did not recognize keeps the marked estimate.
+    const calculation = applyConversationMealNameEstimates(
+      m,
+      applyMobilePreparedDishEstimate(
+        structuredClone(initial),
+        inputs,
+        'mobile_app',
+        typeof s.context.owner.locale === 'string' ? s.context.owner.locale : null,
+      ),
+      String(s.context.owner.country),
     )
     const hasUnresolved = !calculation.items.length || calculation.items.some(unresolvedItem)
     const result = hasUnresolved

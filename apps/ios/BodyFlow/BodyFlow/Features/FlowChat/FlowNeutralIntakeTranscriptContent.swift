@@ -370,6 +370,12 @@ struct FlowNeutralIntakeTranscriptContent: View {
       .buttonStyle(BodyFlowButtonStyle(role: .secondary))
       .accessibilityIdentifier("conversation.turn.draft")
     }
+    if let correction = model.turnCorrection(intakeID: intakeID), let conversation {
+      // Reads today's meals first: the match only sees meals already read.
+      Color.clear.frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+        .task(id: intakeID) { await conversation.loadCorrectionCandidates(correction) }
+    }
     if let correction = model.turnCorrection(intakeID: intakeID), let conversation,
       let edit = conversation.correctionEdit(correction)
     {

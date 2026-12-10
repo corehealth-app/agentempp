@@ -1574,6 +1574,40 @@ final class FlowConversationModel {
     }
     return ConversationChatCorrection.edit(candidates, correction: correction)
   }
+  /// C4: today's meal registrations this conversation can see (this
+  /// session's and the history's), of the meal the phrase named when it named
+  /// one, whose current meal the app may read. `correctionEdit` only looks at
+  /// meals already read, and a history card reads its meal only when "Editar
+  /// item" opens, so without this the swap never found the item (simulador
+  /// 10/12/2026: "Troca o iogurte natural por iogurte grego", no "Aplicar").
+  func correctionCandidateCommandIDs(_ correction: ConversationCorrectionProposal) -> [UUID] {
+    guard hasCurrentScope else { return [] }
+    let today = FlowDailyOpening.deviceToday()
+    let mealType = correction.mealType?.rawValue
+    var ids: [UUID] = []
+    for row in (neutralIntake?.savedRows ?? []).reversed() {
+      guard case .meal(let saved) = row.acknowledgement, saved.receipt.localDate == today,
+        mealType == nil || saved.receipt.mealType.rawValue == mealType
+      else { continue }
+      ids.append(row.childID)
+    }
+    for entry in unifiedRows {
+      guard case .meal(let meal)? = entry.record, meal.localDate == today,
+        mealType == nil || meal.mealType == mealType,
+        let id = unifiedMealDetailsCommandID(eventID: entry.eventID)
+      else { continue }
+      ids.append(id)
+    }
+    var seen = Set<UUID>()
+    return ids.filter { seen.insert($0).inserted && canLoadMealDetails(commandID: $0) }
+  }
+  /// Reads (never writes) those meals, at most 12, so the swap can match.
+  func loadCorrectionCandidates(_ correction: ConversationCorrectionProposal) async {
+    for id in correctionCandidateCommandIDs(correction).prefix(12)
+    where currentGroup(commandID: id) == nil && !groupUnavailable(commandID: id) {
+      await loadCurrentGroup(commandID: id)
+    }
+  }
   /// Opens the pencil of that item with the new name already written; the
   /// person still saves it, and only that record changes.
   func applyCorrection(_ edit: ConversationChatCorrection.Edit) async {

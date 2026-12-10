@@ -93,6 +93,31 @@ funcionou:
 
 ## Estado em 10/12/2026
 
+- **Chave trocada e reteste (10/12, fim da manhã).** O Eduardo trocou
+  `PERFORME_OPENROUTER_QA_RC_KEY` (Preview) na Vercel. Preview novo
+  **`dpl_LcKKDoM17fJryqD9J7pwwrgKzvQ3`**
+  (`agentempp-mobile-bff-staging-gs9s28yqw-…`), mesma fonte `de8e0360` e
+  mesmas chaves do `dpl_JGfs…`, gru1, 401 sem login; recibos em
+  `~/Library/Caches/performe-qa/bff-chave-nova/`. A IA voltou a responder.
+  - "comi 2 ovos cozidos" e "almocei 150 g de arroz e 120 g de frango
+    grelhado" registraram; cartão e "Hoje" batem (1.693 − 146 = 1.547 kcal).
+  - **Lento:** 26,4 s e 30,5 s no servidor (instância fria), 407–418 idas ao
+    banco; o modelo só começa aos 8,6–12,7 s e, depois de gravar, mais
+    12–13 s em devolutiva/educação/respostas do Flow (33 leituras do estado
+    clínico). As chaves FAST não mostraram ganho sobre a base de 08/12
+    (20–28 s). Detalhe na nota compartilhada
+    `flow-velocidade-medida-20261210.md`.
+  - **Falhou:** "tomei um cafe com leite" e "no cafe da manha comi 2 ovos
+    mexidos e 1 pao frances com manteiga" → 503 `reference_binding`. Corrigido
+    no servidor (o "com" no meio de um alimento vira acompanhamento próprio;
+    ver `conversation-meal-interpretation-service.md`), ainda sem preview.
+  - **Pendente (decisão):** depois de uma falha do modelo, a mensagem fica
+    marcada "resultado desconhecido" e "Tentar de novo" volta 409 para
+    sempre — regra de nunca pagar duas chamadas. A tela diz "Aguardando a
+    confirmação do registro", o que engana.
+  - **Visto, não corrigido:** "Não consegui carregar o histórico agora" depois
+    de reabrir o app; a área da conversa ficou em branco uma vez antes de
+    enviar.
 - **Teste de ponta a ponta no simulador (10/12, manhã)** contra o
   `dpl_JGfs…`, com uma conta sintética criada pelo próprio cadastro do app
   (credenciais só em `~/Library/Caches/performe-qa/sim-e2e/`, fora do git):

@@ -75,6 +75,53 @@ function joinNamedPreparationSpans(spans: Span[], text: string): Span[] {
   return joined
 }
 
+/** A food run, a bare "com" and another run of the SAME occurrence name two
+ * foods ("café com leite", "pão francês com manteiga"). Joining them would
+ * hand one composite to the estimator, which sizes it by the first food and
+ * drops the addition. Each addition becomes its own occurrence instead, so it
+ * is resolved or estimated on its own. Only a counted or unmeasured food
+ * splits; one with a unit (g, ml, colheres…) keeps the rejection. Only the run after "com" moves: any
+ * later quantity or unit of the first food stays put and the validator still
+ * rejects it ("pão com manteiga 10 g" is ambiguous). "com sal" keeps the join
+ * rule above. Returns the relabeled spans and the new occurrence count. */
+function splitComAdditions(
+  spans: Span[],
+  text: string,
+  count: number,
+): { spans: Span[]; count: number } {
+  const out = spans.map((span) => ({ ...span }))
+  const original = spans.map((span) => span.food_index)
+  for (let i = 2; i < out.length; i++) {
+    const left = out[i - 2],
+      bridge = out[i - 1],
+      right = out[i]
+    if (
+      !left ||
+      !bridge ||
+      !right ||
+      left.kind !== 'food' ||
+      right.kind !== 'food' ||
+      bridge.kind !== 'separator' ||
+      bridge.food_index !== null ||
+      left.food_index === null ||
+      original[i - 2] === null ||
+      original[i - 2] !== original[i] ||
+      // "200 g de arroz com feijão" may weigh the whole dish: a measured
+      // occurrence keeps the old rejection instead of inventing a side portion.
+      spans.some((span, j) => original[j] === original[i - 2] && span.kind === 'unit') ||
+      !/^[ \t]*com[ \t]*$/iu.test(text.slice(bridge.start, bridge.end)) ||
+      text.slice(right.start, right.end).normalize('NFC').toLowerCase() === 'sal'
+    )
+      continue
+    const at = left.food_index + 1
+    for (const [j, span] of out.entries())
+      if (j !== i && span.food_index !== null && span.food_index >= at) span.food_index += 1
+    right.food_index = at
+    count += 1
+  }
+  return { spans: out, count }
+}
+
 /** The strict schema requires exactly the keys this frozen source owns. Its
  * output contains labels, not regenerated words, offsets or food references.
  * The caller must still apply the canonical semantic validator before saving. */
@@ -139,6 +186,7 @@ export function prepareConversationMealSourceLabels(
       )
         return reject('model_envelope')
       const refs = new Map<number, Partial<Record<Role, Ref>>>()
+      let foods: Array<z.infer<typeof schema>['foods'][number]> = wire.foods
       const sources = source.sources.map((s) => {
         const labeled = wire.sources[s.unit] as {
           classification: z.infer<typeof canonicalSource.shape.classification>
@@ -181,7 +229,7 @@ export function prepareConversationMealSourceLabels(
         }
         if (cursor < text.length)
           append({ start: cursor, end: text.length, kind: 'separator', food_index: null })
-        const sourceSpans =
+        const joinedSpans =
           wire.decision === 'reported_meal' &&
           source.sources.length === 1 &&
           s.text !== null &&
@@ -192,11 +240,29 @@ export function prepareConversationMealSourceLabels(
           spans.filter((span) => span.kind === 'unit' && span.food_index === 0).length === 1
             ? joinNamedPreparationSpans(spans, text)
             : spans
+        let sourceSpans = joinedSpans
+        if (
+          wire.decision === 'reported_meal' &&
+          source.sources.length === 1 &&
+          s.text !== null &&
+          wire.foods.length > 0 &&
+          wire.foods.every((food) => food.visual_index === null) &&
+          (labeled.classification === 'reported' || labeled.classification === 'nominal_list')
+        ) {
+          const split = splitComAdditions(joinedSpans, text, wire.foods.length)
+          if (split.count !== foods.length) {
+            sourceSpans = split.spans
+            foods = Array.from({ length: split.count }, (_, index) => ({
+              index,
+              visual_index: null,
+            }))
+          }
+        }
         for (const span of sourceSpans) {
           if (span.food_index === null) continue
           if (
             !['food', 'quantity', 'unit'].includes(span.kind) ||
-            span.food_index >= wire.foods.length
+            span.food_index >= foods.length
           )
             return reject('occurrence_binding')
           const role = span.kind as Role,
@@ -219,7 +285,7 @@ export function prepareConversationMealSourceLabels(
         decision: wire.decision,
         reason: wire.reason,
         sources,
-        foods: wire.foods.map((f) => {
+        foods: foods.map((f) => {
           const group = refs.get(f.index)
           return {
             ...f,

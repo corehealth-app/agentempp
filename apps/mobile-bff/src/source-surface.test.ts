@@ -976,7 +976,7 @@ function certifyStructuredMealHelperT51() {
         ),
       )
       .digest('hex'),
-  ).toBe('f4fa8dfd8f3b4e8a9fb5b295121f1c05522a484df1d9d42eac3513a82a7cdaf6')
+  ).toBe('6a41f668fc77155802521d854fd8883962b1a899ed1e758ddcd48054ec881c8f')
   expect(interpreter.split("import { zodResponseFormat } from 'openai/helpers/zod'")).toHaveLength(
     2,
   )

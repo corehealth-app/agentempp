@@ -2417,3 +2417,175 @@ describe('recovery of a split food name in the exact cuscuz report', () => {
     expect(complete).toHaveBeenCalledTimes(1)
   })
 })
+
+// Teste de ponta a ponta no simulador, 10/12/2026: as duas frases exatas
+// abaixo voltaram 503 com validation_reason "reference_binding" no preview
+// dpl_LcKKDoM17fJryqD9J7pwwrgKzvQ3, e o app ficou em "Aguardando a
+// confirmação do registro". O servidor não guarda a resposta do modelo; os
+// rótulos aqui são a leitura em que "com" vira separator no meio da mesma
+// ocorrência, a única que produz esse motivo nessas frases.
+describe('a bare "com" inside one occurrence splits into its own food (exact simulator reports)', () => {
+  function labelled(input: string, kinds: ReadonlyArray<readonly [string, number | null]>) {
+    const bound = textSource(input)
+    const source = buildConversationMealInterpretationSource(bound.command, bound.capture)
+    const tokens = prepareConversationMealSourceLabels(source).input.sources[0]?.tokens ?? []
+    expect(tokens.map(([, word]) => word)).toEqual(kinds.map(([word]) => word.split('/')[0]))
+    const foods = new Set<number>()
+    const labels = kinds.map(([word, food_index]) => {
+      if (food_index !== null) foods.add(food_index)
+      return { kind: word.split('/')[1] as string, food_index }
+    })
+    const wire = {
+      schema: 'conversation.meal-source-labels.v1',
+      decision: 'reported_meal',
+      reason: 'explicit_report',
+      sources: { command_text: { classification: 'reported', labels } },
+      foods: [...foods].sort().map((index) => ({ index, visual_index: null })),
+    }
+    return { source, wire }
+  }
+  async function interpret(input: string, kinds: ReadonlyArray<readonly [string, number | null]>) {
+    const { source, wire } = labelled(input, kinds)
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const diagnostic = vi.fn()
+    const result = await createOpenRouterConversationMealInterpreter(
+      'synthetic',
+      { complete },
+      diagnostic,
+    ).interpret(source, { attemptId: epoch, remainingMs: 30_000 })
+    expect(complete).toHaveBeenCalledTimes(1)
+    expect(diagnostic).not.toHaveBeenCalled()
+    const slice = (ref: { start: number; end: number } | null | undefined) =>
+      ref ? input.slice(ref.start, ref.end) : null
+    return result.foods.map((food) => [slice(food.name), slice(food.quantity), slice(food.unit)])
+  }
+  async function rejected(input: string, kinds: ReadonlyArray<readonly [string, number | null]>) {
+    const { source, wire } = labelled(input, kinds)
+    await expect(
+      createOpenRouterConversationMealInterpreter('synthetic', {
+        complete: vi.fn().mockResolvedValue(providerResult(wire)),
+      }).interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
+    ).rejects.toMatchObject({ status: 503 })
+  }
+
+  it('"tomei um cafe com leite": cafe keeps "um", leite is its own food', async () => {
+    expect(
+      await interpret('tomei um cafe com leite', [
+        ['tomei/report', null],
+        ['um/quantity', 0],
+        ['cafe/food', 0],
+        ['com/separator', null],
+        ['leite/food', 0],
+      ]),
+    ).toEqual([
+      ['cafe', 'um', null],
+      ['leite', null, null],
+    ])
+  })
+
+  it('"no cafe da manha comi 2 ovos mexidos e 1 pao frances com manteiga": three foods', async () => {
+    expect(
+      await interpret('no cafe da manha comi 2 ovos mexidos e 1 pao frances com manteiga', [
+        ['no/report', null],
+        ['cafe/report', null],
+        ['da/report', null],
+        ['manha/report', null],
+        ['comi/report', null],
+        ['2/quantity', 0],
+        ['ovos/food', 0],
+        ['mexidos/food', 0],
+        ['e/separator', null],
+        ['1/quantity', 1],
+        ['pao/food', 1],
+        ['frances/food', 1],
+        ['com/separator', null],
+        ['manteiga/food', 1],
+      ]),
+    ).toEqual([
+      ['ovos mexidos', '2', null],
+      ['pao frances', '1', null],
+      ['manteiga', null, null],
+    ])
+  })
+
+  it('an addition in the middle shifts the later occurrences', async () => {
+    expect(
+      await interpret('comi 2 ovos com bacon e 1 banana', [
+        ['comi/report', null],
+        ['2/quantity', 0],
+        ['ovos/food', 0],
+        ['com/separator', null],
+        ['bacon/food', 0],
+        ['e/separator', null],
+        ['1/quantity', 1],
+        ['banana/food', 1],
+      ]),
+    ).toEqual([
+      ['ovos', '2', null],
+      ['bacon', null, null],
+      ['banana', '1', null],
+    ])
+  })
+
+  it('a chain of additions becomes one food each', async () => {
+    expect(
+      await interpret('tomei um cafe com leite com acucar', [
+        ['tomei/report', null],
+        ['um/quantity', 0],
+        ['cafe/food', 0],
+        ['com/separator', null],
+        ['leite/food', 0],
+        ['com/separator', null],
+        ['acucar/food', 0],
+      ]),
+    ).toEqual([
+      ['cafe', 'um', null],
+      ['leite', null, null],
+      ['acucar', null, null],
+    ])
+  })
+
+  it('a trailing amount after the addition is still ambiguous and rejected', async () => {
+    await rejected('comi pao com manteiga 10 g', [
+      ['comi/report', null],
+      ['pao/food', 0],
+      ['com/separator', null],
+      ['manteiga/food', 0],
+      ['10/quantity', 0],
+      ['g/unit', 0],
+    ])
+  })
+
+  it('a food measured with a unit keeps the rejection: the amount may weigh the whole dish', async () => {
+    await rejected('almocei 200 g de arroz com feijao', [
+      ['almocei/report', null],
+      ['200/quantity', 0],
+      ['g/unit', 0],
+      ['de/separator', null],
+      ['arroz/food', 0],
+      ['com/separator', null],
+      ['feijao/food', 0],
+    ])
+  })
+
+  it.each(['e', 'sem', 'mas'])('still rejects the same food split across "%s"', async (word) => {
+    await rejected(`tomei um cafe ${word} leite`, [
+      ['tomei/report', null],
+      ['um/quantity', 0],
+      ['cafe/food', 0],
+      [`${word}/separator`, null],
+      ['leite/food', 0],
+    ])
+  })
+
+  it('a second amount bound to the same food is still rejected', async () => {
+    await rejected('tomei um cafe com 1 leite', [
+      ['tomei/report', null],
+      ['um/quantity', 0],
+      ['cafe/food', 0],
+      ['com/separator', null],
+      ['1/quantity', 0],
+      ['leite/food', 0],
+    ])
+  })
+})

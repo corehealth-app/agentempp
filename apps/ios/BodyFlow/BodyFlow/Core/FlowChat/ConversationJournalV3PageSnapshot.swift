@@ -83,6 +83,9 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
     let record: Record?
     let feedback: ConversationFeedbackPresentationSnapshot?
     let turnReply: String?
+    /// W10: which message an extra workout came from. Only present when the
+    /// app asked for it and the server echoed the header; never a pin.
+    var activityGroup: ConversationJournalActivityGroup? = nil
     /// Optional current-policy commentary is never a factual event pin.
     let immutablePin: Data
     let outcomePin: Data
@@ -118,7 +121,10 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
     let values = try o.required("items").array()
     try editCheck(values.count <= 25)
     let turns = ConversationTurnReplySelection.selected(from: decoder)
-    items = try values.map { try Self.entry($0, epoch: epoch, observedAt: observedAt, turns: turns) }
+    let groups = ConversationJournalActivityGroupSelection.selected(from: decoder)
+    items = try values.map {
+      try Self.entry($0, epoch: epoch, observedAt: observedAt, turns: turns, groups: groups)
+    }
     try editCheck(Set(items.map(\.eventID)).count == items.count)
     for (newer, older) in zip(items, items.dropFirst()) {
       try editCheck(Self.precedes(newer, older))
@@ -182,11 +188,17 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
         + "/" + u + ")$", options: .regularExpression) != nil
   }
   private static func entry(
-    _ raw: ConversationMealEditJSON, epoch: UUID, observedAt: String, turns: Bool
+    _ raw: ConversationMealEditJSON, epoch: UUID, observedAt: String, turns: Bool,
+    groups: Bool = false
   ) throws
     -> Entry
   {
-    let o = try raw.object(["event_id", "at", "thread_id", "kind", "lineage", "input", "outcome"])
+    let keys: Set<String> = ["event_id", "at", "thread_id", "kind", "lineage", "input", "outcome"]
+    // W10: the key is accepted only with the echo, and then it is optional.
+    var o = try groups
+      ? raw.object(required: keys, optional: ["activity_group"]) : raw.object(keys)
+    let activityGroup = try o["activity_group"].map(Self.activityGroup)
+    o.removeValue(forKey: "activity_group")
     let id = try o.required("event_id").string()
     let at = try clock(o.required("at"))
     try editCheck(
@@ -231,6 +243,14 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
           && thread == (intake ?? parent ?? command) && lineageKind == "meal.edit")
     }
     let input = try o.required("input").optional { try parseInput($0) }
+    if let activityGroup {
+      // The message (index 0) is the intake; every extra is a workout.
+      if activityGroup.index == 0 {
+        try editCheck(kind == .intake && intake == activityGroup.intakeID)
+      } else {
+        try editCheck(kind == .workout)
+      }
+    }
     if kind == .intake || kind == .workout || kind == .report {
       guard let input else { throw ConversationMealEditInvalid.value }
       switch input {
@@ -319,8 +339,20 @@ struct ConversationJournalV3PageSnapshot: Decodable, Sendable {
       eventID: id, at: at, threadID: thread, kind: kind, lineageKind: lineageKind, intakeID: intake,
       commandID: command, parentCommandID: parent, originEpoch: epoch, input: input, status: status,
       reason: reason, question: question, record: record, feedback: feedback ?? nil, turnReply: answer,
+      activityGroup: activityGroup,
       immutablePin: try ConversationMealEditJSON.object(immutable).data(),
       outcomePin: try ConversationMealEditJSON.object(facts).data())
+  }
+  /// `{intake_id, index, count}`: a UUID, 0 ≤ index < count, 2 ≤ count ≤ 4.
+  private static func activityGroup(_ raw: ConversationMealEditJSON) throws
+    -> ConversationJournalActivityGroup
+  {
+    let o = try raw.object(["intake_id", "index", "count"])
+    let intake = try o.required("intake_id").uuid()
+    let index = try o.required("index").revision()
+    let count = try o.required("count").revision()
+    try editCheck((2...4).contains(count) && index < count)
+    return .init(intakeID: intake, index: index, count: count)
   }
   private static func parseInput(_ raw: ConversationMealEditJSON) throws -> Input {
     switch try raw.member("channel").string() {

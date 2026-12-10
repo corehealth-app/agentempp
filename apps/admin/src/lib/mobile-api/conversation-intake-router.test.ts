@@ -268,6 +268,39 @@ describe('neutral provider routing without performed or nutrition authority', ()
       reason: 'correction_request',
     })
   })
+  it('answers the model\'s "registrar ou sugestão de troca?" with a correction (simulador 10/12/2026)', async () => {
+    // Staging 10/12/2026 17:54: the routing model asked instead of letting
+    // the C4 proposal ("Trocar iogurte natural por iogurte grego?") answer.
+    const f = setup(
+      JSON.stringify({
+        ...decision,
+        kind: 'clarification_required',
+        reason: 'ambiguous_instruction_or_substitution',
+        question: {
+          field: 'record_kind',
+          text: 'Você quer registrar uma refeição que comeu com iogurte grego, ou está pedindo uma sugestão de troca?',
+        },
+      }),
+    )
+    expect(await f.router.route(source('Troca o iogurte natural por iogurte grego'))).toEqual({
+      schema: 'conversation.intake-routing.v1',
+      kind: 'not_reported',
+      reason: 'correction_request',
+    })
+  })
+  it('keeps the model\'s clarification when the text is not a correction', async () => {
+    const f = setup(
+      JSON.stringify({
+        ...decision,
+        kind: 'clarification_required',
+        reason: 'ambiguous_instruction_or_substitution',
+        question: { field: 'record_kind', text: 'Você comeu iogurte grego ou quer uma sugestão?' },
+      }),
+    )
+    expect(await f.router.route(source('iogurte grego é melhor que natural?'))).toMatchObject({
+      kind: 'clarification_required',
+    })
+  })
   it('treats the same correction spoken in an audio note as a correction', async () => {
     const f = setup()
     expect(

@@ -704,9 +704,13 @@ export function createOpenRouterConversationIntakeRouter(
         // replacement food on top (P10-001/002, 16/07/2026). Photos are
         // always a new meal (07/07/2026), so only text and audio count. The
         // provider prompt does not teach this reason: only this narrow check
-        // can turn a report into a correction.
+        // can turn a report into a correction. The model may also ask
+        // "registrar ou sugestão de troca?" for "troca X por Y": the same
+        // narrow check answers that it is a correction (simulador 10/12/2026).
         if (
-          (decision.kind === 'meal.report' || decision.kind === 'workout.report') &&
+          (decision.kind === 'meal.report' ||
+            decision.kind === 'workout.report' ||
+            decision.kind === 'clarification_required') &&
           (source.context.media === null || source.context.media.kind === 'audio_note') &&
           isChatRecordCorrection(payload.sources)
         )

@@ -1069,7 +1069,21 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     pessoa e sem as respostas do Flow (`pipeline.ts`, `recentMessages` filtrado
     por `role === 'user'`, de `5f1af80a`, feito para o modelo não repetir
     números antigos). O modelo vê perguntas "sem resposta" e responde tudo de
-    novo. **Não corrigido.**
+    novo. **Corrigido em 10/12 (`0f5cbe95`):** as respostas do Flow voltam ao
+    histórico com cada número trocado por "#" (`flowClinicalHistoryReply`), e o
+    Flow recebe a regra `FLOW_CLINICAL_HISTORY_RULE` (o que já tem resposta está
+    respondido; não copiar números nem afirmações antigas de meta, fase ou
+    bloco; nunca escrever "#"). Golden
+    `audit-12-10-flow-history-keeps-replies.test.ts` com as frases exatas do
+    dia (falha sem a correção); agente 6.775 testes ok. Revisão independente:
+    sem achado alto; os dois médios (afirmações antigas sem número e o modelo
+    copiar "#") viraram a regra acima. Prévia
+    `dpl_DDtWvWboscySwNYqk8M9VX2Vkqvf`; build 109 instalada pelo Wi-Fi no
+    iPhone. **Conferido no simulador** (conta QA, mesma prévia e mesma
+    configuração da 109): "o que e o bloco 7700?" e depois "quanto de agua devo
+    beber?"; a segunda resposta tratou só da água, sem repetir a anterior e sem
+    "#". **No iPhone não conferi:** o espelhamento não conectou porque o iPhone
+    estava em uso.
   - **Cardápio não saiu na conta do Eduardo:** o Flow disse para tentar "quando
     o servidor estiver estável", sem chamar ferramenta nenhuma (nenhum rascunho
     criado, sem erro no log). Nessa conta a meta de calorias aparece como

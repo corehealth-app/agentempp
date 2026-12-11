@@ -1142,7 +1142,22 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   dieta foi chamado (a meta agora chega até ele), mas a 1ª tentativa devolveu
   JSON inválido (`diet-generator json_parse_error` aos ~55 s) e a 2ª não coube
   no tempo do turno (73,5 s, `conversation_turn_reply_unavailable`). A pessoa
-  viu "Não consegui responder agora". Não corrigido.
+  viu "Não consegui responder agora". **Corrigido em 10/12 (`d652acde`):**
+  antes de descartar a resposta, o gerador tira só as vírgulas que o JSON
+  proíbe (antes de `}`/`]` ou repetidas), fora de textos; o plano continua
+  passando pelo schema e pelas checagens de kcal e proteína. O evento de falha
+  guarda ±30 caracteres em volta do erro. > Cenário exato NÃO reproduzido: o
+  texto gerado não foi guardado; a golden
+  `audit-12-10-flow-weekly-menu-stray-comma.test.ts` usa um plano semanal com
+  as metas do dia e uma vírgula sobrando, que dá a mesma mensagem de erro. A
+  revisão independente lembra que a mesma mensagem também aparece com chave
+  sem aspas ou comentário no JSON; se repetir, o trecho guardado mostra a
+  causa (pendência da audit 2026-12-10). Agente 6.781 testes ok. Prévia
+  `dpl_HG77xFJQ2kPScSWJxiSUpfjqXAUY`; build 110 instalada no iPhone pelo
+  Wi-Fi. **Conferido no simulador** (conta QA, mesma prévia): "monta um
+  cardapio da semana pra mim, sem restricao, como de tudo" → sugestão pronta
+  em 41 s, com "Revisar sugestão". **No iPhone não conferi:** o espelhamento
+  deu "Tempo esgotado" ao conectar.
 
 ## Pendências explícitas
 

@@ -1119,6 +1119,30 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   tem meta só no dia do cadastro (10/12) e também não tem episódio; amanhã
   deve cair no mesmo caso (não conferido). No WhatsApp a meta vinha sempre do
   perfil, na hora do registro (`loadDailyTargets`).
+  **Correção decidida pelo Eduardo em 10/12 ("a academia nova passa a aceitar
+  a ficha antiga"):** migration
+  `20261210070000_mobile_clinical_legacy_profile_daily_target.sql`. Conta do
+  cadastro antigo com fase no perfil e sem episódio recebe, no dia aberto e só
+  se ele estiver sem meta, a meta calculada pelo perfil (a mesma do cadastro do
+  app), com as travas de segurança do cadastro. O recibo continua igual, então
+  nenhum BFF precisa mudar. A regra está em `docs/CALCULO-MPP.md`.
+  Revisão independente: sem achado alto. **Pendência explícita (médio):** no
+  dia em que uma conta dessas fizer a reavaliação (TRANSITION_FULL), o dia já
+  terá a meta do perfil sem origem registrada; se a fórmula antiga for de
+  relatório (`origin = 'report'`), a meta nova pode ficar para o dia seguinte
+  (inferido pela leitura de `clinical-snapshot-calculation.ts`, não testado).
+  **Aplicada no staging em 10/12 21h25** (registrada em
+  `supabase_migrations.schema_migrations`). Antes, testada no staging dentro de
+  transação desfeita. **Conferido no iPhone** (build 109, conta do Eduardo,
+  espelhamento): ao abrir o app, o dia ganhou 2.988 kcal / 144,9 g; a faixa
+  "Hoje" voltou (2.065 kcal restam para comida, 74,5 g de proteína faltam);
+  "Quanto ainda posso comer hoje?" respondeu 2.065 de 2.988 kcal e 70 de
+  144,9 g. **O cardápio da semana ainda falhou**, por outro motivo: o Flow
+  perguntou restrições, e depois de "sem restrição, como de tudo" o gerador de
+  dieta foi chamado (a meta agora chega até ele), mas a 1ª tentativa devolveu
+  JSON inválido (`diet-generator json_parse_error` aos ~55 s) e a 2ª não coube
+  no tempo do turno (73,5 s, `conversation_turn_reply_unavailable`). A pessoa
+  viu "Não consegui responder agora". Não corrigido.
 
 ## Pendências explícitas
 

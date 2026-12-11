@@ -4904,6 +4904,25 @@ efeitos sintéticos; não prova a composição completa das decisões clínicas.
 Faltam os contratos/construtores FULL, gravações finais de comida/treino,
 Hoje/Flow/fechamento, QA restante e revisão única do plano antes de ativar.
 
+**Conta do cadastro antigo: meta do perfil no dia aberto (desde 2026-12-10,
+decisão do Eduardo).** O writer diário só gravava meta para quem tem episódio
+clínico (reavaliação, primeira fase, transição) ou origem de cadastro do app.
+Conta do cadastro antigo (âncora `legacy_transition`) com a fase no perfil
+(`phase_origin = assigned`) não tinha nenhum dos dois: o dia ficava sem meta
+até o fechamento, e a leitura clínica (que só aceita meta gravada no dia)
+mostrava meta, balanço e cardápio indisponíveis. A migration
+`20261210070000_mobile_clinical_legacy_profile_daily_target.sql` grava, nesse
+caso exato, no dia aberto e só se ele ainda não tem meta, a mesma
+`formulaKcal`/`proteinTarget` que o cadastro do app grava (calculada pelo
+perfil, como o WhatsApp fazia em `loadDailyTargets`). Não grava com trava de
+segurança (hold, "sem plano", idade < 18, IMC < 18,5, gordura <= 10%, dado
+faltando), com cálculo travado (fórmula nula), em dia fechado, nem por cima de
+meta existente. O recibo continua `clinical_episode_unavailable` (não há
+aplicação clínica nem origem registrada). A fórmula não muda. Conferido no
+staging dentro de transação desfeita: conta do Eduardo, 2.988 kcal e 144,9 g;
+cálculo travado não grava; segunda tentativa com outro valor não sobrescreve;
+conta com cadastro do app segue `signup_formula`.
+
 ### 11e. Cálculo diário BFF a partir da captura privada
 
 `clinical-snapshot-calculation.ts` seleciona somente os campos consumidos da

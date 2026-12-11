@@ -1097,6 +1097,29 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   - Digitar pelo espelhamento embaralha o texto quando é rápido; em partes
     funciona.
 
+- **Meta "indisponível" na conta do Eduardo (investigado em 10/12, sem
+  correção).** O registro do dia (`daily_snapshots`) de hoje está sem
+  `calories_target`. Em 14 dos 16 dias desde 18/11 foi assim; só 04/12 e 09/12
+  ganharam 2.988 kcal, e só na hora do fechamento (`daily_closer.completed`
+  às 14h48 de 10/12). Durante o dia a leitura clínica aceita só a meta gravada
+  no dia (`calories_source = 'daily_snapshot'`), então a meta, o balanço e o
+  cardápio ficam indisponíveis. A abertura da manhã mostrou 2.988 kcal porque
+  lê a meta calculada, não a gravada.
+  Causa: quem grava a meta do dia é `apply_mobile_clinical_daily`
+  (`clinical-daily-effect.ts`, chamado no registro de refeição e na leitura).
+  Ele foi chamado 691 vezes para essa conta desde 18/11 e respondeu sempre
+  `clinical_episode_unavailable`, porque a conta não tem episódio clínico
+  (`private.mobile_clinical_episode_events` vazio). A fase dela (ganho de
+  massa, cadastro de 27/09) veio do jeito antigo, pelo perfil. O episódio só
+  nasce na reavaliação, na confirmação da primeira fase ou na transição de
+  conta antiga. O cálculo em si está pronto: com o contexto capturado (sem
+  gravar), `calculateClinicalSnapshotTargets` dá APPLICATION, pronto, 2.988
+  kcal. Outra conta antiga (`871b46dd`) está igual: 5 de 5 dias sem meta. A
+  conta com episódio (`074111c6`) tem meta todos os dias. A conta de teste
+  tem meta só no dia do cadastro (10/12) e também não tem episódio; amanhã
+  deve cair no mesmo caso (não conferido). No WhatsApp a meta vinha sempre do
+  perfil, na hora do registro (`loadDailyTargets`).
+
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.

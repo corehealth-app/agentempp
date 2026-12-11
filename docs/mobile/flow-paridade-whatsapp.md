@@ -1082,8 +1082,12 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     iPhone. **Conferido no simulador** (conta QA, mesma prévia e mesma
     configuração da 109): "o que e o bloco 7700?" e depois "quanto de agua devo
     beber?"; a segunda resposta tratou só da água, sem repetir a anterior e sem
-    "#". **No iPhone não conferi:** o espelhamento não conectou porque o iPhone
-    estava em uso.
+    "#". **Conferido no iPhone** (build 109, conta do Eduardo, pelo
+    espelhamento, 10/12 21h10): "O que e o bloco 7700?" e depois "Quanto de agua
+    devo beber?". Cada resposta tratou só da sua pergunta (298 e 471
+    caracteres, cerca de 4,5 s; antes eram 700 a 1.046 caracteres repetindo o
+    dia), sem "#". A resposta do bloco ainda termina com "O Bloco 7.700 é
+    exibido apenas na recomposição corporal.", o que ali é pertinente.
   - **Cardápio não saiu na conta do Eduardo:** o Flow disse para tentar "quando
     o servidor estiver estável", sem chamar ferramenta nenhuma (nenhum rascunho
     criado, sem erro no log). Nessa conta a meta de calorias aparece como

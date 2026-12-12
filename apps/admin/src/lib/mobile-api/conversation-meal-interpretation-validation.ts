@@ -166,6 +166,133 @@ function quantity(text: string): boolean {
 }
 const units =
   /^(?:g|gr|grs|gramas?|grams?|kg|quilos?|kilograms?|ml|mililitros?|milliliters?|l|litros?|liters?|un|und|unidades?|units?|fatias?|slices?|pedacos?|pieces?|porcoes?|porcao|portions?|colheres?(?: de (?:sopa|cha|sobremesa))?|spoons?|tablespoons?|teaspoons?|copos?|cups?|xicaras?|canecas?|medidas?|scoops?|tigelas?)$/u
+type Spans = MealInterpretationModelResult['sources'][number]['spans']
+const weightUnit =
+  /^(?:g|gr|grs|gramas?|grams?|kg|quilos?|kilograms?|ml|mililitros?|milliliters?|l|litros?|liters?)$/u
+const wholeCounts: Readonly<Record<string, number>> = Object.freeze({
+  um: 1,
+  uma: 1,
+  dois: 2,
+  duas: 2,
+  tres: 3,
+  quatro: 4,
+  cinco: 5,
+  seis: 6,
+  sete: 7,
+  oito: 8,
+  nove: 9,
+  dez: 10,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  a: 1,
+  an: 1,
+})
+/** Above one, "N x de P g" may be the weight of each or of all of them ("6
+ * nuggets de 120 g"). It multiplies only a food eaten by the piece whose stated
+ * weight fits ONE piece (grams or ml, at most this much); all else asks. Adult
+ * household sizes, not nutrition data: they only decide between ask and record. */
+const mostPieces = 6
+const heaviestPiece: readonly (readonly [RegExp, number])[] = [
+  [/^(?:latas?|garrafas?)(?: |$)/u, 600],
+  [/^(?:copos?|xicaras?|canecas?)(?: |$)/u, 300],
+  [/^(?:bifes?|bistecas?|files?|hamburguer(?:es)?|postas?|peitos? de frango)(?: |$)/u, 300],
+  [/^(?:iogurtes?|macas?|laranjas?|peras?)(?: |$)/u, 200],
+  [/^bananas?(?: |$)/u, 130],
+  [/^(?:sobrecoxas?|coxas?)(?: |$)/u, 150],
+  [/^(?:tapiocas?|crepiocas?|panquecas?)(?: |$)/u, 100],
+  [/^ovos?(?: |$)/u, 70],
+  [/^pa(?:o|es)(?: (?!de queijo)|$)/u, 60],
+  [/^fatias? pao(?: (?!de queijo)|$)/u, 40],
+]
+function weighsOnePiece(piece: string, amount: string, unit: string): boolean {
+  if (!/^\d+(?:[.,]\d+)?$/u.test(amount)) return false
+  const grams =
+    Number(amount.replace(',', '.')) * (/^(?:kg|quilo|kilo|l$|litro|liter)/u.test(unit) ? 1000 : 1)
+  const most = heaviestPiece.find(([name]) => name.test(piece))?.[1]
+  return most !== undefined && grams <= most
+}
+/** What one weight may cover besides the main food. The calculator divides a
+ * composite's mass evenly, so a fat, nut, sugar or cheese would be counted as
+ * half of the dish: only a side eaten in a similar amount is on the list, and
+ * every other one is asked about. */
+const dishSide =
+  /^(?:sal|agua|arroz(?: (?:branco|integral))?|feijao(?: (?:preto|carioca))?|molho(?: (?:de tomate|vermelho|bolonhesa|a bolonhesa|ao sugo))?|leite(?: (?:integral|desnatado|semidesnatado))?|legumes|verduras?|salada|alface|tomates?|cenouras?|brocolis|batatas?|mandioca|frutas?|bananas?|morangos?|ovos?|atum|frango(?: (?:desfiado|grelhado|cozido))?|carne(?: (?:moida|desfiada))?)$/u
+export function sharesDishWeight(name: string): boolean {
+  return plain(name)
+    .split(/ com /u)
+    .slice(1)
+    .every((side) => dishSide.test(side))
+}
+/** A count left inside a food name ("dois bifes", "um par de bifes"). */
+const countInName =
+  /^(?:meio|meia|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|vinte|trinta|two|three|four|five|(?:um|uma) (?:par|duzia)|par|duzia)(?: |$)/u
+export interface CountedPortion {
+  readonly count: number
+  /** The count said before the name ("1", or "2 fatias"); never referenced by
+   * the food, and kept in the stored spans as the evidence of the multiplier. */
+  readonly countSpans: Spans
+  readonly quantity: Spans[number]
+  readonly unit: Spans[number]
+}
+/** "1 bife grelhado de 120 g", "2 fatias de pão de 30 g": a count, the food and
+ * the weight of EACH unit, all of one occurrence. The food keeps the weight and
+ * its unit; the count multiplies it when the grams are resolved. Only this
+ * literal order reads that way: a comma ("2 bifes, 120 g"), a half, a second
+ * weight, a filling after the weight ("2 tapiocas de 30 g de queijo") or a
+ * weight too big for one piece has another reading: null, and the person is
+ * asked. */
+export function countedPortion(
+  spans: Spans,
+  foodIndex: number,
+  text: string,
+): CountedPortion | null {
+  const own = spans.filter((span) => span.food_index === foodIndex)
+  const shape = own.map((span) => span.kind).join(' ')
+  if (shape !== 'quantity food quantity unit' && shape !== 'quantity unit food quantity unit')
+    return null
+  const countSpans = own.slice(0, own.length - 3)
+  const [name, quantitySpan, unitSpan] = own.slice(-3)
+  const [first, container] = countSpans
+  if (!name || !quantitySpan || !unitSpan || !first) return null
+  const read = (span: Spans[number]) => plain(text.slice(span.start, span.end))
+  const literal = read(first)
+  const count = /^[1-9]\d?$/u.test(literal) ? Number(literal) : (wholeCounts[literal] ?? null)
+  if (
+    count === null ||
+    (container && (!units.test(read(container)) || weightUnit.test(read(container)))) ||
+    !quantity(read(quantitySpan)) ||
+    // "1.200 g" would be read as 1.2 g.
+    /^\d{1,3}\.\d{3}$/u.test(read(quantitySpan)) ||
+    !weightUnit.test(read(unitSpan)) ||
+    !/^\s*(?:(?:de|do|da)\s+)?$/iu.test(text.slice((container ?? first).end, name.start)) ||
+    !/^\s*de\s*$/iu.test(text.slice(name.end, quantitySpan.start)) ||
+    !/^\s*$/u.test(text.slice(quantitySpan.end, unitSpan.start)) ||
+    /^\s*(?:de|do|da|dos|das)(?!\p{L})/iu.test(text.slice(unitSpan.end)) ||
+    !sharesDishWeight(read(name)) ||
+    (count > 1 &&
+      (count > mostPieces ||
+        !weighsOnePiece(
+          container ? `${read(container)} ${read(name)}` : read(name),
+          read(quantitySpan),
+          read(unitSpan),
+        )))
+  )
+    return null
+  return { count, countSpans, quantity: quantitySpan, unit: unitSpan }
+}
+/** The multiplier of a validated food: 1 unless its weight was said per unit. */
+export function countedPortionMultiplier(
+  source: MealInterpretationModelResult['sources'][number] | undefined,
+  food: MealInterpretationModelResult['foods'][number],
+  text: string | null | undefined,
+): number {
+  if (!source || !food.quantity || !text) return 1
+  const portion = countedPortion(source.spans, food.index, text)
+  return portion && portion.quantity.start === food.quantity.start ? portion.count : 1
+}
 function separator(text: string): boolean {
   const words = plain(text)
     .replace(/[\s,;:.!/]+/gu, ' ')
@@ -318,6 +445,13 @@ function trailingPhotoPointerStart(
   return pointer.test(tailText) || boundPhotoPointer.test(tailText) ? report.end : null
 }
 const positives = new Set(['explicit_report', 'nominal_food_list', 'explicit_media_action'])
+/** The refusal that asks: nothing is recorded and the Flow asks what was eaten
+ * and how much. */
+export function unclearMealInterpretation(
+  source: ConversationMealInterpretationSource,
+): MealInterpretationModelResult {
+  return unclear(source)
+}
 function unclear(source: ConversationMealInterpretationSource): MealInterpretationModelResult {
   return freezeInterpretation({
     schema: 'conversation.meal-interpretation.v1',
@@ -515,6 +649,19 @@ export function validateConversationMealInterpretationModel(
         }
       }
     }
+    // The count of "1 bife de 120 g" is the one amount a food does not point
+    // at: materialization reads it back from the spans to multiply the weight.
+    for (const s of result.sources)
+      for (const food of result.foods) {
+        const text = snippet.get(s.unit)?.text
+        if (!text || food.quantity?.unit !== s.unit) continue
+        const portion = countedPortion(s.spans, food.index, text)
+        if (
+          portion?.quantity.start === food.quantity.start &&
+          portion.unit.start === food.unit?.start
+        )
+          for (const span of portion.countSpans) used.add(key(s.unit, span.start, span.end))
+      }
     for (const [k, span] of spans)
       if (span.food_index !== null && !used.has(k)) return reject('reference_binding')
     const spokenText = source.sources[0]?.text
@@ -574,8 +721,42 @@ export function validateConversationMealInterpretationModel(
         visual.size,
         source.reported_day,
       )
-      for (const span of s.spans) {
+      for (const [at, span] of s.spans.entries()) {
         const text = (input.text ?? '').slice(span.start, span.end)
+        // "uma omelete DE 3 ovos", "2 tapiocas DE 30 g de queijo": a lone "de"
+        // between two foods says what the first is made of. Recording both
+        // would count the same ingredient twice, and so would "1 omelete COM 3
+        // ovos".
+        const before = s.spans[at - 1]?.food_index ?? null,
+          after = s.spans[at + 1]?.food_index ?? null
+        const named = (index: number) => {
+          const name = result.foods.find((food) => food.index === index)?.name
+          return name?.unit === s.unit ? plain((input.text ?? '').slice(name.start, name.end)) : ''
+        }
+        if (
+          span.kind === 'separator' &&
+          before !== null &&
+          after !== null &&
+          before !== after &&
+          (/^(?:de|do|da|dos|das)$/u.test(plain(text)) ||
+            (plain(text) === 'com' &&
+              /^(?:omeletes?|fritadas?|crepiocas?|ovos? mexidos?)(?: |$)/u.test(named(before)) &&
+              /^ovos?(?: |$)/u.test(named(after))))
+        )
+          mark('separator')
+        // "dois bifes" labelled as a name, with a weight after it: the count
+        // would be recorded as one. Never drop an amount the person said.
+        if (
+          span.kind === 'food' &&
+          countInName.test(plain(text)) &&
+          result.foods.some(
+            ({ quantity: own }) =>
+              own?.unit === s.unit &&
+              own.start >= span.end &&
+              s.spans.some((q) => q.start === own.start && q.food_index === span.food_index),
+          )
+        )
+          mark('quantity')
         if (leadingContextEnd !== null && span.end <= leadingContextEnd) continue
         if (contextStart !== null && span.start >= contextStart) continue
         if (photoPointerStart !== null && span.start >= photoPointerStart) continue

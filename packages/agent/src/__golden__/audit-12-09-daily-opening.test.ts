@@ -299,3 +299,30 @@ describe('the current clinical policy and the objective decide what is said', ()
     expect(lines(buildDailyOpening(input({ localHour: 21 })).text)[0]).toBe('Boa noite, Roberto!')
   })
 })
+
+/** iPhone, 10/12/2026: "Ontem você consumiu 666 kcal" looked like today's total.
+ * It was yesterday's: on 09/12 eggs + bread (298.9) and chicken + rice (367.1)
+ * closed at 666, and the same two meals sent again on 10/12 made that day 666
+ * too until the apple. The stored opening carries the closed row of 09/12. */
+describe('audit 12-10: yesterday is the closed row of yesterday, never the open day', () => {
+  const closed = yesterday({
+    local_date: '2026-12-09',
+    current_protocol: 'ganho_massa',
+    calories_consumed: 666,
+    calories_target: 2988,
+    daily_balance: -2322,
+  })
+  const day = { localDate: '2026-12-10', today: { calories_kcal: 2988, protein_g: 144.9 } }
+  it('tells the 666 kcal of 09/12 on 10/12', () => {
+    const opening = buildDailyOpening(input({ ...day, yesterday: closed }))
+    expect(lines(opening.text)[1]).toBe('Ontem você consumiu 666 de 2.988 kcal.')
+    expect(opening.facts.yesterday.local_date).toBe('2026-12-09')
+  })
+  it('says nothing about yesterday when the row handed over is the open day', () => {
+    const opening = buildDailyOpening(
+      input({ ...day, yesterday: { ...closed, local_date: '2026-12-10', day_closed: false } }),
+    )
+    expect(opening.text).not.toMatch(/Ontem|666/u)
+    expect(opening.facts.yesterday).toMatchObject({ local_date: null, kcal: null })
+  })
+})

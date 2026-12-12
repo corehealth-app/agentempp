@@ -11,7 +11,11 @@ import {
   type MealInterpretationUnit,
   validateConversationMealInterpretationSource,
 } from './conversation-meal-interpretation-contracts'
-import type { MealInterpretationValidationReason } from './conversation-meal-interpretation-validation'
+import {
+  countedPortion,
+  type MealInterpretationValidationReason,
+  sharesDishWeight,
+} from './conversation-meal-interpretation-validation'
 
 export interface MealSourceToken {
   readonly key: string | null
@@ -75,12 +79,70 @@ function joinNamedPreparationSpans(spans: Span[], text: string): Span[] {
   return joined
 }
 
+/** A name or a unit never ends in a connector: "scoop de" is the unit scoop and
+ * "bife grelhado de" is the food bife grelhado. The connector becomes the
+ * separator it is, so a correct reading is not refused for its last word. */
+function releaseTrailingConnectors(spans: Span[], text: string): Span[] {
+  const out: Span[] = []
+  for (const span of spans) {
+    const tail =
+      span.kind === 'food' || span.kind === 'unit'
+        ? /\s+(?:de|do|da|dos|das|com)$/iu.exec(text.slice(span.start, span.end))
+        : null
+    if (tail && tail.index > 0) {
+      const end = span.start + tail.index
+      out.push({ ...span, end }, { start: end, end: span.end, kind: 'separator', food_index: null })
+      continue
+    }
+    const last = out.at(-1)
+    if (last?.kind === 'separator' && span.kind === 'separator') last.end = span.end
+    else out.push({ ...span })
+  }
+  return out
+}
+
+/** "200 g de macarrão com molho de tomate", "1 xícara de café com leite": one
+ * amount said before the name weighs the whole dish, so the name is the whole
+ * dish too. The calculator already divides a composite's mass among its parts;
+ * nothing the person said is dropped. A side that is not eaten in a similar
+ * amount (butter, nuts, cheese) does not join and is asked about. Only g/kg/ml/l and containers measure a
+ * whole dish; a fatia/unidade of the first food does not weigh its side. */
+function joinMeasuredDish(spans: Span[], text: string): Span[] {
+  const joined: Span[] = []
+  for (const right of spans) {
+    const left = joined.at(-2),
+      bridge = joined.at(-1),
+      own = spans.filter((span) => span.food_index === right.food_index),
+      [amount, unit] = own
+    if (
+      right.food_index !== null &&
+      right.kind === 'food' &&
+      left?.kind === 'food' &&
+      left.food_index === right.food_index &&
+      bridge?.kind === 'separator' &&
+      amount?.kind === 'quantity' &&
+      unit?.kind === 'unit' &&
+      own.slice(2).every((span) => span.kind === 'food') &&
+      /^(?:g|gr|grs|gramas?|kg|quilos?|ml|mililitros?|l|litros?|copos?|x[ií]caras?|canecas?|tigelas?)$/iu.test(
+        text.slice(unit.start, unit.end).normalize('NFC'),
+      ) &&
+      /^[ \t]*(?:com|de|do|da|dos|das)[ \t]*$/iu.test(text.slice(bridge.start, bridge.end)) &&
+      sharesDishWeight(text.slice(left.start, own.at(-1)?.end))
+    ) {
+      joined.splice(joined.length - 2, 2, { ...left, end: right.end })
+      continue
+    }
+    joined.push(right)
+  }
+  return joined
+}
+
 /** A food run, a bare "com" and another run of the SAME occurrence name two
  * foods ("café com leite", "pão francês com manteiga"). Joining them would
  * hand one composite to the estimator, which sizes it by the first food and
  * drops the addition. Each addition becomes its own occurrence instead, so it
  * is resolved or estimated on its own. Only a counted or unmeasured food
- * splits; one with a unit (g, ml, colheres…) keeps the rejection. Only the run after "com" moves: any
+ * splits; one with a unit (g, ml, colheres…) does not. Only the run after "com" moves: any
  * later quantity or unit of the first food stays put and the validator still
  * rejects it ("pão com manteiga 10 g" is ambiguous). "com sal" keeps the join
  * rule above. Returns the relabeled spans and the new occurrence count. */
@@ -106,8 +168,8 @@ function splitComAdditions(
       left.food_index === null ||
       original[i - 2] === null ||
       original[i - 2] !== original[i] ||
-      // "200 g de arroz com feijão" may weigh the whole dish: a measured
-      // occurrence keeps the old rejection instead of inventing a side portion.
+      // "200 g de arroz com feijão" weighs the whole dish (joinMeasuredDish):
+      // a measured occurrence never invents a side portion.
       spans.some((span, j) => original[j] === original[i - 2] && span.kind === 'unit') ||
       !/^[ \t]*com[ \t]*$/iu.test(text.slice(bridge.start, bridge.end)) ||
       text.slice(right.start, right.end).normalize('NFC').toLowerCase() === 'sal'
@@ -192,9 +254,9 @@ export function prepareConversationMealSourceLabels(
           classification: z.infer<typeof canonicalSource.shape.classification>
           labels: Record<string, z.infer<typeof labelSchema>>
         }
-        const spans: Span[] = []
+        const labeledSpans: Span[] = []
         const append = (span: Span) => {
-          const last = spans.at(-1)
+          const last = labeledSpans.at(-1)
           if (
             last &&
             last.end === span.start &&
@@ -202,7 +264,7 @@ export function prepareConversationMealSourceLabels(
             last.food_index === span.food_index
           )
             last.end = span.end
-          else spans.push(span)
+          else labeledSpans.push(span)
         }
         const text = s.text ?? ''
         let cursor = 0
@@ -210,7 +272,7 @@ export function prepareConversationMealSourceLabels(
           if (token.key === null) continue
           const label = labeled.labels[token.key]
           if (!label) return reject('span_partition')
-          const last = spans.at(-1)
+          const last = labeledSpans.at(-1)
           if (
             last &&
             last.kind === label.kind &&
@@ -229,6 +291,7 @@ export function prepareConversationMealSourceLabels(
         }
         if (cursor < text.length)
           append({ start: cursor, end: text.length, kind: 'separator', food_index: null })
+        const spans = joinMeasuredDish(releaseTrailingConnectors(labeledSpans, text), text)
         const joinedSpans =
           wire.decision === 'reported_meal' &&
           source.sources.length === 1 &&
@@ -258,12 +321,14 @@ export function prepareConversationMealSourceLabels(
             }))
           }
         }
+        // "1 bife de 120 g": the food keeps the weight; the count stays in the
+        // spans, where validation and materialization read it.
+        const counted = new Set(
+          foods.flatMap((_, index) => countedPortion(sourceSpans, index, text)?.countSpans ?? []),
+        )
         for (const span of sourceSpans) {
-          if (span.food_index === null) continue
-          if (
-            !['food', 'quantity', 'unit'].includes(span.kind) ||
-            span.food_index >= foods.length
-          )
+          if (span.food_index === null || counted.has(span)) continue
+          if (!['food', 'quantity', 'unit'].includes(span.kind) || span.food_index >= foods.length)
             return reject('occurrence_binding')
           const role = span.kind as Role,
             group = refs.get(span.food_index) ?? {}

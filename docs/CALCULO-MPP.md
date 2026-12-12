@@ -3259,6 +3259,62 @@ Travado em `apps/admin/src/lib/mobile-api/conversation-meal-estimate-unrecognize
 > essa regra. N10 completo/no-plan/cadastro de saúde ainda não está integrado;
 > estas fontes continuam sem ativação clínica e não comprovam entrega.
 
+### 9l. App: duas quantidades no mesmo alimento, e o peso do prato (12/12/2026)
+
+Vale para a refeição escrita na conversa do app. Até 10/12 essas frases
+voltavam 409 e o app ficava em "Aguardando a confirmação do registro".
+
+1. **Contagem + peso do mesmo alimento** ("1 bife grelhado de 120 g"): vale o
+   peso. Com contagem acima de 1, o peso é **de cada um**: "2 bifes de 120 g" =
+   240 g. Só multiplica na ordem literal (contagem, nome, "de", peso em
+   g/kg/ml/l), até 6 unidades, e só quando o peso cabe em UMA unidade:
+
+   | Alimento | Peso máximo de uma unidade |
+   |---|---|
+   | lata, garrafa | 600 |
+   | copo, xícara, caneca | 300 |
+   | bife, bisteca, filé, hambúrguer, posta, peito de frango | 300 |
+   | iogurte, maçã, laranja, pera | 200 |
+   | coxa, sobrecoxa | 150 |
+   | banana | 130 |
+   | tapioca, crepioca, panqueca | 100 |
+   | ovo | 70 |
+   | pão (menos pão de queijo) | 60 |
+   | fatia de pão | 40 |
+
+   São tamanhos caseiros, não dado nutricional: só decidem entre gravar e
+   perguntar. Fora da lista ("6 nuggets de 120 g", "3 fatias de presunto de
+   60 g") não dá para saber se o peso é de cada um ou do total: pergunta.
+2. **Peso dito antes de um prato** ("200 g de macarrão com molho de tomate"): o
+   peso é do prato inteiro, e o nome fica inteiro. Quando todas as partes estão
+   no catálogo, o cálculo divide o peso em partes iguais (regra que já existia).
+   Por isso só entra acompanhamento comido em quantidade parecida (arroz,
+   feijão, molho de tomate, leite, legumes, salada, carne, frango, ovo, fruta:
+   `dishSide`). Manteiga, azeite, castanha, aveia, bacon, queijo e outros viram
+   pergunta.
+3. **Nunca somar o mesmo ingrediente duas vezes:** "uma omelete de 3 ovos", "1
+   omelete com 3 ovos" e "1 crepioca com 2 ovos" viram pergunta.
+4. **Nunca perder uma quantidade dita:** se a contagem vier colada no nome
+   ("dois bifes", "meio bife", "um par de bifes" + 120 g), pergunta.
+5. O que não dá para decidir vira a pergunta do Flow, sem gravar nada e sem 409.
+
+Código: `countedPortion`, `sharesDishWeight` e `joinMeasuredDish` em
+`apps/admin/src/lib/mobile-api/conversation-meal-interpretation-validation.ts` e
+`conversation-meal-source-labels.ts`. Teste que trava:
+`conversation-meal-two-quantities.test.ts`.
+
+> Pendências: (a) os rótulos do teste são inferidos, porque o servidor não
+> guarda a resposta do modelo; falta repetir com o modelo real; (b) a lista do
+> item 2 só vale quando o modelo rotula o "com" como separador. Quando ele
+> rotula "com" como parte do nome, "100 g de pão com manteiga", "200 g de
+> iogurte com castanha" e "200 g de frango com bacon" continuam dividindo o peso
+> ao meio, como antes desta regra: mudar isso é decisão do Eduardo; "1 omelete
+> com queijo e 3 ovos" ainda soma os ovos à parte; (c) "batata doce" sem dizer o preparo
+> não tem padrão (cozida 76,76 ou crua 118,24 kcal/100 g): depende de decisão do
+> Eduardo.
+
+---
+
 ## 10. Cadastro: quem escolhe o objetivo e quem entra direto na recomposição (regra E)
 
 > **Situação da regra:** escrita pelo cliente (Dr. Roberto) nas regras do método

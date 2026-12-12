@@ -446,9 +446,9 @@ describe('actual durable meal interpretation composition', () => {
     expect(d.interpreter.interpret).toHaveBeenCalledTimes(1)
   })
   it.each([
-    'model_schema',
-    'reference_binding',
-  ] as const)('marks real %s failure unknown once and never pays again on its durable read', async (reason) => {
+    ['model_schema', 'unknown'],
+    ['reference_binding', 'question'],
+  ] as const)('settles a real %s failure once as %s and never pays again on its durable read', async (reason, outcome) => {
     const d = dependencies(),
       sink = vi.fn(),
       complete = vi.fn(async () => ({
@@ -491,8 +491,23 @@ describe('actual durable meal interpretation composition', () => {
     d.store.read
       .mockResolvedValueOnce({ action: 'absent' })
       .mockResolvedValue(record('reconciliation_required', 'unknown'))
-    await expect(run(d)).rejects.toMatchObject({ status: 409 })
-    await expect(run(d)).rejects.toMatchObject({ status: 409 })
+    // Audit 12-10: an answer that binds two names or amounts to one food is
+    // stored as an unclear report, so the Flow asks instead of returning 409
+    // and leaving the app on "Aguardando a confirmação do registro".
+    const asked = outcome === 'question'
+    if (asked) {
+      d.store.commit.mockImplementation(async (_command, _attempt, result) => ({
+        ...record('committed', 'completed'),
+        result,
+      }))
+      expect(await run(d)).toMatchObject({
+        status: 'interpreted',
+        interpretation: { decision: 'clarification_required', reason: 'ambiguous', foods: [] },
+      })
+    } else {
+      await expect(run(d)).rejects.toMatchObject({ status: 409 })
+      await expect(run(d)).rejects.toMatchObject({ status: 409 })
+    }
     expect(sink.mock.calls).toEqual([
       [
         {
@@ -504,13 +519,14 @@ describe('actual durable meal interpretation composition', () => {
         },
       ],
     ])
-    expect(d.store.markUnknown).toHaveBeenCalledTimes(1)
-    expect(d.store.markUnknown).toHaveBeenCalledWith(
-      candidateCommand(),
-      attemptId,
-      'provider_outcome_unknown',
-    )
-    expect(d.store.commit).not.toHaveBeenCalled()
+    expect(d.store.markUnknown).toHaveBeenCalledTimes(asked ? 0 : 1)
+    if (!asked)
+      expect(d.store.markUnknown).toHaveBeenCalledWith(
+        candidateCommand(),
+        attemptId,
+        'provider_outcome_unknown',
+      )
+    expect(d.store.commit).toHaveBeenCalledTimes(asked ? 1 : 0)
     for (const call of [complete, d.store.start, d.sources.capture, d.journal.admit])
       expect(call).toHaveBeenCalledTimes(1)
   })

@@ -20,6 +20,7 @@ import {
   type MealInterpretationScreeningReason,
   type MealInterpretationValidationReason,
   mealInterpretationValidationReasons,
+  unclearMealInterpretation,
   validateConversationMealInterpretationModel,
 } from './conversation-meal-interpretation-validation'
 import { prepareConversationMealSourceLabels } from './conversation-meal-source-labels'
@@ -657,19 +658,29 @@ export function createOpenRouterConversationMealInterpreter(
         const onFailure = (reason: MealInterpretationValidationReason) => {
           validationReason = reason
         }
-        const canonical = packet.materialize(
-          decodeMealProviderIndices(decoded, onFailure, packet.input),
-          onFailure,
-        )
+        const indexed = decodeMealProviderIndices(decoded, onFailure, packet.input)
         let screeningReasons: readonly MealInterpretationScreeningReason[] = []
-        const model = validateConversationMealInterpretationModel(
-          canonical,
-          source,
-          onFailure,
-          (reasons) => {
-            screeningReasons = reasons
-          },
-        )
+        let canonical: MealInterpretationModelResult, model: MealInterpretationModelResult
+        try {
+          canonical = packet.materialize(indexed, onFailure)
+          model = validateConversationMealInterpretationModel(
+            canonical,
+            source,
+            onFailure,
+            (reasons) => {
+              screeningReasons = reasons
+            },
+          )
+        } catch (error) {
+          // A complete, well-formed answer that binds two amounts or two names
+          // to one food is an unclear report, not an unknown outcome. Ask the
+          // person instead of leaving the send waiting for a reconciliation
+          // that never comes. Nothing is recorded; the reason is still logged.
+          if (validationReason !== 'reference_binding' && validationReason !== 'occurrence_binding')
+            throw error
+          reportFailure(stage, error, diagnosticSink, validationReason)
+          canonical = model = unclearMealInterpretation(source)
+        }
         stage = 'result'
         const value = mealInterpretationSchema.parse({
           ...model,

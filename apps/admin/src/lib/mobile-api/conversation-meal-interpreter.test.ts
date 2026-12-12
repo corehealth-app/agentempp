@@ -910,12 +910,10 @@ describe('closed semantic interpreter input and result', () => {
           code: 'conversation_meal_interpretation_unavailable',
         }),
       }),
+      // A label bound to a food that does not exist is an unclear report: ask.
       expect.objectContaining({
-        status: 'rejected',
-        reason: expect.objectContaining({
-          status: 503,
-          code: 'conversation_meal_interpretation_unavailable',
-        }),
+        status: 'fulfilled',
+        value: expect.objectContaining({ decision: 'clarification_required', foods: [] }),
       }),
     ])
     expect(sink.mock.calls).toEqual(
@@ -2360,7 +2358,7 @@ describe('recovery of a split food name in the exact cuscuz report', () => {
     expect(complete).toHaveBeenCalledTimes(1)
   })
 
-  it('does not relabel spans in a report with two separately measured occurrences', async () => {
+  it('keeps the full prepared name next to a second measured occurrence', async () => {
     const input = text.replace(/\.$/u, ' e 45 g de banana.')
     const bound = textSource(input)
     const source = buildConversationMealInterpretationSource(bound.command, bound.capture)
@@ -2383,16 +2381,15 @@ describe('recovery of a split food name in the exact cuscuz report', () => {
       { complete },
       diagnostic,
     )
-    await expect(
-      interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
-    ).rejects.toMatchObject({
-      status: 503,
-      code: 'conversation_meal_interpretation_unavailable',
-    })
+    // Since 11/12/2026 the weight said before the name covers the whole dish in
+    // any report, not only in one with a single food.
+    const result = await interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 })
+    expect(result.foods.map((food) => input.slice(food.name?.start, food.name?.end))).toEqual([
+      name,
+      'banana',
+    ])
     expect(complete).toHaveBeenCalledTimes(1)
-    expect(diagnostic).toHaveBeenCalledWith(
-      expect.objectContaining({ validation_reason: 'reference_binding' }),
-    )
+    expect(diagnostic).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -2408,12 +2405,9 @@ describe('recovery of a split food name in the exact cuscuz report', () => {
       { complete },
       vi.fn(),
     )
-    await expect(
-      interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
-    ).rejects.toMatchObject({
-      status: 503,
-      code: 'conversation_meal_interpretation_unavailable',
-    })
+    expect(
+      await interpreter.interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
+    ).toMatchObject({ decision: 'clarification_required', reason: 'ambiguous', foods: [] })
     expect(complete).toHaveBeenCalledTimes(1)
   })
 })
@@ -2461,11 +2455,15 @@ describe('a bare "com" inside one occurrence splits into its own food (exact sim
   }
   async function rejected(input: string, kinds: ReadonlyArray<readonly [string, number | null]>) {
     const { source, wire } = labelled(input, kinds)
-    await expect(
-      createOpenRouterConversationMealInterpreter('synthetic', {
-        complete: vi.fn().mockResolvedValue(providerResult(wire)),
-      }).interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
-    ).rejects.toMatchObject({ status: 503 })
+    // Refused as a reading, asked to the person: no food, and no 503 that left
+    // the app waiting (audit 12-10, the iPhone phrases).
+    expect(
+      await createOpenRouterConversationMealInterpreter(
+        'synthetic',
+        { complete: vi.fn().mockResolvedValue(providerResult(wire)) },
+        vi.fn(),
+      ).interpret(source, { attemptId: epoch, remainingMs: 30_000 }),
+    ).toMatchObject({ decision: 'clarification_required', reason: 'ambiguous', foods: [] })
   }
 
   it('"tomei um cafe com leite": cafe keeps "um", leite is its own food', async () => {
@@ -2556,15 +2554,29 @@ describe('a bare "com" inside one occurrence splits into its own food (exact sim
     ])
   })
 
-  it('a food measured with a unit keeps the rejection: the amount may weigh the whole dish', async () => {
-    await rejected('almocei 200 g de arroz com feijao', [
-      ['almocei/report', null],
-      ['200/quantity', 0],
+  it('a weight said before the name is the weight of the whole dish', async () => {
+    expect(
+      await interpret('almocei 200 g de arroz com feijao', [
+        ['almocei/report', null],
+        ['200/quantity', 0],
+        ['g/unit', 0],
+        ['de/separator', null],
+        ['arroz/food', 0],
+        ['com/separator', null],
+        ['feijao/food', 0],
+      ]),
+    ).toEqual([['arroz com feijao', '200', 'g']])
+  })
+
+  it('a fat or sugar is never weighed as half of the dish: asks', async () => {
+    await rejected('comi 100 g de cuscuz com manteiga', [
+      ['comi/report', null],
+      ['100/quantity', 0],
       ['g/unit', 0],
       ['de/separator', null],
-      ['arroz/food', 0],
+      ['cuscuz/food', 0],
       ['com/separator', null],
-      ['feijao/food', 0],
+      ['manteiga/food', 0],
     ])
   })
 

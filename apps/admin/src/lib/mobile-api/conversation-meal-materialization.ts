@@ -46,6 +46,7 @@ import {
   parseConversationMealInterpretation,
 } from './conversation-meal-interpretation-contracts'
 import {
+  countedPortionMultiplier,
   isReviewableVisionAlternative,
   validateConversationMealInterpretationModel,
 } from './conversation-meal-interpretation-validation'
@@ -1025,7 +1026,16 @@ async function materializeConversationMealCore(
         rule = 'visual'
       } else {
         if (name === null) unavailable()
-        const n = quantityText === null ? null : amount(quantityText),
+        // "2 bifes de 120 g": the stated weight is of each unit.
+        const stated = quantityText === null ? null : amount(quantityText),
+          each = food.quantity
+            ? countedPortionMultiplier(
+                interpretation.sources.find((s) => s.unit === food.quantity?.unit),
+                food,
+                byUnit.get(food.quantity.unit)?.text,
+              )
+            : 1,
+          n = stated === null ? null : stated * each,
           u = unitText === null ? null : normalized(unitText)
         if (quantityText !== null && n === null)
           return clarify('unsupported_quantity', [food.index])

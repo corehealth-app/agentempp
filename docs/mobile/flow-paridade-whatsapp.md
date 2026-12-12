@@ -1159,6 +1159,37 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   em 41 s, com "Revisar sugestão". **No iPhone não conferi:** o espelhamento
   deu "Tempo esgotado" ao conectar.
 
+- **Duas quantidades no mesmo alimento → 409 e app preso (iPhone, 10/12, build
+  101). Corrigido no código em 12/12, ainda sem prévia nem build.** Cinco frases
+  falharam com `reference_binding` (14:40 a 14:46 UTC). Regra nova em
+  CALCULO-MPP §9l; golden `conversation-meal-two-quantities.test.ts`, com as
+  frases exatas.
+
+  | Frase | Antes | Depois (teste, rótulos inferidos) |
+  |---|---|---|
+  | almocei 150 g de arroz, 100 g de feijão e 1 bife grelhado de 120 g | 409 | grava 150, 100 e 120 g |
+  | comi 1 banana e 1 iogurte natural de 170 g | 409 | grava; iogurte 170 g |
+  | comi 1 tapioca de 70 g com 30 g de queijo minas | 409 | grava 70 e 30 g |
+  | almocei 200 g de macarrão com molho de tomate e 100 g de carne moída | 409 | grava o prato 200 g e a carne 100 g |
+  | jantei uma omelete de 3 ovos com tomate | 409 | pergunta; nada gravado |
+  | tomei 1 scoop de whey com 200 ml de leite | "Não consegui identificar…" | grava (whey 30 g) |
+  | comi 100 g de batata doce e 120 g de tilápia | nome não reconhecido | **não mexido**: "batata doce" tem duas linhas no catálogo, cozida e crua (causa inferida) |
+
+  Revisão independente: 2 achados altos (peso total multiplicado; gordura,
+  castanha e queijo contados como metade do prato) e 2 médios. Corrigidos no
+  mesmo commit, com uma segunda rodada sem achado alto. Fica como já era: com o
+  "com" rotulado dentro do nome, gordura, castanha ou bacon ainda contam como
+  metade do prato ("200 g de iogurte com castanha"). **Pendências:** repetir com o modelo real (precisa de prévia); os
+  envios já presos continuam presos; "1 lata de 350 ml de cerveja" e "3 ovos de
+  50 g cada" ainda perguntam; uma refeição antiga com pergunta em aberto e um
+  "de" solto entre dois alimentos pode falhar ao abrir a pergunta (inferido).
+- **"Ontem você consumiu 666 kcal" (10/12) não era erro.** O dia 09 fechou com
+  666 (conferido na staging), e as mesmas refeições, repetidas no dia 10,
+  somavam 666 naquela hora. Travado em `audit-12-09-daily-opening.test.ts`.
+- **`day_close_failed` (10/12, 14:39 a 14:42 UTC):** causa não encontrada, o log
+  só guarda "UnknownError". O dia 09 fechou às 14:48, e o erro não voltou nos
+  logs de 10/12 15h a 12/12.
+
 ## Pendências explícitas
 
 - **Contratos e builds:** W1, W2, W4, W5 e W7 exigem um contrato novo entre o servidor e o iOS (C1 a C5) e um build. Não cabem num ajuste de servidor sem quebrar o leitor atual.

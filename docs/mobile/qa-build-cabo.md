@@ -76,7 +76,9 @@ funcionou:
    turbo.json tsconfig.base.json biome.json apps/admin apps/mobile-bff
    apps/cli/package.json packages scripts/package.json eval/package.json`.
    **Nunca a raiz inteira:** ela tem planilhas com dados de pacientes
-   versionadas. Grave o sha256 do pacote em `ATTEMPT.json`.
+   versionadas. Em 10 e 11/12/2026 um script rápido descumpriu isso em 18
+   prévias; desde 12/12 ele recusa o pacote que tiver CSV, zip, mídia ou chave.
+   Grave o sha256 do pacote em `ATTEMPT.json`.
 3. Do diretório extraído, com `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` do BFF:
    `vercel deploy --target preview --local-config apps/mobile-bff/vercel.json
    --archive=tgz` mais as configurações que existem só no deploy (não no

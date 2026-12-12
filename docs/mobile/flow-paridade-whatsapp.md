@@ -1160,7 +1160,7 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   deu "Tempo esgotado" ao conectar.
 
 - **Duas quantidades no mesmo alimento → 409 e app preso (iPhone, 10/12, build
-  101). Corrigido no código em 12/12, ainda sem prévia nem build.** Cinco frases
+  101). Corrigido em 12/12 (`cde5e039`) e conferido com o modelo real.** Cinco frases
   falharam com `reference_binding` (14:40 a 14:46 UTC). Regra nova em
   CALCULO-MPP §9l; golden `conversation-meal-two-quantities.test.ts`, com as
   frases exatas.
@@ -1183,12 +1183,42 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   envios já presos continuam presos; "1 lata de 350 ml de cerveja" e "3 ovos de
   50 g cada" ainda perguntam; uma refeição antiga com pergunta em aberto e um
   "de" solto entre dois alimentos pode falhar ao abrir a pergunta (inferido).
+  **Conferido em 12/12, 20h03 a 20h08, com o modelo real:** prévia
+  `dpl_czFwqqHYpkSxUwHiWEBh46n79BgJ`, conta QA, app no simulador, frases exatas
+  com acento. Nenhuma travou; nenhum erro ou aviso no log.
+
+  | Frase | Resultado | Gramas e kcal | POST |
+  |---|---|---|---|
+  | arroz, feijão e 1 bife grelhado de 120 g | gravou | 150 g 192,4 · 100 g 76,4 · 120 g 289,6 | 11,4 s |
+  | 1 banana e 1 iogurte natural de 170 g | gravou | 100 g 89 · 170 g 87,5 | 10,4 s |
+  | 1 tapioca de 70 g com 30 g de queijo minas | gravou | 70 g 189 · 30 g 87 | 9,0 s |
+  | 200 g de macarrão com molho de tomate e 100 g de carne moída | gravou | 200 g 247 · 100 g 200 | 10,6 s |
+  | uma omelete de 3 ovos com tomate | perguntou | nada gravado | 4,2 s |
+  | 1 scoop de whey com 200 ml de leite | gravou | 30 g 105,6 · 206 g 125,7 | 10,5 s |
+  | 100 g de batata doce e 120 g de tilápia | perguntou o nome de "batata doce" | nada gravado | 4,7 s |
+  | comi 2 bifes de 120 g | gravou | 240 g 480 | 8,9 s |
+
+  Na omelete, o modelo respondeu com outra leitura (motivos
+  `unaccounted_discourse` e `unit`), e não com `reference_binding`: o caminho
+  novo que troca o 409 por pergunta não foi exercitado pelo modelo real, só pelo
+  teste. **Achado, não corrigido:** o mesmo bife tem duas estimativas: "bife
+  grelhado" 2,41 kcal/g e "bifes" 2,00 kcal/g. **Build 111 pronta e assinada,
+  NÃO instalada:** o iPhone estava ao alcance, mas bloqueado.
+- **Planilhas de paciente dentro de prévias antigas (achado em 12/12).** O
+  script rápido de 10/12 empacotava a raiz inteira do repositório, com 16 CSVs
+  (cadastros e registros), contra a receita de `qa-build-cabo.md`. Foram 18
+  prévias do BFF da staging. A Vercel guarda o pacote-fonte de cada uma; ele não
+  é servido pelo site. O script foi corrigido e agora recusa CSV, zip, mídia e
+  chave. **Pendência do Eduardo:** apagar essas 18 prévias e decidir sobre os
+  CSVs, que estão no git desde 07/05/2026.
 - **"Ontem você consumiu 666 kcal" (10/12) não era erro.** O dia 09 fechou com
   666 (conferido na staging), e as mesmas refeições, repetidas no dia 10,
   somavam 666 naquela hora. Travado em `audit-12-09-daily-opening.test.ts`.
 - **`day_close_failed` (10/12, 14:39 a 14:42 UTC):** causa não encontrada, o log
   só guarda "UnknownError". O dia 09 fechou às 14:48, e o erro não voltou nos
-  logs de 10/12 15h a 12/12.
+  logs de 10/12 15h a 12/12. **Pendência, a investigar junto:** o dia 09/12 da
+  conta do Eduardo só fechou em 10/12 às 11h48 de Brasília (`closed_at` 14:48
+  UTC), e não na virada do dia.
 
 ## Pendências explícitas
 

@@ -3304,7 +3304,8 @@ Código: `countedPortion`, `sharesDishWeight` e `joinMeasuredDish` em
 `conversation-meal-two-quantities.test.ts`.
 
 > Pendências: (a) os rótulos do teste são inferidos, porque o servidor não
-> guarda a resposta do modelo; falta repetir com o modelo real; (b) a lista do
+> guarda a resposta do modelo; as frases exatas foram repetidas com o modelo
+> real em 12/12 (tabela em `docs/mobile/flow-paridade-whatsapp.md`); (b) a lista do
 > item 2 só vale quando o modelo rotula o "com" como separador. Quando ele
 > rotula "com" como parte do nome, "100 g de pão com manteiga", "200 g de
 > iogurte com castanha" e "200 g de frango com bacon" continuam dividindo o peso

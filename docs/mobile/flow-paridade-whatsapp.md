@@ -1209,8 +1209,32 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   (cadastros e registros), contra a receita de `qa-build-cabo.md`. Foram 18
   prévias do BFF da staging. A Vercel guarda o pacote-fonte de cada uma; ele não
   é servido pelo site. O script foi corrigido e agora recusa CSV, zip, mídia e
-  chave. **Pendência do Eduardo:** apagar essas 18 prévias e decidir sobre os
-  CSVs, que estão no git desde 07/05/2026.
+  chave. Em 12/12, com o ok do
+  Eduardo, 17 foram apagadas por ID, uma a uma, depois de conferir projeto,
+  alvo preview, 16 CSVs no pacote local e nenhum alias; todas passaram a dar
+  404. A documentação da Vercel prevê 30 dias de recuperação antes da exclusão
+  definitiva (até cerca de 11/01/2027). Apagadas:
+  `dpl_ATATuY7X5XLp8bK92iE5hcUqXeEd`,
+  `dpl_6kVDocQFoYquHRNSfaScuPDaFH8q`,
+  `dpl_88efrtSdshLfGVDzXiimbBRsJnc8`,
+  `dpl_3Rq7dFqRCXC7owyT9Jpq2BH9tfQR`,
+  `dpl_7TeHqQ5J1R4Jx3myjbCJsWHMTZgu`,
+  `dpl_9kzrXyVStWqUB8exd3YvATftMazA`,
+  `dpl_66n99rp62WsiuiFo2S23onKtCrge`,
+  `dpl_E9w6vobZx9m5ECRcJNdQcETGwBef`,
+  `dpl_6sxrRyMw9HVFJ5g2kmjpSGPuujns`,
+  `dpl_2Edts59QoNFQcLGwrTYJuPQSta1L`,
+  `dpl_7diWBZ5eivyGPsbhZJCJxr9GFxWj`,
+  `dpl_DDtWvWboscySwNYqk8M9VX2Vkqvf`,
+  `dpl_Lh1sFGWqi97kDjCXA2eWxy9jKRup`,
+  `dpl_BE6wLaPmHZL1S33Li1L7W5h9BnNd`,
+  `dpl_FceTM7JFMaqCtB4zveEEqvJn5pKf`,
+  `dpl_H5m57FjNxBrfnm7TtB9TKwAGrXWP`,
+  `dpl_GX4HiUYmTcNsdAefAkoNPog3nJ8p`.
+  **Pendências do Eduardo:** (a) `dpl_HG77xFJQ2kPScSWJxiSUpfjqXAUY`, a 18ª,
+  continua no ar porque a build 110 do iPhone a usa; só sai depois da 111
+  instalada e com novo ok; (b) os CSVs estão no git desde 07/05/2026, e o
+  repositório no GitHub está público: nenhum push até ele ficar privado.
 - **"Ontem você consumiu 666 kcal" (10/12) não era erro.** O dia 09 fechou com
   666 (conferido na staging), e as mesmas refeições, repetidas no dia 10,
   somavam 666 naquela hora. Travado em `audit-12-09-daily-opening.test.ts`.

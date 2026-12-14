@@ -1336,15 +1336,24 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   - **Palavra com gênero sobre a pessoa** ("manter você saciado") é recusada
     (`gendered_person`). "Corpo nutrido" e "prato satisfatório" passam.
   - **Fica sabido:** a guarda de número não confere de qual alimento é o valor.
-  - **Com a IA real** (14/12, as oito refeições, 160 comentários, metade com três
-    comentários recentes reais; rodado pela sessão principal): nenhum caiu no
-    texto fixo. Acima da meta, 10 de 80 foram recusados na primeira tentativa e
-    aceitos na segunda; dentro da meta, nenhum de 80. Metade saiu em até 1,35 s;
-    o mais lento, em 3,0 s.
-  - Essa bateria mostrou dois furos, fechados depois dela: "reduzir o arroz e
-    aumentar a de feijão" (3 casos) e a palavra com gênero (7). Os mesmos 160
-    textos passados de novo pela guarda: 151 aceitos e 9 recusados, todos desses
-    dois tipos.
+  - **Com a IA real** (14/12, as oito refeições, 160 comentários por rodada,
+    metade com três comentários recentes reais; rodado pela sessão principal):
+    - Primeira rodada: nenhum no texto fixo, mas dois furos, fechados depois:
+      "reduzir o arroz e aumentar a de feijão" (3 casos) e a palavra com
+      gênero (7).
+    - Código final: 2 de 160 no texto fixo (1,3%), os dois acima da meta. Na
+      primeira tentativa, 15 de 80 recusados acima da meta e 9 de 80 dentro.
+      Metade saiu em até 1,4 s; o mais lento, em 5,7 s.
+    - **Recusa conhecida e aceita:** "sustenta melhor ao longo do dia" conta como
+      fala do resto do dia (`later`). Foi a causa dos dois textos fixos.
+  - **No ar:** commit `44b3fedc`, prévia `dpl_6fAAru4src9XPxmBobQaikqWWxoa`.
+    No simulador, com a conta de QA de 3.177 a 3.750 kcal acima da meta, os
+    quatro comentários vieram da IA, neutros. No arroz com frango, a primeira
+    tentativa foi recusada por `wrong_number` e a segunda valeu. Dentro da meta
+    só foi testado na bateria: a conta de QA já estava acima.
+  - **Build 113 refeita**, com este comentário e a leitura na hora, não
+    instalada por nós. Existe outra 113, só com a leitura na hora
+    (`build113-paridade`, fonte `53751e43`): usar a de `build113-comentario`.
 - **"comi no lanche…" e "comi na ceia…" não são entendidas (achado em 14/12, não
   corrigido).** "comi no lanche 1 banana e 30 g de aveia" e "comi na ceia 30 g de
   queijo minas e 100 g de melancia" receberam "Não consegui identificar a

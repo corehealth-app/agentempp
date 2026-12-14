@@ -1351,8 +1351,15 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     quatro comentários vieram da IA, neutros. No arroz com frango, a primeira
     tentativa foi recusada por `wrong_number` e a segunda valeu. Dentro da meta
     só foi testado na bateria: a conta de QA já estava acima.
-  - **Build 113 refeita**, com este comentário e a leitura na hora, não
-    instalada por nós. Existe outra 113, só com a leitura na hora
+  - **Aberto: o comentário pode ficar fora da tela.** No frango ele apareceu
+    (registro 19:26:20,1 UTC; comentário gravado 19:26:24,0; na tela no quadro
+    das 19:26:25,3). Nos outros três, foi gravado cerca de 2 s depois do
+    registro, mas não aparece nos quadros depois do envio: a pergunta "Este é
+    mais um lanche…" e o painel "Editar item" o empurram para cima. Só se vê
+    rolando a conversa. Não corrigido: espera a decisão do Eduardo.
+  - **Build 113 refeita**, com este comentário e a leitura na hora. Conferida e
+    instalada no iPhone do Eduardo pela sessão principal em 14/12; a conversa
+    ainda não foi vista aberta nele (o celular estava bloqueado). Existe outra 113, só com a leitura na hora
     (`build113-paridade`, fonte `53751e43`): usar a de `build113-comentario`.
 - **"comi no lanche…" e "comi na ceia…" não são entendidas (achado em 14/12, não
   corrigido).** "comi no lanche 1 banana e 30 g de aveia" e "comi na ceia 30 g de

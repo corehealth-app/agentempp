@@ -267,7 +267,9 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   - Medido na prévia `dpl_6fAAru4src9XPxmBobQaikqWWxoa` (14/12, 4 envios): o
     comentário ficou pronto 1,4 s depois da resposta, e 3,4 s no envio que
     precisou da segunda tentativa. O app o leu de 0,4 s a 0,7 s depois de
-    gravado; no único que estava à vista, apareceu na tela em até 1,2 s. POST a
+    gravado; no único que estava à vista, apareceu na tela em até 1,3 s
+    (registro 19:26:20,1 UTC, gravado 19:26:24,0, quadro 19:26:25,3). Nos outros
+    três, gravado cerca de 2 s depois do registro, ele ficou fora da tela. POST a
     quente de 5,5 s a 6,7 s; o primeiro, frio, 7,1 s.
 - **Desligar:** seguro, a qualquer hora.
 

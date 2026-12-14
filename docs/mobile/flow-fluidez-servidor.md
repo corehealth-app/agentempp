@@ -204,7 +204,36 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
 - **Precisa de** `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED`. Não há migration.
 - **O risco que fica:** se o servidor cair entre a resposta e a gravação, o
   comentário daquele registro não existe e fica o texto fixo.
-- **Ganho esperado:** 1,4 s a 2,2 s por registro. Falta medir na prévia.
+- **Medido em 14/12** (prévia `dpl_GeNeHdAvhWabwiyUiDNja8un8iL1`, fonte
+  `9f5e35b2`, conta de QA, com as duas chaves novas ligadas; horas UTC):
+
+  | Envio | POST | até o `commit` | do `commit` ao fim | comentário gravado depois do POST |
+  |---|---|---|---|---|
+  | omelete de 3 ovos com tomate (a frio) | 6,6 s | 4,8 s | 1,8 s | 2,1 s, texto fixo |
+  | 2 bifes de 120 g | 5,4 s | 3,7 s | 1,7 s | 1,9 s, IA |
+  | batata doce + tilapia | 5,9 s | 4,5 s | 1,4 s | 1,6 s, IA |
+  | arroz + frango grelhado | 5,1 s | 3,9 s | 1,2 s | 2,8 s, texto fixo |
+  | banana + aveia | 6,3 s | 4,8 s | 1,5 s | 2,0 s, texto fixo |
+  | café da manhã: iogurte + morango | 7,5 s | 5,7 s | 1,8 s | 1,9 s, IA |
+  | café da manhã: mamão | 7,2 s | 5,3 s | 1,9 s | 2,1 s, IA |
+  | foto de arroz, feijão e farofa | 5,1 s | 2,9 s | 2,1 s | 2,7 s, texto fixo |
+
+  - As quatro frases a quente sem "no café da manhã": média de 5,7 s (antes,
+    8,8 s). As duas com "no café da manhã" passam antes por outra leitura da IA
+    (cerca de 1,4 s) e levam 7,2 s a 7,5 s.
+  - Na foto, antes desse POST há o envio e a leitura da imagem: cerca de 20 s.
+  - **Onde está o resto do tempo:** cerca de 2 s são a IA lendo a frase
+    (medido em três envios); 1,2 s a 2,1 s são o cartão e o dia depois do
+    registro; o restante são idas ao banco em sequência (145 a 154 por registro,
+    cerca de 90 só de sessão e conta).
+  - `after()` funciona na Vercel: 8 de 8, inclusive com o app encerrado antes da
+    gravação (encerrado 18:13:02,3; gravado 18:13:03,9; visto ao reabrir).
+- **Falta melhorar: o comentário demora a aparecer depois de pronto.** No café
+  da manhã foi gravado 1,9 s depois da resposta e só apareceu 7,7 s depois dela.
+  O app relê as últimas 5 mensagens e o servidor confere uma por uma: essa
+  leitura levou cerca de 6 s. Uma leitura só do comentário resolveria.
+- **O comentário da IA foi recusado em 4 de 8 envios** (`unsolicited_suggestion`)
+  e ficou o texto fixo. Na prévia anterior, 3 de 5: não veio desta mudança.
 - **Desligar:** seguro, a qualquer hora.
 
 ### `MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK` (14/12)
@@ -218,8 +247,9 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   dos 200 ms deixa começar uma operação; a checagem nova depois dela recusa e
   fecha o pedido.
 - **Ganho:** nos testes, as checagens de um registro caem de 19 para 15
-  (refeição), de 15 para 12 (resposta a pergunta) e de 11 para 8 (treino). O
-  tempo real falta medir na prévia.
+  (refeição), de 15 para 12 (resposta a pergunta) e de 11 para 8 (treino). Na
+  prévia as idas por registro caíram de 186 a 194 para 145 a 154. O tempo foi
+  medido junto com a chave anterior; o efeito isolado não foi separado.
 - **Desligar:** seguro, a qualquer hora.
 
 ### `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE`

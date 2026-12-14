@@ -1279,18 +1279,30 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     a regra; "tilapia" caiu no genérico (150 kcal e 7 g de proteína por 100 g).
     É anterior às três regras. **Corrigido em 14/12** com o ok do Eduardo
     (`docs/CALCULO-MPP.md` §9m), só para os peixes e frutos do mar que já
-    tinham regra. Falta conferir na prévia.
+    tinham regra. Conferido na prévia de 14/12 à tarde: 156 kcal e 26,4 g.
   - **Bom dia: NÃO provado na prévia.** 12/12 fechou às 16:30:46 UTC com
     comprovante, mas quem fechou foi o `/today`, que chegou antes do bom dia
     ao abrir o app. A correção segue coberta só por teste automático. A conta
     de QA não tem outro dia vencido aberto; 14/12 vence à meia-noite.
-  - Build 112 não gerada: dependia desse teste.
-- **Resposta antes do comentário (14/12), só no repositório.** O Flow responde
+- **Resposta antes do comentário (14/12), em prévia e na build 112.** O Flow responde
   com o cartão e o saldo prontos, e o comentário da IA chega depois. No app (a
   partir da 112) o terceiro balão mostra "Escrevendo um comentário…" e vira o
   texto sem a pessoa sair da tela; o cartão não muda. Se não chegar em 18 s,
-  fica o texto fixo. Trocar de conta apaga a espera. Atrás de chave, desligada.
-  Falta medir o tempo e ver o comentário chegar na prévia.
+  fica o texto fixo. Trocar de conta apaga a espera. Atrás de chave, desligada
+  por padrão e ligada só na prévia `dpl_GeNeHdAvhWabwiyUiDNja8un8iL1`.
+  - Testado no simulador com a conta de QA: 7 frases e 1 foto. POST a quente de
+    5,1 s a 6,3 s (antes, 8,5 s a 8,9 s); tempos por etapa em
+    `flow-fluidez-servidor.md`. Frases e calorias certas.
+  - Na foto, arroz (140 g) e feijão (100 g) foram gravados e a farofa virou
+    pergunta.
+  - O comentário troca no mesmo lugar, sem mexer no cartão. Com o app encerrado
+    logo após o envio, ele foi gravado e apareceu ao reabrir.
+  - **Aberto:** o comentário leva uns 6 s para aparecer depois de pronto; metade
+    dos comentários da IA é recusada e fica o texto fixo; e um toque em enviar
+    pode não fazer nada quando o app está conferindo mensagens antigas sem
+    resposta (a conta de QA tem 5; o segundo toque funcionou). Os dois últimos
+    já existiam.
+  - Build 112 aponta para essa prévia. O bom dia segue sem prova.
 - **Outras palavras com o mesmo defeito de acento (achado em 14/12, não
   mexido):** melao, maca, pessego, rucula, agriao, chicoria, coxao mole, cara,
   tuberculo, amendoa, avela, macadamia, adocante, acucar e "cacao" (pode ser

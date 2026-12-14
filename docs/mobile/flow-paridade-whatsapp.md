@@ -662,7 +662,7 @@ Antes: gerador, migration e servidor prontos no repositório.
   - guarda de alimento ausente limitada a 12 palavras.
   Também corrigidos: injeção pelo nome do alimento, falha passageira congelada, laço de geração sem gravação (caractere de controle), guardas de treino só em português ou largas demais, e "ovo" não contar como alimento nomeado.
 - **Custos declarados:**
-  - O primeiro registro de cada refeição espera a IA (até 8 s) antes de responder.
+  - O primeiro registro de cada refeição espera a IA (até 8 s) antes de responder. Desde 14/12 há uma chave que tira essa espera (`MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY`, desligada por padrão; ver `flow-fluidez-servidor.md`).
   - Na ativação, os registros feitos antes continuam com o texto fixo.
   - Uma política que muda durante os 8 s pode deixar passar um texto do modelo uma vez (janela aceita).
   - O léxico não cobre todo alimento: um alimento fora dele, sugerido pelo modelo, passa.
@@ -1277,12 +1277,25 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   - **Achado, não corrigido:** a estimativa por categoria (`estimateMacros`) só
     reconhece o peixe com acento. "tilapia", "salmao" e "camarao" não casam com
     a regra; "tilapia" caiu no genérico (150 kcal e 7 g de proteína por 100 g).
-    É anterior às três regras. Mudar exige código, teste e doc.
+    É anterior às três regras. **Corrigido em 14/12** com o ok do Eduardo
+    (`docs/CALCULO-MPP.md` §9m), só para os peixes e frutos do mar que já
+    tinham regra. Falta conferir na prévia.
   - **Bom dia: NÃO provado na prévia.** 12/12 fechou às 16:30:46 UTC com
     comprovante, mas quem fechou foi o `/today`, que chegou antes do bom dia
     ao abrir o app. A correção segue coberta só por teste automático. A conta
     de QA não tem outro dia vencido aberto; 14/12 vence à meia-noite.
   - Build 112 não gerada: dependia desse teste.
+- **Resposta antes do comentário (14/12), só no repositório.** O Flow responde
+  com o cartão e o saldo prontos, e o comentário da IA chega depois. No app (a
+  partir da 112) o terceiro balão mostra "Escrevendo um comentário…" e vira o
+  texto sem a pessoa sair da tela; o cartão não muda. Se não chegar em 18 s,
+  fica o texto fixo. Trocar de conta apaga a espera. Atrás de chave, desligada.
+  Falta medir o tempo e ver o comentário chegar na prévia.
+- **Outras palavras com o mesmo defeito de acento (achado em 14/12, não
+  mexido):** melao, maca, pessego, rucula, agriao, chicoria, coxao mole, cara,
+  tuberculo, amendoa, avela, macadamia, adocante, acucar e "cacao" (pode ser
+  cação ou cacau). Os plurais "salmões" e "camarões" não casam nem com acento.
+  Precisa de decisão do Eduardo.
 
 ## Pendências explícitas
 

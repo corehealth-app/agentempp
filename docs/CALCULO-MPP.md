@@ -3335,6 +3335,22 @@ Código: `countedPortion`, `sharesDishWeight` e `joinMeasuredDish` em
 > continua perguntando, porque leva goma além do ovo. Sem contagem, "uma
 > omelete" continua valendo 50 g, estimativa fraca já declarada em §9k.
 
+> **"Bife" sem dizer o preparo: achado de 14/12/2026, sem mudança, depende do
+> Eduardo.** O plural não é o problema: "bife" e "bifes" dão o mesmo valor, e
+> "bife grelhado" e "bifes grelhados" também. Sem o preparo não há referência
+> no catálogo, e vale a estimativa fixa de carne (200 kcal/100 g). O servidor
+> grava essa estimativa fixa com a marca `llm_estimate`; não é um número que o
+> modelo inventou.
+>
+> | "2 bifes de 120 g" (240 g) | kcal/100 g | Total |
+> |---|---:|---:|
+> | hoje, sem preparo | 200 | 480 |
+> | como grelhado (food_db 519) | 241,36 | 579 |
+> | como frito (food_db 2777) | 313 | 751 |
+>
+> Recomendação: usar o grelhado quando a pessoa não diz o preparo. Travado em
+> `conversation-meal-two-quantities.test.ts`.
+
 ---
 
 ## 10. Cadastro: quem escolhe o objetivo e quem entra direto na recomposição (regra E)

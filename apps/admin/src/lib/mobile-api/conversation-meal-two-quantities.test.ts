@@ -528,4 +528,18 @@ describe('audit 12-10: the same rule around the exact phrases', () => {
       }),
     )
   })
+  // Audit 2026-12-14: the plural was never the problem. What changes the energy
+  // is saying how the steak was cooked; without it, the fixed meat estimate
+  // (200 kcal per 100 g) is used for one steak and for two.
+  it.each([
+    ['comi/r 2/q0 bifes/f0 de 120/q0 g/u0', 480],
+    ['comi/r 1/q0 bife/f0 de 120/q0 g/u0', 240],
+    ['comi/r 2/q0 bifes/f0 grelhados/f0 de 120/q0 g/u0', 579],
+    ['comi/r 1/q0 bife/f0 grelhado/f0 de 120/q0 g/u0', 290],
+  ])('steak energy depends on the preparation, not on the plural: %s', async (phrase, kcal) => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const sent = await send(...tagged(phrase))
+    expect(sent.status).toBe('saved')
+    expect(sent.kcal).toEqual([kcal])
+  })
 })

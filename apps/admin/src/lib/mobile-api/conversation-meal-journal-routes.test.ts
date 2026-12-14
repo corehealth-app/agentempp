@@ -170,6 +170,62 @@ describe('read-only authenticated conversation journal GET', () => {
     expect((await f.routes.GET(request(query))).status).toBe(422)
     expect(f.service).not.toHaveBeenCalled()
   })
+  it('answers only the comment of one registration, with readonly Auth and the final check', async () => {
+    const f = setup(),
+      comment = vi.fn().mockResolvedValue({ schema: 'conversation.registration-comment.v1' }),
+      routes = createConversationMealJournalRoutes(
+        { enabled: () => true, service: f.service, commentService: () => ({ read: comment }) },
+        f.runtime,
+      ),
+      response = await routes.GET(request(`?comment=${writerOwner}&kind=meal`))
+    expect(response.status).toBe(200)
+    expect((await response.json()).data.schema).toBe('conversation.registration-comment.v1')
+    expect(comment.mock.calls).toEqual([
+      [journalAuth(), { epoch: writerEpoch, registrationId: writerOwner, kind: 'meal' }],
+    ])
+    expect(f.read).not.toHaveBeenCalled()
+    expect(f.runtime.authenticate).toHaveBeenCalledTimes(2)
+    expect(f.runtime.authorizeEntitlement).toHaveBeenCalledTimes(1)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('vary')).toBe('Authorization')
+  })
+  it('keeps the comment away from an account that changed while it was read', async () => {
+    const f = setup(),
+      comment = vi.fn().mockResolvedValue({ text: 'never leaves' }),
+      routes = createConversationMealJournalRoutes(
+        { enabled: () => true, commentService: () => ({ read: comment }) },
+        {
+          ...f.runtime,
+          authenticate: vi
+            .fn()
+            .mockResolvedValueOnce(journalAuth())
+            .mockResolvedValue({ ...journalAuth(), accessToken: 'another' }),
+        },
+      ),
+      response = await routes.GET(request(`?comment=${writerOwner}&kind=workout`))
+    expect(response.status).toBe(409)
+    expect(await response.text()).not.toContain('never leaves')
+  })
+  it.each([
+    `?comment=${writerOwner}`,
+    '?comment=&kind=meal',
+    '?comment=not-a-uuid&kind=meal',
+    `?comment=${writerOwner}&kind=water`,
+    `?comment=${writerOwner}&kind=meal&limit=1`,
+    `?comment=${writerOwner}&kind=meal&version=3`,
+    `?comment=${writerOwner}&comment=${writerOwner}&kind=meal`,
+    '?kind=meal',
+  ])('rejects closed comment query %s before any service', async (query) => {
+    const f = setup(),
+      comment = vi.fn(),
+      routes = createConversationMealJournalRoutes(
+        { enabled: () => true, service: f.service, commentService: () => ({ read: comment }) },
+        f.runtime,
+      )
+    expect((await routes.GET(request(query))).status).toBe(422)
+    expect(comment).not.toHaveBeenCalled()
+    expect(f.service).not.toHaveBeenCalled()
+  })
   it('rejects an old patient header before any journal or clinical service', async () => {
     const f = setup()
     expect(

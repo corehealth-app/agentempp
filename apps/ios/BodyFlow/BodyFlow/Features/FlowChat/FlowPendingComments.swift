@@ -5,8 +5,8 @@ import Observation
 /// (`education.facts.status == "pending"`). The card and the day are already
 /// final in that answer; only the third bubble waits.
 ///
-/// - It reads the same history page the conversation already reads, a few
-///   entries only, and never replaces or clears a row on screen.
+/// - It reads only the comment of each waiting registration, and never
+///   replaces or clears a row on screen.
 /// - A failed read changes nothing; the next one tries again.
 /// - After `limit`, even with a read still open, the reviewed text that came
 ///   with the card is shown, and it stays while the person is looking.
@@ -15,13 +15,20 @@ import Observation
 @MainActor @Observable
 final class FlowPendingComments {
   typealias Feedback = ConversationFeedbackPresentationSnapshot
-  /// The newest entries of the conversation, under the current authority.
-  typealias Read = @MainActor (_ limit: Int) async throws -> [Feedback]
+  struct Registration: Equatable, Sendable {
+    let id: String
+    let kind: String
+  }
+  /// `fixed`: no other comment will come, the reviewed text is the final one.
+  enum Answer: Equatable, Sendable { case pending, fixed, text(String) }
+  /// The comment of one registration, under the current authority.
+  typealias Read = @MainActor (_ registration: Registration) async throws -> Answer
 
-  /// Waits between reads; the last one repeats until `limit`.
-  nonisolated static let defaultWaits: [Duration] = [
-    .milliseconds(1500), .seconds(1), .seconds(1), .milliseconds(1500), .seconds(2), .seconds(3),
-  ]
+  /// Waits between reads; the last one repeats until `limit`. The comment is
+  /// usually stored 2 to 3 s after the card.
+  nonisolated static let defaultWaits: [Duration] =
+    [.milliseconds(1500)] + Array(repeating: .milliseconds(500), count: 6)
+    + [.seconds(1), .seconds(1), .seconds(2), .seconds(3)]
   /// The server gives the comment at most about ten seconds.
   nonisolated static let defaultLimit: Duration = .seconds(18)
 
@@ -34,8 +41,12 @@ final class FlowPendingComments {
   private(set) var generation: UInt64 = 0
   /// Counts the comments delivered, for the scroll position.
   private(set) var delivered = 0
-  @ObservationIgnored private var waiting: [String: Task<Void, Never>] = [:]
-  @ObservationIgnored private var loop: Task<Void, Never>?
+  /// One per registration, so a read that hangs holds back only its own bubble.
+  private struct Wait {
+    let timer: Task<Void, Never>
+    let reads: Task<Void, Never>
+  }
+  @ObservationIgnored private var waiting: [String: Wait] = [:]
   @ObservationIgnored private let read: Read
   @ObservationIgnored private let waits: [Duration]
   @ObservationIgnored private let limit: Duration
@@ -48,7 +59,8 @@ final class FlowPendingComments {
     self.limit = limit
   }
 
-  var isReading: Bool { loop != nil }
+  var isReading: Bool { !waiting.isEmpty }
+  var waitingCount: Int { waiting.count }
 
   static func comment(_ feedback: Feedback) -> ConversationFeedbackPresentationV3Snapshot.Bubble? {
     guard case .bubbles(_, let bubbles) = feedback.content else { return nil }
@@ -78,12 +90,13 @@ final class FlowPendingComments {
     }
     guard text(for: feedback) == nil, waiting[id] == nil else { return }
     let fixed = comment.text
-    waiting[id] = Task { [weak self, limit] in
-      guard (try? await Task.sleep(for: limit)) != nil, !Task.isCancelled else { return }
-      self?.expire(id, fixed: fixed)
-    }
-    guard loop == nil else { return }
-    loop = Task { [weak self] in await self?.run() }
+    let registration = Registration(id: id, kind: feedback.original.kind)
+    waiting[id] = Wait(
+      timer: Task { [weak self, limit] in
+        guard (try? await Task.sleep(for: limit)) != nil, !Task.isCancelled else { return }
+        self?.expire(id, fixed: fixed)
+      },
+      reads: Task { [weak self] in await self?.run(registration, fixed: fixed) })
   }
 
   /// The conversation left the screen: no reads until a bubble asks again.
@@ -106,29 +119,28 @@ final class FlowPendingComments {
     stopWaiting(id)
   }
   private func stopWaiting(_ id: String) {
-    waiting.removeValue(forKey: id)?.cancel()
-    guard waiting.isEmpty else { return }
-    loop?.cancel()
-    loop = nil
+    guard let wait = waiting.removeValue(forKey: id) else { return }
+    wait.timer.cancel()
+    wait.reads.cancel()
   }
 
-  /// Ends only by cancellation: `stopWaiting` cancels it with the last bubble.
-  private func run() async {
+  /// Ends with the answer, or by cancellation in `stopWaiting`: an answer that
+  /// comes after that is dropped.
+  private func run(_ registration: Registration, fixed: String) async {
     var attempt = 0
     while !Task.isCancelled {
       do { try await Task.sleep(for: waits[min(attempt, waits.count - 1)]) } catch { return }
-      guard !Task.isCancelled else { return }
       attempt += 1
-      let page = try? await read(min(10, 4 + waiting.count))
+      let answer = try? await read(registration)
       guard !Task.isCancelled else { return }
-      for feedback in page ?? [] {
-        let id = feedback.original.registrationID
-        guard waiting[id] != nil, let comment = Self.comment(feedback), !comment.isPending
-        else { continue }
-        texts[id] = comment.text
-        delivered &+= 1
-        stopWaiting(id)
+      switch answer {
+      case .text(let text): texts[registration.id] = text
+      case .fixed: texts[registration.id] = fixed
+      case .pending, nil: continue
       }
+      delivered &+= 1
+      stopWaiting(registration.id)
+      return
     }
   }
 }

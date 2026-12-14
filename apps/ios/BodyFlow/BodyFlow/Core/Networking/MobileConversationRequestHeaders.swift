@@ -20,6 +20,8 @@ enum MobileConversationRequestHeaders: Sendable {
   case journal(epoch: UUID, ownerID: UUID)
   case threadJournal(epoch: UUID, ownerID: UUID)
   case unifiedJournal(epoch: UUID, ownerID: UUID)
+  /// The stored comment of one registration, from the same history address.
+  case registrationComment(epoch: UUID, ownerID: UUID)
   case mealEdit(epoch: UUID, ownerID: UUID, inputHash: String)
   case mealEditReconciliation(epoch: UUID, ownerID: UUID, inputHash: String)
 
@@ -64,6 +66,7 @@ enum MobileConversationRequestHeaders: Sendable {
     if case .journal = self {
     } else if case .threadJournal = self {
     } else if case .unifiedJournal = self {
+    } else if case .registrationComment = self {
     } else if case .intakeQuestionOrigins = self {
     } else if case .mealParentQuestion = self {
     } else if case .mealReplyReconciliation = self {
@@ -156,6 +159,12 @@ enum MobileConversationRequestHeaders: Sendable {
           value.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
         else { throw MobileAPIRequestError.invalidConversationHeaders }
       }
+    case .registrationComment:
+      guard method == .get, path == "/api/mobile/v1/conversation/journal", body == nil, key == nil,
+        query.map(\.name) == ["comment", "kind"],
+        let id = query[0].value, UUID(uuidString: id)?.uuidString.lowercased() == id,
+        let kind = query[1].value, ["meal", "workout"].contains(kind)
+      else { throw MobileAPIRequestError.invalidConversationHeaders }
     case .session:
       guard method == .get, path == "/api/mobile/v1/conversation/session", body == nil, key == nil
       else { throw MobileAPIRequestError.invalidConversationHeaders }
@@ -191,7 +200,7 @@ enum MobileConversationRequestHeaders: Sendable {
   var supportsFeedbackPresentation: Bool {
     switch self {
     case .submit, .reconciliation, .mealReplySubmit, .mealReplyReconciliation, .journal, .threadJournal, .intakeSubmit, .intakeReconciliation, .unifiedJournal: true
-    case .intakeQuestionOrigins, .mealParentQuestion, .session, .mealGroup, .mealLinkedOrigin, .mealEdit, .mealEditReconciliation, .intakeSession: false
+    case .intakeQuestionOrigins, .mealParentQuestion, .session, .mealGroup, .mealLinkedOrigin, .mealEdit, .mealEditReconciliation, .intakeSession, .registrationComment: false
     }
   }
   var supportsTurnReplies: Bool {
@@ -260,7 +269,8 @@ enum MobileConversationRequestHeaders: Sendable {
         intent.parentBinding.ownerID.uuidString.lowercased(),
         forHTTPHeaderField: "X-Conversation-Owner")
     case .mealLinkedOrigin(let epoch, let owner), .intakeQuestionOrigins(let epoch, let owner), .submit(let epoch, let owner), .journal(let epoch, let owner),
-      .threadJournal(let epoch, let owner), .unifiedJournal(let epoch, let owner):
+      .threadJournal(let epoch, let owner), .unifiedJournal(let epoch, let owner),
+      .registrationComment(let epoch, let owner):
       request.setValue(epoch.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Epoch")
       request.setValue(owner.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Owner")
       if requestsJournalActivityGroups {

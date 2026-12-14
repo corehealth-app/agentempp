@@ -17,7 +17,7 @@ struct FlowPendingCommentsTests {
 
   private struct Offline: Error {}
 
-  private func feedback(
+  fileprivate func feedback(
     _ status: String, text: String = fixed, kind: String = "meal"
   ) throws -> Feedback {
     let row = try ConversationFeedbackPresentationV2Tests().fixtures()
@@ -54,11 +54,10 @@ struct FlowPendingCommentsTests {
   @Test(arguments: ["meal", "workout"])
   func theWrittenCommentArrivesWithoutTheFixedOneEverShowing(_ kind: String) async throws {
     let pending = try feedback("pending", kind: kind)
-    let ready = try feedback("available", text: Self.written, kind: kind)
     var reads = 0
     let model = comments { _ in
       reads += 1
-      return [reads < 3 ? pending : ready]
+      return reads < 3 ? .pending : .text(Self.written)
     }
     #expect(model.text(for: pending) == nil)
     model.follow(pending)
@@ -79,7 +78,7 @@ struct FlowPendingCommentsTests {
     let model = comments(limit: .milliseconds(150)) { _ in
       reads += 1
       if reads.isMultiple(of: 2) { throw Offline() }
-      return [pending]
+      return .pending
     }
     model.follow(pending)
     #expect(model.text(for: pending) == nil)
@@ -90,14 +89,68 @@ struct FlowPendingCommentsTests {
     #expect(!model.isReading)
   }
 
+  @Test("A comment the server refused is final: the text that came with the card, without waiting")
+  func refusedComment() async throws {
+    let pending = try feedback("pending")
+    var reads = 0
+    let model = comments { _ in
+      reads += 1
+      return .fixed
+    }
+    model.follow(pending)
+    try await settle { model.text(for: pending) != nil }
+    #expect(model.text(for: pending) == Self.fixed)
+    #expect(reads == 1 && model.delivered == 1 && !model.isReading)
+  }
+
+  @Test("Each waiting registration is asked by its own id and kind")
+  func twoRegistrations() async throws {
+    let meal = try feedback("pending")
+    let workout = try feedback("pending", kind: "workout")
+    var asked: [FlowPendingComments.Registration] = []
+    let model = comments { registration in
+      asked.append(registration)
+      return registration.kind == "meal" ? .text(Self.written) : .fixed
+    }
+    model.follow(meal)
+    model.follow(workout)
+    try await settle { model.delivered == 2 }
+    #expect(model.text(for: meal) == Self.written)
+    #expect(model.text(for: workout) == Self.fixed)
+    #expect(
+      Set(asked.map { "\($0.kind)/\($0.id)" }) == [
+        "meal/\(meal.original.registrationID)", "workout/\(workout.original.registrationID)",
+      ])
+    #expect(asked.count == 2 && !model.isReading)
+  }
+
+  @Test("A read that hangs does not hold the comment of another registration")
+  func hangingReadOfAnother() async throws {
+    let meal = try feedback("pending")
+    let workout = try feedback("pending", kind: "workout")
+    let barrier = ConversationControllerBarrier()
+    let model = comments { registration in
+      if registration.kind == "meal" { await barrier.enter() }
+      return .text(Self.written)
+    }
+    model.follow(meal)
+    #expect(await barrier.waitEnteredOrFinished())
+    model.follow(workout)
+    try await settle { model.delivered == 1 }
+    #expect(model.text(for: workout) == Self.written && model.text(for: meal) == nil)
+    #expect(model.isReading)
+    await barrier.release()
+    try await settle { model.delivered == 2 }
+    #expect(model.text(for: meal) == Self.written && !model.isReading)
+  }
+
   @Test("A read that hangs does not hold the reviewed text past the limit")
   func hangingRead() async throws {
     let pending = try feedback("pending")
-    let ready = try feedback("available", text: Self.written)
     let barrier = ConversationControllerBarrier()
     let model = comments(limit: .milliseconds(150)) { _ in
       await barrier.enter()
-      return [ready]
+      return .text(Self.written)
     }
     model.follow(pending)
     #expect(await barrier.waitEnteredOrFinished())
@@ -126,7 +179,7 @@ struct FlowPendingCommentsTests {
   func historyFirst() async throws {
     let pending = try feedback("pending")
     let ready = try feedback("available", text: Self.written)
-    let model = comments { _ in [pending] }
+    let model = comments { _ in .pending }
     model.follow(pending)
     #expect(model.isReading)
     model.follow(ready)
@@ -136,12 +189,11 @@ struct FlowPendingCommentsTests {
   @Test("One failed read changes nothing; the next one still brings the comment")
   func aFailedReadIsNotTheEnd() async throws {
     let pending = try feedback("pending")
-    let ready = try feedback("available", text: Self.written)
     var reads = 0
     let model = comments { _ in
       reads += 1
       if reads == 1 { throw Offline() }
-      return [ready]
+      return .text(Self.written)
     }
     model.follow(pending)
     try await settle { model.text(for: pending) != nil }
@@ -151,11 +203,10 @@ struct FlowPendingCommentsTests {
   @Test("A read that ends after an account change never delivers its comment")
   func accountChange() async throws {
     let pending = try feedback("pending")
-    let ready = try feedback("available", text: Self.written)
     let barrier = ConversationControllerBarrier()
     let model = comments { _ in
       await barrier.enter()
-      return [ready]
+      return .text(Self.written)
     }
     model.follow(pending)
     #expect(await barrier.waitEnteredOrFinished())
@@ -170,13 +221,12 @@ struct FlowPendingCommentsTests {
   @Test("Leaving stops the reads; coming back asks again")
   func pauseAndReturn() async throws {
     let pending = try feedback("pending")
-    let ready = try feedback("available", text: Self.written)
     let barrier = ConversationControllerBarrier()
     var reads = 0
     let model = comments { _ in
       reads += 1
       if reads == 1 { await barrier.enter() }
-      return [ready]
+      return .text(Self.written)
     }
     model.follow(pending)
     #expect(await barrier.waitEnteredOrFinished())
@@ -208,11 +258,10 @@ struct FlowPendingCommentsTests {
     @Test("The same screen goes from waiting to the comment by itself; card and day stay")
     func rendering() async throws {
       let pending = try feedback("pending")
-      let ready = try feedback("available", text: Self.written)
       let release = ConversationControllerBarrier()
       let model = comments { _ in
         await release.enter()
-        return [ready]
+        return .text(Self.written)
       }
       let host = SignUpRenderingProbe.host(
         FlowConversationFeedbackBubbles(feedback: try bound(pending), english: false)
@@ -267,13 +316,47 @@ struct FlowPendingCommentsTests {
 
   private static let written = "O arroz com o feijão segura a fome até o jantar."
 
-  /// The conversation reads ten entries; the wait for the comment, fewer.
-  private func lateComment(_ f: JournalV3HTTPFixture) async throws -> FlowConversationModel {
+  /// What the server answers about one registration.
+  private enum Single: CaseIterable, Sendable { case known, unsupported, restricted, anotherRegistration }
+  private nonisolated static func single(_ request: URLRequest, _ f: JournalV3HTTPFixture, _ mode: Single) throws
+    -> ConversationHTTPReply?
+  {
+    let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    guard let id = items.first(where: { $0.name == "comment" })?.value else { return nil }
+    #expect(items.map(\.name) == ["comment", "kind"])
+    let page = try #require(JSONSerialization.jsonObject(with: f.page) as? [String: Any])
+    guard mode != .unsupported else {
+      return .init(
+        status: 422,
+        body: try neutralData([
+          "error": [
+            "code": "conversation_journal_invalid_query", "message": "Closed query",
+            "request_id": "neutral-runtime-unit-0001",
+          ]
+        ]), headers: ["Content-Type": "application/json"])
+    }
+    return try neutralHTTP([
+      "schema": "conversation.registration-comment.v1",
+      "auth_user_id": page["auth_user_id"]!, "owner_id": page["owner_id"]!,
+      "epoch": page["epoch"]!, "observed_at": page["observed_at"]!,
+      "registration_id": mode == .anotherRegistration ? UUID().uuidString.lowercased() : id,
+      "kind": items[1].value!, "status": mode == .restricted ? "restricted" : "available",
+      "text": mode == .restricted ? NSNull() as Any : Self.singleText as Any,
+    ])
+  }
+  private nonisolated static let singleText = "O comentário veio sozinho, sem reler a conversa."
+
+  /// The conversation reads ten entries; the wait for the comment, only one
+  /// text, or five entries where the server cannot answer that.
+  private func lateComment(_ f: JournalV3HTTPFixture, _ mode: Single = .unsupported) async throws
+    -> FlowConversationModel
+  {
     let pending = try neutralHTTP(page(f.page, status: "pending", text: "Texto fixo."))
     let ready = try neutralHTTP(page(f.page, status: "available", text: Self.written))
     await f.http.stub.respond { request, _ in
       if request.url?.path == "/api/mobile/v1/conversation/intakes/session" { return f.intakeSession }
       guard request.url?.path == "/api/mobile/v1/conversation/journal" else { return f.mealSession }
+      if let reply = try Self.single(request, f, mode) { return reply }
       let limit = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?
         .first { $0.name == "limit" }?.value
       return limit == "10" ? pending : ready
@@ -288,6 +371,59 @@ struct FlowPendingCommentsTests {
     for _ in 0..<200 where model.pendingComments.delivered == 0 {
       try await Task.sleep(for: .milliseconds(50))
     }
+  }
+
+  @Test(arguments: Single.allCases) private func onlyTheWaitingCommentIsRead(_ mode: Single)
+    async throws
+  {
+    let f = try await journalV3HTTPFixture()
+    defer { f.disk.remove() }
+    let model = try await lateComment(f, mode)
+    await model.loadHistory()
+    let entry = try #require(
+      model.unifiedRows.first { model.unifiedHistory.feedback(for: $0) != nil })
+    let bound = try #require(model.unifiedHistory.feedback(for: entry))
+    let before = await f.http.stub.requests.count
+    model.pendingComments.follow(bound.presentation)
+    if mode == .anotherRegistration {
+      // Never shown, and not a reason to give up: the next read asks again.
+      for _ in 0..<200 where await f.http.stub.requests.count < before + 2 {
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      #expect(model.pendingComments.delivered == 0 && model.pendingComments.isReading)
+      #expect(model.pendingComments.text(for: bound.presentation) == nil)
+      await model.close()
+      return
+    }
+    try await arrival(model)
+    let text = model.pendingComments.text(for: bound.presentation)
+    #expect(text == (mode == .known ? Self.singleText : Self.written))
+    let asked = await f.http.stub.requests.dropFirst(before)
+      .filter { $0.url?.path == "/api/mobile/v1/conversation/journal" }
+      .map { $0.url?.query?.contains("comment=") == true }
+    #expect(asked == (mode == .known ? [true] : [true, false]))
+    await model.close()
+  }
+
+  @Test func withAnOldServerOnePageAnswersEveryWaitingBubble() async throws {
+    let f = try await journalV3HTTPFixture()
+    defer { f.disk.remove() }
+    let model = try await lateComment(f, .unsupported)
+    await model.loadHistory()
+    let entry = try #require(
+      model.unifiedRows.first { model.unifiedHistory.feedback(for: $0) != nil })
+    let bound = try #require(model.unifiedHistory.feedback(for: entry))
+    let before = await f.http.stub.requests.count
+    model.pendingComments.follow(bound.presentation)
+    model.pendingComments.follow(try FlowPendingCommentsTests().feedback("pending", kind: "workout"))
+    try await arrival(model)
+    #expect(model.pendingComments.text(for: bound.presentation) == Self.written)
+    let pages = await f.http.stub.requests.dropFirst(before).filter {
+      $0.url?.path == "/api/mobile/v1/conversation/journal"
+        && $0.url?.query?.contains("comment=") != true
+    }
+    #expect(pages.count == 1)
+    await model.close()
   }
 
   @Test func theLateCommentIsReadWithoutTouchingTheRowsAndAnAccountChangeForgetsIt() async throws {

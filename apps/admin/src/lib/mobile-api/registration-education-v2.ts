@@ -336,6 +336,13 @@ export function createRegistrationEducationV2Resolver(
   }
 }
 
+/** The comments are on: the key is set and there is a model to write them. */
+export function registrationEducationV2Enabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return env[REGISTRATION_EDUCATION_V2_ENV] === 'true' && !!env.OPENROUTER_API_KEY
+}
+
 /** The production resolver, or undefined while the key is off. */
 export function registrationEducationV2FromEnv(
   db: ServiceClient,
@@ -343,7 +350,7 @@ export function registrationEducationV2FromEnv(
   options: { readOnly?: boolean; afterReply?: RegistrationEducationAfterReply } = {},
 ): RegistrationEducationV2Resolver | undefined {
   const apiKey = env.OPENROUTER_API_KEY
-  if (env[REGISTRATION_EDUCATION_V2_ENV] !== 'true' || !apiKey) return undefined
+  if (!apiKey || !registrationEducationV2Enabled(env)) return undefined
   return createRegistrationEducationV2Resolver(
     createSupabaseRegistrationEducationV2Port(db),
     new OpenRouterLLM({ apiKey, appName: 'Performe AI Flow' }),

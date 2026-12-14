@@ -14,6 +14,7 @@ import { createConversationMealJournalService } from './conversation-meal-journa
 import { conversationJournalUUID } from './conversation-meal-journal-store'
 import { createConversationMealReadonlyRuntime } from './conversation-meal-readonly-runtime'
 import { createConversationMealThreadPageService } from './conversation-meal-thread-page-service'
+import { createConversationRegistrationCommentService } from './conversation-registration-comment-service'
 import {
   CONVERSATION_TURNS_HEADER,
   conversationTurnRepliesRequested,
@@ -23,6 +24,9 @@ import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
 import { createMobileRoute, type MobileRouteContext, type MobileRouteRuntime } from './route'
 
 export interface ConversationMealJournalRoutePorts {
+  readonly commentService?: (
+    db: ServiceClient,
+  ) => Pick<ReturnType<typeof createConversationRegistrationCommentService>, 'read'>
   readonly version3Service?: (
     db: ServiceClient,
   ) => Pick<ReturnType<typeof createConversationJournalV3Service>, 'read'>
@@ -58,6 +62,22 @@ function query(request: Request) {
     cursor: search.has('cursor') ? z.string().min(1).max(1024).parse(search.get('cursor')) : null,
   }
 }
+/** `?comment=<registration>&kind=meal|workout`, alone: the stored comment of one
+ * registration, for the app waiting for it. Null: an ordinary history read. */
+function commentQuery(request: Request) {
+  const search = new URL(request.url).searchParams
+  if (!search.has('comment')) return null
+  if ([...search.keys()].sort().join() !== 'comment,kind')
+    throw new MobileApiError(
+      422,
+      'conversation_journal_invalid_query',
+      'A closed history query is required',
+    )
+  return {
+    registrationId: conversationJournalUUID.parse(search.get('comment')),
+    kind: z.enum(['meal', 'workout']).parse(search.get('kind')),
+  }
+}
 export function createConversationMealJournalRoutes(
   ports: ConversationMealJournalRoutePorts = {},
   runtime?: MobileRouteRuntime,
@@ -66,6 +86,8 @@ export function createConversationMealJournalRoutes(
     service = ports.service?.bind(ports) ?? createConversationMealJournalService,
     version2Service = ports.version2Service?.bind(ports) ?? createConversationMealThreadPageService,
     version3Service = ports.version3Service?.bind(ports) ?? createConversationJournalV3Service,
+    commentService =
+      ports.commentService?.bind(ports) ?? createConversationRegistrationCommentService,
     readonlyRuntime = runtime ?? createConversationMealReadonlyRuntime(),
     reauthenticate = readonlyRuntime.authenticate.bind(readonlyRuntime)
   const handler = async (context: MobileRouteContext) => {
@@ -85,7 +107,10 @@ export function createConversationMealJournalRoutes(
     const epoch = conversationJournalUUID.parse(
         context.request.headers.get('X-Conversation-Epoch'),
       ),
-      { version, ...input } = query(context.request),
+      comment = commentQuery(context.request),
+      { version, ...input } = comment
+        ? { version: 'comment' as const, limit: 1, cursor: null }
+        : query(context.request),
       turns = version === '3' && conversationTurnRepliesRequested(context.request.headers),
       activities =
         version === '3' && conversationJournalActivitiesRequested(context.request.headers),
@@ -106,8 +131,9 @@ export function createConversationMealJournalRoutes(
             }),
           })
         : null
-    const value =
-      version === '3'
+    const value = comment
+      ? await commentService(context.supabase).read(context.auth, { epoch, ...comment })
+      : version === '3'
         ? await version3Service(context.supabase).read(context.auth, {
             epoch,
             ...input,
@@ -149,11 +175,15 @@ export function createConversationMealJournalRoutes(
     readOnly = createMobileRoute(handler, readonlyRuntime)
   return Object.freeze({
     GET(request: Request) {
-      const versions = new URL(request.url).searchParams.getAll('version')
+      const search = new URL(request.url).searchParams,
+        versions = search.getAll('version')
       // Only the exact legacy selectors retain its established bootstrap path.
       // Invalid selectors use read-only Auth before the closed query rejects them.
       return (
-        versions.length === 0 || (versions.length === 1 && versions[0] === '1') ? legacy : readOnly
+        !search.has('comment') &&
+          (versions.length === 0 || (versions.length === 1 && versions[0] === '1'))
+          ? legacy
+          : readOnly
       )(request)
     },
   })

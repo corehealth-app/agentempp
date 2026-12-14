@@ -160,6 +160,29 @@ struct MobileConversationHistoryRepository: Sendable {
     else { throw MobileAPITransportError.invalidResponse }
     return .init(page: response.data, context: context)
   }
+  /// Only the comment of one registration already on screen. The page above
+  /// proves every row again; this read is for the app waiting for one text.
+  func registrationComment(
+    registrationID: String, kind: String, context: ConversationCommandContext
+  ) async throws -> ConversationRegistrationCommentSnapshot.Status {
+    try await validate(context)
+    let response = try await transport.executeHTTP(
+      MobileAPIRequest<ConversationRegistrationCommentSnapshot>(
+        method: .get, path: "/api/mobile/v1/conversation/journal",
+        queryItems: [
+          .init(name: "comment", value: registrationID), .init(name: "kind", value: kind),
+        ],
+        conversation: .registrationComment(epoch: context.epoch, ownerID: context.ownerID)))
+    try await validate(context)
+    let comment = response.data
+    guard response.statusCode == 200, comment.authUserID == context.authUserID,
+      comment.ownerID == context.ownerID, comment.epoch == context.epoch,
+      comment.registrationID == registrationID, comment.kind == kind,
+      let observed = ConversationProtocolInstant(comment.observedAt),
+      let accepted = ConversationProtocolInstant(context.observedAt), observed >= accepted
+    else { throw MobileAPITransportError.invalidResponse }
+    return comment.status
+  }
   private func validate(_ context: ConversationCommandContext) async throws {
     guard !context.observation.isEnqueueOnly, context.authUserID == UUID(uuidString: lease.userID),
       context.sessionGeneration == lease.generation

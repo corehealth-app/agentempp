@@ -83,10 +83,17 @@ final class FlowConversationModel {
   let unifiedHistory: FlowConversationJournalV3Model
   /// Comments written after the registration was answered (build 112).
   @ObservationIgnored private(set) lazy var pendingComments = FlowPendingComments(
-    read: { [weak self] limit in
+    read: { [weak self] registration in
       guard let self else { throw ConversationOutboxError.sessionClosed }
-      return try await self.recentFeedback(limit: limit)
+      return try await self.lateComment(of: registration)
     })
+  /// A server that does not know the single comment read: not asked again.
+  @ObservationIgnored private var singleCommentUnsupported = false
+  @ObservationIgnored private var commentPage:
+    (
+      identity: ConversationCommandContext.Identity,
+      read: Task<[ConversationFeedbackPresentationSnapshot], any Error>
+    )?
   private var historyEntries: [ConversationJournalPageSnapshot.Entry] = []
   private var threadEntries: [ConversationThreadPageSnapshot.Entry] = []
   private var threadDescriptors: [UUID: ConversationThreadPageSnapshot.Thread] = [:]
@@ -1072,6 +1079,44 @@ final class FlowConversationModel {
     }
   }
 
+  /// Only the comment of one registration. Where the server does not know this
+  /// read, or the current guidance hides comments, the history page decides.
+  private func lateComment(of registration: FlowPendingComments.Registration) async throws
+    -> FlowPendingComments.Answer
+  {
+    guard let context, hasCurrentScope, !context.observation.isEnqueueOnly
+    else { throw ConversationOutboxError.sessionClosed }
+    if !singleCommentUnsupported {
+      do {
+        let status = try await history.registrationComment(
+          registrationID: registration.id, kind: registration.kind, context: context)
+        guard hasCurrentScope, self.context?.identity == context.identity
+        else { throw ConversationOutboxError.staleObservation }
+        switch status {
+        case .available(let text): return .text(text)
+        case .fixed: return .fixed
+        case .pending: return .pending
+        case .restricted: break
+        }
+      } catch MobileAPITransportError.validation(code: "conversation_journal_invalid_query", _) {
+        singleCommentUnsupported = true
+      }
+    }
+    // One page answers every bubble that is waiting for it.
+    let page: Task<[ConversationFeedbackPresentationSnapshot], any Error>
+    if let commentPage, commentPage.identity == context.identity {
+      page = commentPage.read
+    } else {
+      let limit = min(10, 4 + pendingComments.waitingCount)
+      page = Task { try await self.recentFeedback(limit: limit) }
+      commentPage = (context.identity, page)
+    }
+    defer { if commentPage?.read == page { commentPage = nil } }
+    let found = try await page.value.first { $0.original.registrationID == registration.id }
+    guard let found, let comment = FlowPendingComments.comment(found), !comment.isPending
+    else { return .pending }
+    return .text(comment.text)
+  }
   /// The newest registrations as the server shows them now. Read only: it
   /// touches no row, pin or cursor of the loaded history.
   private func recentFeedback(limit: Int) async throws -> [ConversationFeedbackPresentationSnapshot] {

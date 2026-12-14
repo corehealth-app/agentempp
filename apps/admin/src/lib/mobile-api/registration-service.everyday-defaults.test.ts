@@ -604,6 +604,42 @@ describe('Roberto31Oct / approved03Nov — cooked mobile consumption policy', ()
     expect(db.meals).toEqual([])
   })
 
+  // docs/CALCULO-MPP.md 9l (14/12/2026): the grilled default is for a name the
+  // person wrote. Reading photos is frozen, so a photo sheet stays as it was.
+  it.each([
+    ['text', 'stated', 290],
+    ['audio_recording', 'stated', 290],
+    ['camera', 'visual_estimate', 240],
+    ['gallery', 'stated', 240],
+    ['text', 'visual_estimate', 240],
+  ] as const)('a "bife" from %s (%s) is %i kcal in 120 g', async (channel, quantity_basis, kcal) => {
+    const grilled = 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'
+    const db = stagingDay({
+      windows: {
+        bife: [],
+        [grilled.toLowerCase()]: [food(519, grilled, 'Carnes e derivados', 1, 241.36, 31.93, 0, 11.64, 0)],
+      },
+      mediaKind:
+        channel === 'text' ? undefined : channel === 'audio_recording' ? 'audio_note' : 'meal_photo',
+    })
+    const proposed = await proposeRegistration(
+      db.client as never,
+      AUTH as never,
+      {
+        kind: 'meal',
+        meal_type: 'almoco',
+        items: [{ food_name: 'bife', quantity_g: 120, quantity_basis }],
+        source: {
+          channel,
+          ...(channel === 'text' ? {} : { media_asset_id: '11111111-1111-4111-8111-111111111111' }),
+        },
+      },
+      KEY_PROPOSE,
+    )
+    const [item] = (proposed.proposal as { items: { kcal: number }[] }).items
+    expect(Math.round(item?.kcal ?? 0)).toBe(kcal)
+  })
+
   it('edits the same pending and confirms/replays only its final calculated values', async () => {
     const db = stagingDay({ windows: catalog() })
     const input: MealInput = { kind: 'meal', meal_type: 'almoco', items }

@@ -301,6 +301,7 @@ export async function prepareConfirmedMealMutation(
     food_name: item.food_name,
     quantity_g: item.quantity_g,
     ...(item.user_kcal === undefined ? {} : { user_kcal: item.user_kcal }),
+    ...(options?.appendPhotoAnswer ? {} : { name_stated: true as const }),
   }))
   // Existing resolver is not pure: it may append existing product_events while preparing.
   // The RPC compares country/context again under locks before any meal/snapshot mutation.

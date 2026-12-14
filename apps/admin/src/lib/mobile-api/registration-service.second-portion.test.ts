@@ -1580,7 +1580,7 @@ describe('Defect B closure — the two pendings of the report created THROUGH pr
 
     // The catalog was asked for what the patient sent, for this patient.
     expect(vi.mocked(calcMealMacros).mock.calls[0]?.slice(1)).toEqual([
-      [{ food_name: 'frango grelhado no almoço', quantity_g: 150 }],
+      [{ food_name: 'frango grelhado no almoço', quantity_g: 150, name_stated: true }],
       'BR',
       USER_ID,
       { consumptionPolicy: 'consumed-meal-v1' },

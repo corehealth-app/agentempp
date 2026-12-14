@@ -1,5 +1,6 @@
 /** Private provider transport. Only the server supplies source text and offsets. */
 import { isDeepStrictEqual } from 'node:util'
+import { countedEggDish } from '@mpp/agent'
 import { z } from 'zod'
 import {
   type ConversationMealInterpretationSource,
@@ -46,6 +47,7 @@ const labelSchema = canonicalSource.shape.spans.element.omit({ start: true, end:
 type Span = MealInterpretationModelResult['sources'][number]['spans'][number]
 type Ref = NonNullable<MealInterpretationModelResult['foods'][number]['name']>
 type Role = 'food' | 'quantity' | 'unit'
+type Label = z.infer<typeof labelSchema>
 
 /** Restore only literal connectors between spans assigned to the same food.
  * Retaining the connector preserves preparation; the semantic validator and
@@ -184,6 +186,66 @@ function splitComAdditions(
   return { spans: out, count }
 }
 
+const FOLLOWING_WORD = /^\s*(?:com|e|no|na|hoje|agora)(?!\p{L})/iu
+
+/** "uma omelete de 3 ovos com tomate": however the eggs were labelled (a unit of
+ * the omelette, a second food), "omelete de 3 ovos" is the literal name of one
+ * dish and the word before it is its count. Only labels change, never words.
+ * Anything after the eggs that could still describe them ("de codorna", "de 200
+ * g", "cozidos") keeps the model's labels, and the validator asks as before. */
+function nameCountedEggDish(
+  labels: Readonly<Record<string, Label>>,
+  tokens: readonly MealSourceToken[],
+  text: string,
+): { labels: Readonly<Record<string, Label>>; dropped: number | null } {
+  const same = { labels, dropped: null }
+  const found = [
+    ...text.matchAll(
+      /(?<![\p{L}\p{N}])(?:(uma|um|1)\s+)?((?:omelete|ovos?\s+mexidos?)\s+(?:de|com)\s+(?:\d+|\p{L}+)\s+ovos?)(?=\s*(?:$|[,;.!]|(?:com|e|no|na|hoje|agora)(?!\p{L})))/giu,
+    ),
+  ]
+  const [match] = found
+  const name = match?.[2]
+  if (!match || !name || found.length !== 1 || !countedEggDish(name)) return same
+  const end = match.index + match[0].length,
+    start = end - name.length
+  const keyed = tokens.flatMap((token) =>
+    token.key === null ? [] : [{ ...token, key: token.key, label: labels[token.key] }],
+  )
+  const dish = keyed.filter((token) => token.start >= start && token.end <= end),
+    count = match[1] ? keyed.find((token) => token.start === match.index) : undefined,
+    before = keyed.filter((token) => token.start < (count ?? dish[0] ?? { start: 0 }).start).at(-1),
+    index = dish[0]?.label?.food_index ?? null
+  if (
+    index === null ||
+    dish[0]?.label?.kind !== 'food' ||
+    // A connective read as a food ("hoje", "na manteiga") is not a second food.
+    (keyed.find((token) => token.start >= end && /^\p{L}/u.test(token.text))?.label?.kind ===
+      'food' &&
+      FOLLOWING_WORD.test(text.slice(end))) ||
+    dish.some(({ label }) => !label || label.kind === 'other' || label.kind === 'report') ||
+    // The dish is the tail of a longer name ("pão com omelete de 3 ovos" read
+    // as one food): the eggs do not weigh that whole dish.
+    before?.label?.kind === 'food'
+  )
+    return same
+  const next: Record<string, Label> = { ...labels }
+  for (const { key } of dish) next[key] = { kind: 'food', food_index: index }
+  if (count) next[count.key] = { kind: 'quantity', food_index: index }
+  // The eggs may have been a second food with nothing left outside the name.
+  const left = new Set(Object.values(next).map((label) => label.food_index))
+  const gone = [...new Set(Object.values(labels).map((label) => label.food_index))].filter(
+    (other): other is number => other !== null && !left.has(other),
+  )
+  if (gone.length > 1) return same
+  const dropped = gone[0] ?? null
+  if (dropped !== null)
+    for (const [key, label] of Object.entries(next))
+      if (label.food_index !== null && label.food_index > dropped)
+        next[key] = { ...label, food_index: label.food_index - 1 }
+  return { labels: next, dropped }
+}
+
 /** The strict schema requires exactly the keys this frozen source owns. Its
  * output contains labels, not regenerated words, offsets or food references.
  * The caller must still apply the canonical semantic validator before saving. */
@@ -254,6 +316,21 @@ export function prepareConversationMealSourceLabels(
           classification: z.infer<typeof canonicalSource.shape.classification>
           labels: Record<string, z.infer<typeof labelSchema>>
         }
+        const tokens = tokenSets.get(s.unit) ?? []
+        let labels: Readonly<Record<string, Label>> = labeled.labels
+        if (
+          wire.decision === 'reported_meal' &&
+          source.sources.length === 1 &&
+          s.text !== null &&
+          wire.foods.every((food) => food.visual_index === null)
+        ) {
+          const named = nameCountedEggDish(labels, tokens, s.text)
+          labels = named.labels
+          if (named.dropped !== null)
+            foods = foods
+              .filter((food) => food.index !== named.dropped)
+              .map((food, index) => ({ ...food, index }))
+        }
         const labeledSpans: Span[] = []
         const append = (span: Span) => {
           const last = labeledSpans.at(-1)
@@ -268,9 +345,9 @@ export function prepareConversationMealSourceLabels(
         }
         const text = s.text ?? ''
         let cursor = 0
-        for (const token of tokenSets.get(s.unit) ?? []) {
+        for (const token of tokens) {
           if (token.key === null) continue
-          const label = labeled.labels[token.key]
+          const label = labels[token.key]
           if (!label) return reject('span_partition')
           const last = labeledSpans.at(-1)
           if (
@@ -296,8 +373,8 @@ export function prepareConversationMealSourceLabels(
           wire.decision === 'reported_meal' &&
           source.sources.length === 1 &&
           s.text !== null &&
-          wire.foods.length === 1 &&
-          wire.foods[0]?.visual_index === null &&
+          foods.length === 1 &&
+          foods[0]?.visual_index === null &&
           (labeled.classification === 'reported' || labeled.classification === 'nominal_list') &&
           spans.filter((span) => span.kind === 'quantity' && span.food_index === 0).length === 1 &&
           spans.filter((span) => span.kind === 'unit' && span.food_index === 0).length === 1
@@ -308,11 +385,11 @@ export function prepareConversationMealSourceLabels(
           wire.decision === 'reported_meal' &&
           source.sources.length === 1 &&
           s.text !== null &&
-          wire.foods.length > 0 &&
-          wire.foods.every((food) => food.visual_index === null) &&
+          foods.length > 0 &&
+          foods.every((food) => food.visual_index === null) &&
           (labeled.classification === 'reported' || labeled.classification === 'nominal_list')
         ) {
-          const split = splitComAdditions(joinedSpans, text, wire.foods.length)
+          const split = splitComAdditions(joinedSpans, text, foods.length)
           if (split.count !== foods.length) {
             sourceSpans = split.spans
             foods = Array.from({ length: split.count }, (_, index) => ({

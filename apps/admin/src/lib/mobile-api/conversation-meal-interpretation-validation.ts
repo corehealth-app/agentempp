@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { stripEditorialFoodCommas, visionFoodIdentity } from '@mpp/agent'
+import { countedEggDish, stripEditorialFoodCommas, visionFoodIdentity } from '@mpp/agent'
 import {
   type ConversationMealInterpretationSource,
   freezeInterpretation,
@@ -108,6 +108,8 @@ function nominal(text: string): boolean {
     /^(?:1|uma) caneca de leite com (?:1|uma) (?:medida|dose) de whey$/u.test(normalized)
   )
     return true
+  // "omelete de 3 ovos": the counted eggs are part of the dish's own name.
+  if (countedEggDish(text)) return true
   // Ambiguous discourse framing is not a new food name. In particular a dream
   // adjunct cannot hide inside the same food span as a genuine head noun.
   if (

@@ -39,6 +39,7 @@ import {
   parseConversationMealInterpretation,
 } from './conversation-meal-interpretation-contracts'
 import {
+  conversationMealCalculationInputs,
   type MaterializedConversationMeal,
   mapConversationMealCalculationSources,
   materializeStoredConversationMealContinuation,
@@ -498,7 +499,7 @@ export function createConversationMealContinuationService(
           status: 'needs_reply',
           next_need: { kind: 'meal_type', food_index: null },
         })
-      const inputs = material.inputs.map((i) => ({ ...i.calculation_input }))
+      const inputs = conversationMealCalculationInputs(material)
       const source = bundle.resolutionSource
       const initialCalc = await guarded(() =>
         calculate(guardedDb, inputs, String(source.context.owner.country), owner, {

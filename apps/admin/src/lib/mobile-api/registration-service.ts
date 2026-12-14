@@ -418,7 +418,14 @@ async function buildProposal(
     const calculationInputs = await mealItemsForCalculation(supabase, auth.userId, expanded)
     const calculation = applyMobilePreparedDishEstimate(await calculateMobileConsumedMeal(
       supabase,
-      calculationInputs,
+      // A name read from a photo keeps the calculation photos always had.
+      calculationInputs.map((item, index) =>
+        expanded.source?.channel === 'camera' ||
+        expanded.source?.channel === 'gallery' ||
+        expanded.items[index]?.quantity_basis === 'visual_estimate'
+          ? item
+          : { ...item, name_stated: true as const },
+      ),
       auth.patient.country,
       auth.userId,
       origin === MOBILE_APP_REGISTRATION_ORIGIN,

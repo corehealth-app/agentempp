@@ -57,6 +57,9 @@ export interface MealItemInput {
    * número de kcal do texto e usava só o lookup do food_db.
    */
   user_kcal?: number
+  /** App only: the person wrote or said this name; it was not read from a
+   * photo. Only then does an unstated preparation get its default row. */
+  name_stated?: true
 }
 
 const KCAL_VALUE_RE = /(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(?:k?cal(?:orias?)?)\b/gi
@@ -838,13 +841,55 @@ export function consumedMealEstimateReference(name: string): string | null {
     : null
 }
 
+const EGG_COUNTS: Readonly<Record<string, number>> = Object.freeze({
+  um: 1,
+  dois: 2,
+  tres: 3,
+  quatro: 4,
+  cinco: 5,
+  seis: 6,
+})
+/** App only (Eduardo, 14/12/2026; docs/CALCULO-MPP.md 9l): an omelette or
+ * scrambled eggs whose eggs were counted ("omelete de 3 ovos") weighs 50 g per
+ * egg, the weight "3 ovos" already has, and uses the verified row of that
+ * preparation. The eggs belong to the dish and are never a second food. */
+export function countedEggDish(name: string): { grams: number; reference: string } | null {
+  const match =
+    /^(omelete|ovos? mexidos?) (?:de|com) ([1-6]|um|dois|tres|quatro|cinco|seis) ovos?$/u.exec(
+      normalizeFoodText(name),
+    )
+  if (!match) return null
+  const count = match[2] ?? ''
+  return {
+    grams: 50 * (EGG_COUNTS[count] ?? Number(count)),
+    reference:
+      match[1] === 'omelete' ? 'Egg, whole, cooked, omelet' : 'Egg, whole, cooked, scrambled',
+  }
+}
+
+/** App only (Eduardo, 14/12/2026; docs/CALCULO-MPP.md 9l): what a food counts
+ * as when the person did not say how it was prepared. Whole names only: any
+ * other word (a cut, "frito", "acebolado", "assada") keeps its own path, and so
+ * does the same food inside a composed name. */
+function consumedUnstatedPreparationReference(name: string): string | null {
+  const whole = normalizeFoodText(name)
+  if (/^bifes?(?: bovinos?| de carne bovina)?$/u.test(whole))
+    return 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'
+  if (/^batatas?[ -]doces?$/u.test(whole)) return 'Batata, doce, cozida'
+  return countedEggDish(name)?.reference ?? null
+}
+
 /** Lookup candidates for a consumed food. A cut changes presentation only.
  * Keep the full reported label and accept a candidate only after verifying
  * the complete reference in the catalogue. Never peel a recipe or preparation.
+ * `alone`: the name is a whole reported food, not one part of a composition.
  */
 export function consumedFoodLookupReferences(
   name: string,
+  alone = false,
 ): readonly { name: string; estimated: boolean }[] {
+  const unstated = alone ? consumedUnstatedPreparationReference(name) : null
+  if (unstated) return [{ name: unstated, estimated: true }]
   const whole = normalizeFoodText(name)
   const base =
     /^[\p{L} ]+$/u.test(whole) && !/\b(?:com|sem|e|ou|nao|talvez)\b/u.test(whole)
@@ -1613,8 +1658,13 @@ function nutritionSourceError(error: unknown, fallback: string): Error {
   return new Error(fallback)
 }
 
-async function matchConsumedFoodReference(supabase: ServiceClient, name: string, country: string) {
-  for (const reference of consumedFoodLookupReferences(name)) {
+async function matchConsumedFoodReference(
+  supabase: ServiceClient,
+  name: string,
+  country: string,
+  alone = false,
+) {
+  for (const reference of consumedFoodLookupReferences(name, alone)) {
     const match = await matchFood(supabase, reference.name, country, true)
     if (
       match.id != null &&
@@ -2576,7 +2626,12 @@ export async function calcMealMacros(
       captured.consumptionPolicy === 'consumed-meal-v1' &&
       wording(prefetchedMatch.name_pt ?? '') !== wording(it.food_name)
     ) {
-      const resolved = await matchConsumedFoodReference(supabase, it.food_name, country)
+      const resolved = await matchConsumedFoodReference(
+        supabase,
+        it.food_name,
+        country,
+        inputItem.name_stated === true,
+      )
       if (resolved) {
         prefetchedMatch = resolved.match
         referenceName = resolved.reference.name
@@ -3133,7 +3188,11 @@ export async function calcMealMacros(
         continue
       }
 
-      const nat = naturalUnit(it.food_name, it.quantity_g)
+      // "omelete de 3 ovos" is one dish: "3 unidades" would read as three.
+      const nat =
+        usedEstimateReference && countedEggDish(it.food_name)
+          ? { display_qty: it.quantity_g, display_unit: 'g' }
+          : naturalUnit(it.food_name, it.quantity_g)
       matched.push({
         food_name: it.food_name,
         matched_taco_name: m.name_pt ?? '',

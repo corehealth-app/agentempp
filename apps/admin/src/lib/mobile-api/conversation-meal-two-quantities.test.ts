@@ -49,22 +49,35 @@ function catalog() {
     for (const method of [...SETTLED, 'maybeSingle']) chain[method] = () => chain
     return chain
   })
-  // The two staples resolve to their cooked rows and a grilled steak to its
-  // reviewed row (food_db 519), as on staging; nothing else does.
+  const row = (
+    id: number,
+    catalog_name: string,
+    [kcal, protein_g, carbs_g, fat_g]: readonly [number, number, number, number],
+    country = 'BR',
+  ) => ({ id, catalog_name, country, per_100g: { kcal, protein_g, carbs_g, fat_g } })
+  // The two staples resolve to their cooked rows; the others are the reviewed
+  // rows read on staging on 14/12/2026, with their country. As there, the
+  // search ignores the country (it only breaks ties), so a Brazilian account
+  // finds the US omelette row. Nothing else resolves.
   const staples = [
-    ...['arroz', 'feijão'].flatMap((name) => consumedFoodDefault(name, 'BR') ?? []),
-    {
-      catalog_name: 'Carne, bovina, miolo de alcatra, sem gordura, grelhado',
-      per_100g: { kcal: 241.36, protein_g: 31.93, carbs_g: 0, fat_g: 11.64 },
-    },
+    ...['arroz', 'feijão'].flatMap((name, index) => {
+      const food = consumedFoodDefault(name, 'BR')
+      return food ? [{ ...food, id: 900 + index, country: 'BR' }] : []
+    }),
+    row(519, 'Carne, bovina, miolo de alcatra, sem gordura, grelhado', [241.36, 31.93, 0, 11.64]),
+    row(5412, 'Egg, whole, cooked, omelet', [154, 10.57, 0.64, 11.66], 'US'),
+    row(5414, 'Egg, whole, cooked, scrambled', [149, 9.99, 1.61, 10.98], 'US'),
+    row(245, 'Batata, doce, cozida', [76.76, 0.64, 18.42, 0.09]),
+    row(246, 'Batata, doce, crua', [118.24, 1.26, 28.2, 0.13]),
+    row(314, 'Tomate, com semente, cru', [15.34, 1.1, 3.14, 0.17]),
   ]
   const rpc = vi.fn(async (_name: string, args: Record<string, unknown>) => ({
-    data: staples.flatMap(({ catalog_name, per_100g }, index) =>
+    data: staples.flatMap(({ id, country, catalog_name, per_100g }) =>
       searchKey(catalog_name) !== searchKey(String(args.search_term))
         ? []
         : [
             {
-              id: 900 + index,
+              id,
               name_pt: catalog_name,
               category: 'alimento',
               similarity: 1,
@@ -73,7 +86,7 @@ function catalog() {
               carbs_g: per_100g.carbs_g,
               fat_g: per_100g.fat_g,
               fiber_g: 1,
-              country_code: 'BR',
+              country_code: country,
             },
           ],
     ),
@@ -143,8 +156,10 @@ async function send(text: string, labels: readonly Label[]) {
       receipt: { ...writerReceipt(), input_hash: command.inputHash, meal_type: 'almoco' },
     }),
   }
+  const db = catalog()
+  const calculate = vi.fn(calcMealMacros)
   const result = await registerPersistedConversationMeal(
-    catalog(),
+    db,
     candidateAuth,
     `cmsg1:${writerCommandId}`,
     command.command,
@@ -162,7 +177,7 @@ async function send(text: string, labels: readonly Label[]) {
       initializeDay: vi.fn(async () => {}),
       interpreter: { interpret: vi.fn() } as never,
       interpret: vi.fn().mockResolvedValue(interpretation),
-      calculate: calcMealMacros,
+      calculate,
       confidenceThreshold: async () => 0.6,
       feedback: {
         ensureOriginal: vi.fn().mockResolvedValue(null),
@@ -174,6 +189,8 @@ async function send(text: string, labels: readonly Label[]) {
     name: string
     quantity_g: number
     kcal: number
+    nutrition_source: string
+    food_db_id: number | null
   }[]
   return {
     status: result.status,
@@ -181,6 +198,9 @@ async function send(text: string, labels: readonly Label[]) {
     decision: interpretation.decision,
     foods: items.map((item) => [item.name, item.quantity_g]),
     kcal: items.map((item) => Math.round(item.kcal)),
+    items,
+    calculated: calculate.mock.calls[0]?.[1],
+    searches: vi.mocked(db.rpc).mock.calls.map(([, args]) => args as Record<string, unknown>),
     diagnostic,
     screening,
     complete,
@@ -291,36 +311,6 @@ describe('audit 12-10: count and weight of the same food, exact iPhone phrases',
       expect(sent.foods.reduce((sum, [, grams]) => sum + Number(grams), 0)).toBe(300)
       expect(sent.foods[0]?.[0]).toBe('macarrão com molho de tomate')
     }
-  })
-
-  it('"jantei uma omelete de 3 ovos com tomate": pergunta, sem 409 e sem somar', async () => {
-    on()
-    const rest: Label[] = [
-      ['jantei', 'r'],
-      ['uma', 'q', 0],
-      ['omelete', 'f', 0],
-      ['de', 's'],
-    ]
-    // The recorded refusal: everything bound to one food.
-    const one = await asks('jantei uma omelete de 3 ovos com tomate', [
-      ...rest,
-      ['3', 'q', 0],
-      ['ovos', 'f', 0],
-      ['com', 's'],
-      ['tomate', 'f', 0],
-    ])
-    expect(one.diagnostic).toHaveBeenCalledWith(
-      expect.objectContaining({ validation_reason: 'reference_binding' }),
-    )
-    // Another possible reading: the eggs as a separate food. An omelette AND
-    // three eggs would count the same eggs twice.
-    await asks('jantei uma omelete de 3 ovos com tomate', [
-      ...rest,
-      ['3', 'q', 1],
-      ['ovos', 'f', 1],
-      ['com', 's'],
-      ['tomate', 'f', 1],
-    ])
   })
 
   it('"tomei 1 scoop de whey com 200 ml de leite": "scoop de" is still the unit scoop', async () => {
@@ -488,8 +478,6 @@ describe('audit 12-10: the same rule around the exact phrases', () => {
     'comi/r 3/q0 tapiocas/f0 de 150/q0 g/u0',
     'comi/r 2/q0 bifes/f0 de 1.200/q0 g/u0',
     'comi/r 1/q0 crepioca/f0 com 2/q1 ovos/f1',
-    // The eggs are already in the omelette.
-    'comi/r 1/q0 omelete/f0 com 3/q1 ovos/f1',
   ])('asks instead of recording a wrong amount: %s', async (phrase) => {
     vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
     await asks(...tagged(phrase))
@@ -508,38 +496,152 @@ describe('audit 12-10: the same rule around the exact phrases', () => {
     expect(Math.abs(total - grams) / grams).toBeLessThan(0.04)
   })
 
-  // Audit 2026-12-14. The only sensible reading that matches the counts and
-  // reasons logged for the real model on 12/12 (2 foods, 1 quantity, 1 unit,
-  // 5 separators, 1 other; unaccounted_discourse + unit): "ovos" is the UNIT of
-  // the omelette and "uma" is left over. How much an egg of omelette weighs is
-  // Eduardo's decision (docs/CALCULO-MPP.md 9l), so it stays a question.
-  it('"jantei uma omelete de 3 ovos com tomate": the real reading asks, with both reasons', async () => {
-    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
-    const sent = await asks(...tagged('jantei/r uma/o omelete/f0 de 3/q0 ovos/u0 com tomate/f1'))
-    expect(sent.screening).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model_food_count: 2,
-        screening_reasons: ['unaccounted_discourse', 'unit'],
-        sources: [
-          expect.objectContaining({
-            runs: { food: 2, quantity: 1, unit: 1, report: 1, separator: 5, other: 1 },
-          }),
-        ],
-      }),
-    )
-  })
-  // Audit 2026-12-14: the plural was never the problem. What changes the energy
-  // is saying how the steak was cooked; without it, the fixed meat estimate
-  // (200 kcal per 100 g) is used for one steak and for two.
-  it.each([
-    ['comi/r 2/q0 bifes/f0 de 120/q0 g/u0', 480],
-    ['comi/r 1/q0 bife/f0 de 120/q0 g/u0', 240],
-    ['comi/r 2/q0 bifes/f0 grelhados/f0 de 120/q0 g/u0', 579],
-    ['comi/r 1/q0 bife/f0 grelhado/f0 de 120/q0 g/u0', 290],
-  ])('steak energy depends on the preparation, not on the plural: %s', async (phrase, kcal) => {
-    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
-    const sent = await send(...tagged(phrase))
-    expect(sent.status).toBe('saved')
-    expect(sent.kcal).toEqual([kcal])
+  // Audit 2026-12-14, rules approved by Eduardo that day (docs/CALCULO-MPP.md 9l).
+  describe('what the person did not say counts as an editable estimate', () => {
+    const on = () => vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const omelette = { name: 'omelete de 3 ovos', quantity_g: 150, food_db_id: 5412 }
+
+    // The server does not store the model's labels. The first reading is the
+    // only sensible one matching the counts logged for the real model on 12/12;
+    // the second gave the 409 of 10/12; the others are the near ones.
+    it.each([
+      'jantei/r uma/o omelete/f0 de 3/q0 ovos/u0 com tomate/f1',
+      'jantei/r uma/q0 omelete/f0 de 3/q0 ovos/f0 com tomate/f0',
+      'jantei/r uma/q0 omelete/f0 de 3/q1 ovos/f1 com tomate/f1',
+      'jantei/r uma/q0 omelete/f0 de 3/q1 ovos/f1 com tomate/f2',
+      'jantei/r uma/q0 omelete/f0 de 3/q0 ovos/u0 com tomate/f1',
+    ])('"jantei uma omelete de 3 ovos com tomate" = 243 kcal, as %s', async (phrase) => {
+      on()
+      const sent = await send(...tagged(phrase))
+      expect(sent.status).toBe('saved')
+      expect(sent.items).toEqual([
+        expect.objectContaining({ ...omelette, kcal: 231, nutrition_source: 'llm_estimate' }),
+        expect.objectContaining({ name: 'tomate', quantity_g: 80, food_db_id: 314 }),
+      ])
+      expect(Math.round(sent.items.reduce((sum, { kcal }) => sum + kcal, 0))).toBe(243)
+      // The omelette row is a US one, found by a Brazilian account's search.
+      expect(sent.searches).toContainEqual(
+        expect.objectContaining({
+          search_term: expect.stringMatching(/egg.*whole.*cooked.*omelet/iu),
+          p_country: 'BR',
+        }),
+      )
+    })
+    it.each([
+      ['comi/r 1/q0 omelete/f0 com 3/q1 ovos/f1', 150, 231],
+      ['comi/r omelete/f0 de dois/q0 ovos/u0', 100, 154],
+      ['comi/r ovos/f0 mexidos/f0 com 2/q0 ovos/u0', 100, 149],
+    ])('counts the eggs once: %s', async (phrase, grams, kcal) => {
+      on()
+      const sent = await send(...tagged(phrase))
+      expect(sent.status).toBe('saved')
+      expect(sent.foods.map(([, each]) => each)).toEqual([grams])
+      expect(sent.kcal).toEqual([kcal])
+      expect(sent.items[0]?.nutrition_source).toBe('llm_estimate')
+    })
+    it.each([
+      // So little for that many eggs is the weight of each egg.
+      'comi/r uma/q0 omelete/f0 de/f0 3/f0 ovos/f0 de 60/q0 g/u0',
+      'comi/r omelete/f0 de/f0 3/f0 ovos/f0 de 60/q0 g/u0',
+      'comi/r uma/q0 omelete/f0 de/f0 2/f0 ovos/f0 de 50/q0 g/u0',
+    ])('never takes the weight of each egg for the dish: %s', async (phrase) => {
+      on()
+      const sent = await send(...tagged(phrase))
+      expect(sent).toMatchObject({ status: 'not_recorded', foods: [] })
+    })
+    it('a stated weight of the whole dish still wins', async () => {
+      on()
+      const sent = await send(...tagged('comi/r omelete/f0 de/f0 3/f0 ovos/f0 de 200/q0 g/u0'))
+      expect(sent.foods).toEqual([['omelete de 3 ovos', 200]])
+    })
+    it.each([
+      'comi/r uma/o omelete/f0 de 3/q0 ovos/u0 hoje/f1',
+      'comi/r uma/o omelete/f0 de 3/q0 ovos/u0 na/f1 manteiga/f1',
+      'comi/r uma/o omelete/f0 de 3/q0 ovos/u0 com/f1 tomate/f2',
+    ])('a connective is never recorded as a food: %s', async (phrase) => {
+      on()
+      await asks(...tagged(phrase))
+    })
+    it('says who named the food: only a name the person said gets a default', async () => {
+      on()
+      const { calculated } = await send(...tagged('comi/r 100/q0 g/u0 de batata/f0 doce/f0'))
+      expect(calculated).toEqual([{ food_name: 'batata doce', quantity_g: 100, name_stated: true }])
+    })
+    it.each([
+      // Too many eggs, other eggs, or another dish made of eggs.
+      'comi/r uma/o omelete/f0 de 12/q0 ovos/u0',
+      'comi/r uma/o omelete/f0 de 3/q0 ovos/u0 de codorna/f0',
+      'comi/r uma/o crepioca/f0 de 2/q0 ovos/u0',
+      'comi/r uma/o fritada/f0 de 3/q0 ovos/u0',
+      'comi/r uma/o omelete/f0 de 3/q0 claras/u0',
+    ])('still asks: %s', async (phrase) => {
+      on()
+      await asks(...tagged(phrase))
+    })
+    it.each([
+      'comi/r 2/q0 omelete/f0 de 3/q0 ovos/u0',
+      'comi/r meia/q0 omelete/f0 de 3/q0 ovos/u0',
+    ])('asks how much for two dishes or half of one: %s', async (phrase) => {
+      on()
+      const sent = await send(...tagged(phrase))
+      expect(sent).toMatchObject({ status: 'not_recorded', reason: 'unsupported_quantity' })
+      expect(sent.foods).toEqual([])
+    })
+
+    it.each([
+      ['comi/r 2/q0 bifes/f0 de 120/q0 g/u0', 240, 579],
+      ['comi/r 1/q0 bife/f0 de 120/q0 g/u0', 120, 290],
+      ['comi/r 2/q0 bifes/f0 grelhados/f0 de 120/q0 g/u0', 240, 579],
+      ['comi/r 1/q0 bife/f0 grelhado/f0 de 120/q0 g/u0', 120, 290],
+    ])('a steak without a preparation counts as grilled: %s', async (phrase, grams, kcal) => {
+      on()
+      const sent = await send(...tagged(phrase))
+      expect(sent.status).toBe('saved')
+      expect(sent.foods.map(([, each]) => each)).toEqual([grams])
+      expect(sent.kcal).toEqual([kcal])
+      expect(sent.items[0]).toMatchObject({ food_db_id: 519, nutrition_source: 'llm_estimate' })
+    })
+    it('a preparation or another cut never becomes the grilled row', async () => {
+      on()
+      for (const name of [
+        'bife/f0 frito/f0',
+        'bife/f0 acebolado/f0',
+        'bife/f0 à/f0 milanesa/f0',
+        'bife/f0 à/f0 parmegiana/f0',
+        'bife/f0 de/f0 fígado/f0',
+        'bife/f0 de/f0 frango/f0',
+        'carne/f0',
+      ]) {
+        const sent = await send(...tagged(`comi/r 120/q0 g/u0 de ${name}`))
+        expect(sent.items.map((item) => item.food_db_id)).not.toContain(519)
+      }
+    })
+
+    it('"comi 100 g de batata doce e 120 g de tilápia": cooked, 77 kcal', async () => {
+      on()
+      const sent = await send(
+        ...tagged('comi/r 100/q0 g/u0 de batata/f0 doce/f0 e 120/q1 g/u1 de tilápia/f1'),
+      )
+      expect(sent.status).toBe('saved')
+      expect(sent.foods).toEqual([
+        ['batata doce', 100],
+        ['tilápia', 120],
+      ])
+      expect(sent.items[0]).toMatchObject({ food_db_id: 245, nutrition_source: 'llm_estimate' })
+      expect(sent.kcal[0]).toBe(77)
+    })
+    it('a stated preparation of sweet potato never becomes the cooked row by this rule', async () => {
+      on()
+      for (const name of [
+        'batata/f0 doce/f0 crua/f0',
+        'batata/f0 doce/f0 assada/f0',
+        'batata/f0 doce/f0 frita/f0',
+        'chips/f0 de/f0 batata/f0 doce/f0',
+        'purê/f0 de/f0 batata/f0 doce/f0',
+      ]) {
+        const sent = await send(...tagged(`comi/r 100/q0 g/u0 de ${name}`))
+        expect(sent.items.map((item) => item.food_db_id)).not.toContain(245)
+      }
+    })
   })
 })

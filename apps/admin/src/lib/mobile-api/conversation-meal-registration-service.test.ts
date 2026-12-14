@@ -710,8 +710,12 @@ describe('actual source-to-factual meal registration composition', () => {
     expect(result.status).toBe('saved')
     expect(materialize).toHaveBeenCalledTimes(1)
     expect(calculate.mock.calls[0]?.[1]).toEqual([
-      { food_name: partition === 'separate_context' ? 'leite' : 'leite integral', quantity_g: 206 },
-      { food_name: 'whey', quantity_g: 30 },
+      {
+        food_name: partition === 'separate_context' ? 'leite' : 'leite integral',
+        quantity_g: 206,
+        name_stated: true,
+      },
+      { food_name: 'whey', quantity_g: 30, name_stated: true },
     ])
     expect(d.writer.prepare).toHaveBeenCalledTimes(1)
     const [payload] = d.writer.prepare.mock.calls[0] as unknown as [
@@ -1081,7 +1085,7 @@ describe('actual source-to-factual meal registration composition', () => {
     expect(d.initializeDay).toHaveBeenCalledTimes(1)
     expect(d.calculate).toHaveBeenCalledWith(
       db,
-      [{ food_name: 'arroz', quantity_g: 100 }],
+      [{ food_name: 'arroz', quantity_g: 100, name_stated: true }],
       'BR',
       writerCommand().ownerId,
       expect.objectContaining({

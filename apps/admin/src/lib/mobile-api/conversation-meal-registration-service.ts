@@ -49,6 +49,7 @@ import {
 } from './conversation-meal-interpretation-service'
 import {
   applyConversationMealNameEstimates,
+  conversationMealCalculationInputs,
   conversationMealEstimateFallback,
   type MaterializedConversationMeal,
   mapConversationMealCalculationSources,
@@ -668,7 +669,7 @@ export async function registerPersistedConversationMeal(
             excludeAtOrAfterReference: true,
           }).catch(() => null)
         : null
-    const inputs = m.inputs.map((input) => ({ ...input.calculation_input }))
+    const inputs = conversationMealCalculationInputs(m)
     const initial = await calculate(db, inputs, String(s.context.owner.country), owner, {
       consumptionPolicy: 'consumed-meal-v1',
       preparationAnnotations: 'consumed.preparation.v1',

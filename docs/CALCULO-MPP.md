@@ -3242,7 +3242,8 @@ Travado em `apps/admin/src/lib/mobile-api/conversation-meal-estimate-unrecognize
 
 > RC W3 — porções padrão e nome composto sem confirmação do Roberto.
 > A medição do Luan (W3 depende dela) não entrou nesta regra. Estimativas
-> conhecidas como fracas: "omelete de 2 ovos" e "cuscuz com ovo" (50 g),
+> conhecidas como fracas: "uma omelete" sem contar os ovos (com os ovos
+> contados vale §9l) e "cuscuz com ovo" (50 g),
 > "seis pães de queijo" (densidade de queijo), tigela de açaí.
 
 > RC W3 — a marca `llm_estimate` é a mesma da reserva do motor e do §9j.
@@ -3292,8 +3293,9 @@ voltavam 409 e o app ficava em "Aguardando a confirmação do registro".
    feijão, molho de tomate, leite, legumes, salada, carne, frango, ovo, fruta:
    `dishSide`). Manteiga, azeite, castanha, aveia, bacon, queijo e outros viram
    pergunta.
-3. **Nunca somar o mesmo ingrediente duas vezes:** "uma omelete de 3 ovos", "1
-   omelete com 3 ovos" e "1 crepioca com 2 ovos" viram pergunta.
+3. **Nunca somar o mesmo ingrediente duas vezes:** em "uma omelete de 3 ovos" os
+   ovos são a própria omelete (regra de 14/12, abaixo); "1 crepioca com 2 ovos"
+   vira pergunta.
 4. **Nunca perder uma quantidade dita:** se a contagem vier colada no nome
    ("dois bifes", "meio bife", "um par de bifes" + 120 g), pergunta.
 5. O que não dá para decidir vira a pergunta do Flow, sem gravar nada e sem 409.
@@ -3310,46 +3312,77 @@ Código: `countedPortion`, `sharesDishWeight` e `joinMeasuredDish` em
 > rotula "com" como parte do nome, "100 g de pão com manteiga", "200 g de
 > iogurte com castanha" e "200 g de frango com bacon" continuam dividindo o peso
 > ao meio, como antes desta regra: mudar isso é decisão do Eduardo; "1 omelete
-> com queijo e 3 ovos" ainda soma os ovos à parte; (c) "batata doce" sem dizer o preparo
-> não tem padrão (cozida 76,76 ou crua 118,24 kcal/100 g): depende de decisão do
-> Eduardo.
+> com queijo e 3 ovos" ainda soma os ovos à parte.
 
-> **Omelete com os ovos contados: proposta de 14/12/2026, NÃO aplicada,
-> depende do Eduardo.** Em "jantei uma omelete de 3 ovos com tomate", o modelo
-> real lê "3 ovos" como a medida da omelete e o tomate como outro alimento
-> (inferido das contagens do log de 12/12: é a única leitura com sentido que
-> bate). O servidor pergunta porque "ovos" não é uma unidade aceita e "uma"
-> sobra sem papel. Para gravar, falta decidir quanto pesa um ovo na omelete.
-> Recomendação: 50 g por ovo (o peso que "3 ovos" já usa), com a linha
-> verificada da omelete no catálogo (food_db 5412, 154 kcal/100 g), e o tomate
-> à parte com a porção padrão de 80 g (food_db 314, 15,34 kcal/100 g). Os ovos
-> não entram de novo. Tudo marcado como estimativa.
->
-> | Opção para os 3 ovos (150 g) | Omelete | Com 80 g de tomate |
-> |---|---:|---:|
-> | **linha da omelete, 154 kcal/100 g (recomendada)** | 231 | 243 |
-> | estimativa fixa de ovo, 146 kcal/100 g | 219 | 231 |
-> | ovo frito, 240,19 kcal/100 g | 360 | 373 |
->
-> Valeria só para "omelete" ou "ovos mexidos" DE ou COM N ovos. Crepioca
-> continua perguntando, porque leva goma além do ovo. Sem contagem, "uma
-> omelete" continua valendo 50 g, estimativa fraca já declarada em §9k.
+#### O que a pessoa não disse: três padrões (14/12/2026)
 
-> **"Bife" sem dizer o preparo: achado de 14/12/2026, sem mudança, depende do
-> Eduardo.** O plural não é o problema: "bife" e "bifes" dão o mesmo valor, e
-> "bife grelhado" e "bifes grelhados" também. Sem o preparo não há referência
-> no catálogo, e vale a estimativa fixa de carne (200 kcal/100 g). O servidor
-> grava essa estimativa fixa com a marca `llm_estimate`; não é um número que o
-> modelo inventou.
->
-> | "2 bifes de 120 g" (240 g) | kcal/100 g | Total |
-> |---|---:|---:|
-> | hoje, sem preparo | 200 | 480 |
-> | como grelhado (food_db 519) | 241,36 | 579 |
-> | como frito (food_db 2777) | 313 | 751 |
->
-> Recomendação: usar o grelhado quando a pessoa não diz o preparo. Travado em
-> `conversation-meal-two-quantities.test.ts`.
+Decisão do Eduardo em 14/12/2026 ("Sim, aplique as três"). Vale só para a
+refeição escrita ou falada na conversa do app (política `consumed-meal-v1`). O
+cálculo sem essa política não muda. O registro sai marcado como estimativa
+(`llm_estimate`) e a pessoa corrige depois, como nos outros.
+
+| A pessoa diz | Conta como | Linha do catálogo | kcal/100 g | Exemplo |
+|---|---|---|---:|---|
+| "omelete" DE ou COM N ovos, N de 1 a 6 | 50 g por ovo | food_db 5412, `Egg, whole, cooked, omelet`, FDC:172185, país US | 154 | 3 ovos: 150 g = 231 |
+| "ovos mexidos" DE ou COM N ovos | 50 g por ovo | food_db 5414, `Egg, whole, cooked, scrambled`, FDC:172187, país US | 149 | 2 ovos: 100 g = 149 |
+| "bife", "bife bovino" ou "bife de carne bovina", sem preparo | grelhado | food_db 519, miolo de alcatra sem gordura grelhado, TACO4:370 | 241,36 | 2 de 120 g: 240 g = 579 |
+| "batata doce", sem preparo | cozida | food_db 245, TACO4:88 | 76,76 | 100 g = 77 |
+
+- **Omelete:** os ovos não entram de novo. O resto é outro alimento: em "jantei
+  uma omelete de 3 ovos com tomate", o tomate entra com a porção padrão de 80 g
+  (food_db 314, 15,34 kcal/100 g). Total: 231 + 12 = 243 kcal. Se a pessoa diz o
+  peso ("200 g de omelete de 3 ovos"), vale o peso dito. Menos de 40 g por ovo
+  ("omelete de 3 ovos de 60 g") é o peso de cada ovo, não do prato: pergunta.
+- **Resposta a uma pergunta já aberta:** os ovos contados continuam valendo. Em
+  "comi cebola e omelete de 3 ovos", o Flow pergunta a quantidade da cebola e,
+  depois da resposta, grava as duas coisas.
+- **Só nome dito pela pessoa:** quem calcula recebe a marca `name_stated`. Nome
+  lido de foto, na conversa ou na ficha de registro, não a recebe e continua
+  como antes. Na ficha, vale para o nome digitado ou falado.
+- **Linhas dos EUA em conta brasileira:** conferido no staging em 14/12. A busca
+  (`search_food_trgm`) só exige linha verificada; o país apenas desempata. As
+  linhas 5412 e 5414 são encontradas para conta BR, e o teste usa o país real
+  delas.
+- **Preparo dito continua como antes:** bife frito, acebolado, à milanesa ou à
+  parmegiana, mal passado; batata doce crua, assada, frita, em chips ou purê.
+  Outra carne ou corte ("bife de fígado", "bife de frango", "carne") também.
+- **Continuam perguntando:** crepioca e fritada com ovos contados, mais de 6
+  ovos, claras, ovos de codorna, "2 omeletes de 3 ovos" e meia omelete.
+- "Uma omelete", sem contar os ovos, continua valendo 50 g: estimativa fraca já
+  declarada em §9k.
+
+Código: `countedEggDish` e `consumedFoodLookupReferences(nome, true)` em
+`packages/agent/src/meal-pipeline.ts`; `conversationMealCalculationInputs` em
+`conversation-meal-materialization.ts`; `nameCountedEggDish` em
+`conversation-meal-source-labels.ts`, que junta "omelete de 3 ovos" num nome só,
+qualquer que seja o rótulo do modelo. Testes que travam:
+`conversation-meal-two-quantities.test.ts` (frases exatas, caminho inteiro),
+`conversation-meal-materialization.test.ts` (foto e continuação),
+`registration-service.everyday-defaults.test.ts` (ficha) e
+`packages/agent/src/__golden__/audit-12-14-unstated-preparation-defaults.test.ts`.
+
+> RC 9l — cenário foto NÃO coberto nesta PR (pendência da audit 2026-12-14). Nome
+> lido pela foto ("bife", "batata doce") continua perguntando, como antes.
+
+> RC 9l — cenário prato composto NÃO coberto nesta PR (pendência da audit
+> 2026-12-14). Num nome só ("300 g de frango com batata doce", "bife com arroz"),
+> a parte sem preparo continua com a estimativa de antes.
+
+> RC 9l — cenário "2 omeletes de 3 ovos" e "omelete com queijo e 3 ovos" NÃO
+> coberto nesta PR (pendência da audit 2026-12-14). O primeiro pergunta; o
+> segundo ainda soma os ovos à parte.
+
+> RC 9l — cenário palavra solta depois dos ovos, rotulada pelo modelo como outro
+> alimento ("codorna", "caipiras", "cozidos"), NÃO coberto nesta PR (pendência da
+> audit 2026-12-14). Pode virar um alimento a mais, estimado. O mesmo já acontecia
+> com "bife" e "frito" em alimentos separados. Não se sabe se o modelo real rotula
+> assim.
+
+> RC 9l — cenário resposta real do modelo NÃO coberto nesta PR (pendência da
+> audit 2026-12-14). Os rótulos do teste são inferidos das contagens do log de
+> 12/12; as três frases não foram repetidas com o modelo real depois da regra.
+
+> Os três números foram decididos pelo Eduardo, sem confirmação do Dr. Roberto.
 
 ---
 

@@ -6,7 +6,7 @@ import {
 } from '@mpp/agent'
 import type { Json, ServiceClient } from '@mpp/db'
 import { GeminiVision, parseConversationImageResult } from '@mpp/providers/vision'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindConversationCommand } from './conversation-command-contracts'
 import {
   buildConversationMealInterpretationSource,
@@ -15,6 +15,8 @@ import {
 } from './conversation-meal-interpretation-contracts'
 import { validateConversationMealInterpretationModel } from './conversation-meal-interpretation-validation'
 import {
+  CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV,
+  conversationMealCalculationInputs,
   mapConversationMealCalculationSources,
   materializeConversationMealContinuation,
   materializeConversationMealInterpretation,
@@ -2530,6 +2532,81 @@ function continueMeal(
   )
 }
 
+describe('what was not said (docs/CALCULO-MPP.md 9l, 14/12/2026): photos and linked answers', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const cooked = [row('Batata, doce, cozida', 245)]
+  const grilled = 'Carne, bovina, miolo de alcatra, sem gordura, grelhado'
+  // The search ignores accents and commas, as on staging.
+  const search = (rows: ReturnType<typeof row>[]) => {
+    const state = calculationDb(rows)
+    const key = (value: string) => value.toLowerCase().replaceAll(',', '')
+    state.rpc.mockImplementation(async (_name, params) => ({
+      data: rows.filter((item) => key(item.name_pt) === key(String(params.search_term))),
+      error: null,
+    }))
+    return state
+  }
+  const photo = (name: string) =>
+    classifiedPhotoFixture([{ name, quantity_g_estimate: 120, confidence: 0.92 }])
+
+  it('a photo of "bife", "batata doce" or a counted omelette still asks the name', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    for (const name of ['bife', 'batata doce', 'omelete de 3 ovos']) {
+      const result = await materialize(
+        await photo(name),
+        search([...cooked, row(grilled, 519), row('Egg, whole, cooked, omelet', 5412)]),
+      )
+      expect(result).toMatchObject({ reason: 'unqualified_whole_name', food_indexes: [0] })
+    }
+  })
+  it('the calculator is told who named the food: the person, or the photo', async () => {
+    const state = db()
+    const inputs = async (f: Parameters<typeof materialize>[0]) =>
+      conversationMealCalculationInputs(prepared(await materialize(f, state)))
+    const typed = fixture('comi 120 g de arroz', [{ name: 'arroz', quantity: '120', unit: 'g' }])
+    expect(await inputs(typed)).toEqual([
+      { food_name: 'arroz', quantity_g: 120, name_stated: true },
+    ])
+    expect(await inputs(await photo('arroz'))).toEqual([{ food_name: 'arroz', quantity_g: 120 }])
+  })
+  it('"comi cebola e omelete de 3 ovos": after "10 g" of onion, nothing is lost', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const f = continuationFixture(
+      fixture('comi cebola e omelete de 3 ovos', [
+        { name: 'cebola' },
+        { name: 'omelete de 3 ovos' },
+      ]),
+    )
+    const state = search([row('cebola', 1), row('Egg, whole, cooked, omelet', 5412)])
+    expect(await materialize(f, state)).toMatchObject({
+      reason: 'missing_quantity',
+      food_indexes: [0],
+    })
+    const { materialization } = await continueMeal(f, [quantityReply('cebola', 0, 10)], state)
+    expect(prepared(materialization).inputs.map((input) => input.calculation_input)).toEqual([
+      { food_name: 'cebola', quantity_g: 10 },
+      { food_name: 'omelete de 3 ovos', quantity_g: 150 },
+    ])
+  })
+  it('"comi uma omelete de 3 ovos com cebola": the same after the onion', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const f = continuationFixture(
+      fixture('comi uma omelete de 3 ovos com cebola', [
+        { name: 'omelete de 3 ovos', quantity: 'uma' },
+        { name: 'cebola' },
+      ]),
+    )
+    const state = search([row('cebola', 1), row('Egg, whole, cooked, omelet', 5412)])
+    const first = await materialize(f, state)
+    expect(first).toMatchObject({ reason: 'missing_quantity', food_indexes: [1] })
+    const { materialization } = await continueMeal(f, [quantityReply('cebola', 1, 10)], state)
+    expect(prepared(materialization).inputs.map((input) => input.calculation_input)).toEqual([
+      { food_name: 'omelete de 3 ovos', quantity_g: 150 },
+      { food_name: 'cebola', quantity_g: 10 },
+    ])
+  })
+})
+
 describe('separate linked missing quantity overlay', () => {
   it('uses the reply of 120 g for cuscuz instead of the 250 g visible in the container', async () => {
     const f = continuationFixture(
@@ -2635,7 +2712,14 @@ describe('separate linked missing quantity overlay', () => {
     ).toMatchObject({ status: 'clarification_required', reason: 'low_confidence' })
     const material = prepared(await materialize({ ...f, interpretation }, state))
     expect(material.inputs).toMatchObject([
-      { candidate: { name: 'moqueca de peixe', quantity_g: 220, confidence: 0.82, quantity_basis: 'stated' } },
+      {
+        candidate: {
+          name: 'moqueca de peixe',
+          quantity_g: 220,
+          confidence: 0.82,
+          quantity_basis: 'stated',
+        },
+      },
     ])
   })
 
@@ -2669,8 +2753,9 @@ describe('separate linked missing quantity overlay', () => {
       caption,
     )
     const text = fixture(caption, [{ name: 'moqueca de peixe', quantity: quantityText, unit: 'g' }])
-    const captionRef = (ref: NonNullable<ConversationMealInterpretation['foods'][number]['name']>) =>
-      ({ ...ref, unit: 'media_caption' }) as const
+    const captionRef = (
+      ref: NonNullable<ConversationMealInterpretation['foods'][number]['name']>,
+    ) => ({ ...ref, unit: 'media_caption' }) as const
     const { name, quantity, unit } = at(text.interpretation.foods)
     if (!name || !quantity || !unit) throw new Error('Expected whole caption references')
     const interpretation: ConversationMealInterpretation = {
@@ -2723,9 +2808,11 @@ describe('separate linked missing quantity overlay', () => {
     if (quantityText === '220') {
       const substituted = structuredClone(interpretation)
       at(substituted.foods).quantity = { unit: 'media_caption', start: 6, end: 8 }
-      await expect(materialize({ ...f, interpretation: substituted }, state)).rejects.toMatchObject({
-        code: 'conversation_meal_materialization_unavailable',
-      })
+      await expect(materialize({ ...f, interpretation: substituted }, state)).rejects.toMatchObject(
+        {
+          code: 'conversation_meal_materialization_unavailable',
+        },
+      )
     }
   })
 

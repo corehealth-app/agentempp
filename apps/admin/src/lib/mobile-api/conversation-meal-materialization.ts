@@ -8,6 +8,7 @@ import {
   consumedCompositionParts,
   consumedFoodDefault,
   consumedFoodLookupReferences,
+  countedEggDish,
   defaultFoodPortionGrams,
   draftFromVisionItems,
   estimatedFoodPortionGrams,
@@ -17,6 +18,7 @@ import {
   type MealCalcResult,
   type MealDraftCandidate,
   type MealDraftRawItem,
+  type MealItemInput,
   mobileEverydayFoodDefault,
   mobileMilkWheyPortions,
   mobileMilkWheyTotalPortions,
@@ -649,7 +651,10 @@ async function materializeConversationMealCore(
     const photo =
       record(context.media)?.kind === 'conversation_photo' ||
       (Array.isArray(context.source_units) && context.source_units.includes('vision_items'))
-    const estimate = estimateUnrecognized && !continuation && !photo
+    const estimate = estimateUnrecognized && !continuation && !photo,
+      // The eggs the person counted weigh the dish in every turn: a question
+      // about another food of the same meal never loses that count.
+      countsEggs = (estimateUnrecognized || continuation !== undefined) && !photo
     const threshold = z
       .object({ confidenceThreshold: z.number().finite().min(0).max(1) })
       .strict()
@@ -765,10 +770,11 @@ async function materializeConversationMealCore(
       return value
     }
     const wholeQualified = new Map<string, boolean>()
-    const qualifyWhole = async (name: string): Promise<boolean> => {
+    const qualifyWhole = async (name: string, alone = false): Promise<boolean> => {
       const whole = normalized(name)
       if (!whole || name.length > 250) return false
-      const previous = wholeQualified.get(whole)
+      const cacheKey = `${alone ? 'alone' : 'part'}:${whole}`,
+        previous = wholeQualified.get(cacheKey)
       if (previous !== undefined) return previous
       if (
         consumedFoodDefault(name, country) ||
@@ -800,7 +806,7 @@ async function materializeConversationMealCore(
       }
       let found = await hasCompatibleCatalogueTerm(catalogueTerm)
       if (!found) {
-        for (const reference of consumedFoodLookupReferences(name)) {
+        for (const reference of consumedFoodLookupReferences(name, alone)) {
           const term = catalogueWording(reference.name)
           if (term !== catalogueTerm && (await hasCompatibleCatalogueTerm(term))) {
             found = true
@@ -820,7 +826,7 @@ async function materializeConversationMealCore(
           }
         }
       }
-      wholeQualified.set(whole, found)
+      wholeQualified.set(cacheKey, found)
       return found
     }
     type Qualification =
@@ -829,12 +835,15 @@ async function materializeConversationMealCore(
       | 'personal_correction_unproven'
       | 'ambiguous_source_group'
     const qualified = new Map<string, Promise<Qualification>>()
-    const qualify = async (name: string): Promise<Qualification> => {
+    // `said`: the person wrote the name. A name read from a photo does not get
+    // the defaults for an unstated preparation (docs/CALCULO-MPP.md 9l).
+    const qualify = async (name: string, said = true): Promise<Qualification> => {
       // Use the actual unchanged input spelling the calculator will receive.
       const candidate = freshCandidate({ name }, 0)
       if (!candidate) return 'ambiguous_source_group'
-      const key = candidate.name
-      let resolution = qualified.get(key)
+      const key = candidate.name,
+        cacheKey = `${said ? 'said' : 'photo'}:${key}`
+      let resolution = qualified.get(cacheKey)
       if (resolution === undefined) {
         resolution = (async () => {
           const correction = await correctionFor(key)
@@ -844,12 +853,12 @@ async function materializeConversationMealCore(
               : 'personal_correction_unproven'
           }
           if (correction.status === 'unproven') return 'personal_correction_unproven'
-          if (await qualifyWhole(name)) return 'qualified'
+          if (await qualifyWhole(name, said)) return 'qualified'
           return correction.status === 'learning'
             ? 'personal_correction_unproven'
             : 'unqualified_whole_name'
         })()
-        qualified.set(key, resolution)
+        qualified.set(cacheKey, resolution)
       }
       return resolution
     }
@@ -899,7 +908,7 @@ async function materializeConversationMealCore(
               !isReviewableVisionAlternative(name, item.confidence) &&
               unconfirmedPhotoFoodName(name) === null
             )
-              await qualify(name)
+              await qualify(name, false)
           }),
         )
       }
@@ -950,7 +959,7 @@ async function materializeConversationMealCore(
           food.name === null && typeof visualConfidence === 'number' ? visualConfidence : null
         if (food.name === null && (confidence === null || confidence < threshold))
           return clarify('low_confidence', [food.index])
-        const qualification = await qualify(captionPortion.name)
+        const qualification = await qualify(captionPortion.name, food.name !== null)
         if (qualification !== 'qualified') return clarify(qualification, [food.index])
         const candidate = freshCandidate(
           { name: captionPortion.name, grams_stated: captionPortion.grams },
@@ -993,7 +1002,7 @@ async function materializeConversationMealCore(
           deferPhotoItem(food.visual_index, food.index, 'unqualified_whole_name')
         )
           continue
-        const qualification = await qualify(correctedName)
+        const qualification = await qualify(correctedName, food.name !== null)
         if (qualification !== 'qualified') {
           if (
             qualification === 'unqualified_whole_name' &&
@@ -1151,7 +1160,31 @@ async function materializeConversationMealCore(
             let raw: MealDraftRawItem = { name },
               reference = false,
               container: number | 'portion' | null = null
-            if (n !== null) {
+            // "uma omelete de 3 ovos": the counted eggs weigh the dish. Only one
+            // dish reads that way; "2 omelete de 3 ovos" or "1 fatia" asks.
+            const eggs = countedEggDish(name),
+              eggDish = factor === null ? eggs : null
+            // "omelete de 3 ovos de 60 g": so little for that many eggs is the
+            // weight of each egg (or a slip), never of the dish.
+            if (
+              eggs &&
+              factor !== null &&
+              n !== null &&
+              food.name !== null &&
+              replacementName === undefined &&
+              n * factor < 0.8 * eggs.grams
+            )
+              return clarify('unsupported_quantity', [food.index])
+            if (
+              eggDish &&
+              !(
+                countsEggs &&
+                ((n === null && u === null) ||
+                  (n === 1 && (u === null || canonicalUnit(u) === 'unidade')))
+              )
+            )
+              return clarify('unsupported_quantity', [food.index])
+            if (n !== null && !eggDish) {
               if (factor !== null) raw = { name, grams_stated: n * factor }
               else {
                 const unit = u === null ? null : canonicalUnit(u)
@@ -1193,7 +1226,8 @@ async function materializeConversationMealCore(
                 ? estimatedFoodPortionGrams(candidateName, country)
                 : defaultFoodPortionGrams(candidateName, country)
             let portion: number | null = null
-            if (estimate && candidate.quantity_g === null) {
+            if (eggDish) portion = eggDish.grams
+            else if (estimate && candidate.quantity_g === null) {
               if (n === null && u === null) portion = safePortion()
               else if (n !== null && container !== null) {
                 // A container counts only for a food whose default portion is
@@ -1317,6 +1351,21 @@ async function materializeConversationMealCore(
   } catch {
     return unavailable()
   }
+}
+
+/** The calculator's items, each telling whether the person said the name. A
+ * name read from a photo keeps the calculation photos always had. */
+export function conversationMealCalculationInputs(
+  materialization: MaterializedConversationMeal,
+): MealItemInput[] {
+  return materialization.inputs.map((input) => ({
+    ...input.calculation_input,
+    ...(materialization.source_groups[input.source_group_index]?.source_positions.every(
+      ({ name }) => name !== null,
+    )
+      ? { name_stated: true as const }
+      : {}),
+  }))
 }
 
 /** W3: replace each calculator line of an input whose name the catalogue did

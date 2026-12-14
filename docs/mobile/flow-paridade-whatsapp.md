@@ -1204,7 +1204,7 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   teste. **Achado, não corrigido:** o mesmo bife tem duas estimativas: "bife
   grelhado" 2,41 kcal/g e "bifes" 2,00 kcal/g. **Build 111 pronta e assinada,
   NÃO instalada:** o iPhone estava ao alcance, mas bloqueado.
-- **Omelete e bife investigados (14/12), sem mudança de cálculo.**
+- **Omelete, bife e batata doce (14/12): causa achada e regra aplicada.**
   - **Omelete:** testei as rotulagens possíveis da frase contra as contagens do
     log. Só uma leitura com sentido bate: "3 ovos" é a medida da omelete, o
     tomate é outro alimento e "uma" sobra. Vira pergunta porque falta a regra de
@@ -1212,8 +1212,14 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     servidor não guarda a resposta do modelo.
   - **Bife:** o plural não é o problema. "bife" e "bifes" usam 200 kcal/100 g;
     "bife grelhado" e "bifes grelhados" usam 241,36. O que falta é o preparo.
-  - As duas propostas com números estão em `docs/CALCULO-MPP.md` §9l e
-    **dependem do Eduardo**.
+  - **Regras aprovadas pelo Eduardo em 14/12**, só no app
+    (`docs/CALCULO-MPP.md` §9l): omelete ou ovos mexidos com os ovos contados
+    pesam 50 g por ovo ("jantei uma omelete de 3 ovos com tomate" = 243 kcal);
+    bife sem preparo conta como grelhado ("2 bifes de 120 g" = 579 kcal, antes
+    480); batata doce sem preparo conta como cozida (100 g = 77 kcal).
+  - Commit local, sem publicar. As frases não foram repetidas com o modelo real
+    depois da regra. Foto, prato composto e "2 omeletes de 3 ovos" ficam como
+    antes.
 - **Planilhas de paciente dentro de prévias antigas (achado em 12/12).** O
   script rápido de 10/12 empacotava a raiz inteira do repositório, com 16 CSVs
   (cadastros e registros), contra a receita de `qa-build-cabo.md`. Foram 18

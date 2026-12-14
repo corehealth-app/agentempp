@@ -257,6 +257,13 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
     e nunca vale para outra conta.
 - **O comentário da IA foi recusado em 4 de 8 envios** (`unsolicited_suggestion`)
   e ficou o texto fixo. Na prévia anterior, 3 de 5: não veio desta mudança.
+  Tratado em 14/12 (ver "O que o comentário diz" em `flow-paridade-whatsapp.md`).
+  - Uma recusa agora faz uma segunda chamada à IA, depois da resposta e dentro
+    do mesmo limite de 8 s. Ela não começa depois de 80% do limite. A resposta
+    ao registro não espera por isso.
+  - Log `registration_education_refused`: `kind`, `refused` (motivo e regra de
+    cada tentativa) e `result` (`rewritten`, ou o motivo que ficou). Nunca leva
+    o texto.
 - **Desligar:** seguro, a qualquer hora.
 
 ### `MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK` (14/12)

@@ -184,6 +184,44 @@ describe('C2 resolver — gravado uma vez, nunca reescrito', () => {
     ).resolves.toBe(winner.text)
   })
 
+  it.each([
+    ['acima da meta', 2038, true],
+    ['na meta ou abaixo', 0, false],
+    ['saldo oculto ou sem meta', null, false],
+  ])('14/12: %s, o excedente já salvo decide o aviso do pedido', async (_l, excess, warned) => {
+    const model = llm(MODEL_TEXT)
+    const day = { food_excess_kcal: excess } as RegistrationFeedbackV3['day']
+    await createRegistrationEducationV2Resolver(port(), model)(request(receipt({ day })))
+    const asked = String(model.complete.mock.calls[0]?.[0].messages[0]?.content)
+    expect(asked.includes('Dia acima da meta de comida')).toBe(warned)
+  })
+
+  it('14/12: sem o dia no registro, o pedido não fala da meta', async () => {
+    const model = llm(MODEL_TEXT)
+    await createRegistrationEducationV2Resolver(port(), model)(request(receipt({ day: null })))
+    expect(String(model.complete.mock.calls[0]?.[0].messages[0]?.content)).not.toContain('da meta')
+  })
+
+  it('14/12: recusado e reescrito, grava o segundo; o log diz a regra, nunca o texto', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const p = port()
+    const refused = 'O frango desfiado sustenta. Que tal trocar a farofa?'
+    const good = await llm(MODEL_TEXT).complete({} as LLMCallParams)
+    const model = llm(MODEL_TEXT)
+    model.complete.mockResolvedValueOnce({ ...good, content: refused }).mockResolvedValueOnce(good)
+    await expect(createRegistrationEducationV2Resolver(p, model)(request())).resolves.toBe(
+      MODEL_TEXT,
+    )
+    expect(p.record).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith('[mobile-api] registration_education_refused', {
+      kind: 'meal',
+      refused: ['unsolicited_suggestion:question'],
+      result: 'rewritten',
+    })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('frango')
+    log.mockRestore()
+  })
+
   it('a IA recusada grava o texto revisado e mostra o revisado', async () => {
     const p = port()
     const reply = 'Café ótimo.\n\nDa próxima, reduz um pouco da manteiga.'

@@ -6,7 +6,8 @@
  * - Off unless `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED=true` and the model
  *   key exists; off, every reader keeps the reviewed fixed text.
  * - Only a registration committed in the last 2 minutes (the reply to the
- *   registration itself) is generated, at most once per request. Rereads,
+ *   registration itself) is generated, at most once per request (a refused
+ *   text gets one rewrite, inside the same time limit). Rereads,
  *   the diary and older registrations only read what is stored; without a
  *   stored text they keep the fixed one.
  * - A transient failure (timeout, provider error, empty reply) is not stored:
@@ -224,6 +225,9 @@ function generationInput(
     })),
     locale: saved.locale,
     guidance: saved.guidance === 'available' ? 'active' : 'paused',
+    // The saved food balance, this meal included and exercise left out. No
+    // day, no target or a hidden balance: unknown, never "within".
+    over_food_target: saved.day?.food_excess_kcal == null ? null : saved.day.food_excess_kcal > 0,
     recent,
   }
 }
@@ -253,10 +257,19 @@ export function createRegistrationEducationV2Resolver(
     } catch {
       recent = []
     }
+    const refused: string[] = []
     const result = await generateFlowRegistrationEducation(llm, generationInput(saved, recent), {
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
       userId: owner,
+      onRefused: ({ reason, rule }) => refused.push(`${reason}:${rule}`),
     })
+    // Which rule refused, and whether the rewrite passed. Never the text.
+    if (refused.length)
+      console.info('[mobile-api] registration_education_refused', {
+        kind: saved.registration.kind,
+        refused,
+        result: result.source === 'model' ? 'rewritten' : result.reason,
+      })
     if (
       result.source === 'reviewed_template' &&
       (result.reason === 'timeout' ||

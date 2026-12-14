@@ -1300,11 +1300,51 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   - **Build 113 (commit `53751e43`, prévia `dpl_G88cScJR9D61AecyYxbe4nPQEyYM`):**
     o app lê só o comentário que falta. Ele aparece 1,9 s (treino) a 3,2 s
     (refeição) depois do cartão; antes, 7,7 s. Não instalada por nós.
-  - **Aberto:** parte dos comentários da IA é recusada e fica o texto fixo
-    (4 de 8 na 112; 1 de 4 na 113); e um toque em enviar pode não fazer nada
+  - Parte dos comentários da IA era recusada e ficava o texto fixo (4 de 8 na
+    112; 1 de 4 na 113): tratado no item abaixo.
+  - **Aberto:** um toque em enviar pode não fazer nada
     quando o app está conferindo mensagens antigas sem resposta (a conta de QA
-    tem 5; o segundo toque funcionou). Os dois já existiam. O bom dia segue sem
+    tem 5; o segundo toque funcionou). Já existia. O bom dia segue sem
     prova.
+- **O que o comentário diz (14/12).** Com a comida 2.038 kcal acima da meta, ele
+  disse "Você segue escolhendo refeições que fazem sentido para o seu
+  objetivo". E metade caía no texto fixo. O que mudou em
+  `flow-registration-education.ts` (pedido `flow-education.2026-12-14.1`):
+  - **Dia acima da meta:** o servidor manda só se passou ou não, pelo excedente
+    de comida já salvo no registro (sem exercício, sem conta nova). Nesse caso
+    vale só o que o alimento traz: elogio e crítica são recusados
+    (`praise_over_target`). Sem o dia, sem meta ou com saldo oculto, nada muda.
+    No treino também não.
+  - **Orientação:** o servidor escolhe um alimento (mais de 20 g de carboidrato
+    ou 15 g de gordura em 100 g, numa porção que pese) e manda o valor pronto.
+    Sem essa linha, o comentário não orienta. Reduzir ou trocar fruta, aveia,
+    batata doce ou integral é recusado (`misplaced_guidance`), e mandar
+    acrescentar comida também.
+  - **Número em 100 g:** precisa bater com um alimento do registro
+    (`wrong_number`). O comentário do mamão de 18:13 tinha esse erro: 8,35 g
+    era de 80 g.
+  - **Texto recusado:** a IA recebe o motivo e tenta mais uma vez, dentro dos
+    mesmos 8 s. Recusado de novo, fica o texto fixo.
+  - "Energia para o resto do dia" passa só como efeito do alimento ("traz
+    energia…"). Saldo ("ainda tem 300 kcal de energia…") e conselho continuam
+    recusados.
+  - Prova: `audit-12-14-comment-tone-and-guidance.test.ts`, com as oito
+    refeições e os excedentes salvos das 18:05 às 18:13 UTC. P01-050, P05-018 e
+    P05-020 continuam recusados, sem mudar os testes.
+  - A revisão adversarial achou oito pontos, todos tratados antes do commit. O
+    pior: a primeira versão deixava passar saldo do dia escrito como "energia".
+  - **Palavra com gênero sobre a pessoa** ("manter você saciado") é recusada
+    (`gendered_person`). "Corpo nutrido" e "prato satisfatório" passam.
+  - **Fica sabido:** a guarda de número não confere de qual alimento é o valor.
+  - **Com a IA real** (14/12, as oito refeições, 160 comentários, metade com três
+    comentários recentes reais; rodado pela sessão principal): nenhum caiu no
+    texto fixo. Acima da meta, 10 de 80 foram recusados na primeira tentativa e
+    aceitos na segunda; dentro da meta, nenhum de 80. Metade saiu em até 1,35 s;
+    o mais lento, em 3,0 s.
+  - Essa bateria mostrou dois furos, fechados depois dela: "reduzir o arroz e
+    aumentar a de feijão" (3 casos) e a palavra com gênero (7). Os mesmos 160
+    textos passados de novo pela guarda: 151 aceitos e 9 recusados, todos desses
+    dois tipos.
 - **"comi no lanche…" e "comi na ceia…" não são entendidas (achado em 14/12, não
   corrigido).** "comi no lanche 1 banana e 30 g de aveia" e "comi na ceia 30 g de
   queijo minas e 100 g de melancia" receberam "Não consegui identificar a

@@ -3314,6 +3314,27 @@ Código: `countedPortion`, `sharesDishWeight` e `joinMeasuredDish` em
 > não tem padrão (cozida 76,76 ou crua 118,24 kcal/100 g): depende de decisão do
 > Eduardo.
 
+> **Omelete com os ovos contados: proposta de 14/12/2026, NÃO aplicada,
+> depende do Eduardo.** Em "jantei uma omelete de 3 ovos com tomate", o modelo
+> real lê "3 ovos" como a medida da omelete e o tomate como outro alimento
+> (inferido das contagens do log de 12/12: é a única leitura com sentido que
+> bate). O servidor pergunta porque "ovos" não é uma unidade aceita e "uma"
+> sobra sem papel. Para gravar, falta decidir quanto pesa um ovo na omelete.
+> Recomendação: 50 g por ovo (o peso que "3 ovos" já usa), com a linha
+> verificada da omelete no catálogo (food_db 5412, 154 kcal/100 g), e o tomate
+> à parte com a porção padrão de 80 g (food_db 314, 15,34 kcal/100 g). Os ovos
+> não entram de novo. Tudo marcado como estimativa.
+>
+> | Opção para os 3 ovos (150 g) | Omelete | Com 80 g de tomate |
+> |---|---:|---:|
+> | **linha da omelete, 154 kcal/100 g (recomendada)** | 231 | 243 |
+> | estimativa fixa de ovo, 146 kcal/100 g | 219 | 231 |
+> | ovo frito, 240,19 kcal/100 g | 360 | 373 |
+>
+> Valeria só para "omelete" ou "ovos mexidos" DE ou COM N ovos. Crepioca
+> continua perguntando, porque leva goma além do ovo. Sem contagem, "uma
+> omelete" continua valendo 50 g, estimativa fraca já declarada em §9k.
+
 ---
 
 ## 10. Cadastro: quem escolhe o objetivo e quem entra direto na recomposição (regra E)

@@ -1204,6 +1204,16 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
   teste. **Achado, não corrigido:** o mesmo bife tem duas estimativas: "bife
   grelhado" 2,41 kcal/g e "bifes" 2,00 kcal/g. **Build 111 pronta e assinada,
   NÃO instalada:** o iPhone estava ao alcance, mas bloqueado.
+- **Omelete e bife investigados (14/12), sem mudança de cálculo.**
+  - **Omelete:** testei as rotulagens possíveis da frase contra as contagens do
+    log. Só uma leitura com sentido bate: "3 ovos" é a medida da omelete, o
+    tomate é outro alimento e "uma" sobra. Vira pergunta porque falta a regra de
+    quanto pesa um ovo na omelete. A fixture usa essa leitura, inferida; o
+    servidor não guarda a resposta do modelo.
+  - **Bife:** o plural não é o problema. "bife" e "bifes" usam 200 kcal/100 g;
+    "bife grelhado" e "bifes grelhados" usam 241,36. O que falta é o preparo.
+  - As duas propostas com números estão em `docs/CALCULO-MPP.md` §9l e
+    **dependem do Eduardo**.
 - **Planilhas de paciente dentro de prévias antigas (achado em 12/12).** O
   script rápido de 10/12 empacotava a raiz inteira do repositório, com 16 CSVs
   (cadastros e registros), contra a receita de `qa-build-cabo.md`. Foram 18

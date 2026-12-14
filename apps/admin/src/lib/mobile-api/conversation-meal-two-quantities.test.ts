@@ -27,9 +27,20 @@ import type { CapturedConversationMealSource } from './conversation-meal-source'
 import { prepareConversationMealSourceLabels } from './conversation-meal-source-labels'
 
 const ATTEMPT = '10000000-0000-4000-8000-000000000031'
-type Label = readonly [word: string, kind: 'r' | 'q' | 'u' | 'f' | 's', food?: number]
-const KINDS = { r: 'report', q: 'quantity', u: 'unit', f: 'food', s: 'separator' } as const
+type Label = readonly [word: string, kind: 'r' | 'q' | 'u' | 'f' | 's' | 'o', food?: number]
+const KINDS = {
+  r: 'report',
+  q: 'quantity',
+  u: 'unit',
+  f: 'food',
+  s: 'separator',
+  o: 'other',
+} as const
 const SETTLED = ['select', 'eq', 'neq', 'gte', 'lte', 'in', 'or', 'ilike', 'order', 'limit']
+
+/** The calculator searches reviewed rows without accents or commas. */
+const searchKey = (value: string) =>
+  value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(',', '')
 
 function catalog() {
   const from = vi.fn(() => {
@@ -38,11 +49,18 @@ function catalog() {
     for (const method of [...SETTLED, 'maybeSingle']) chain[method] = () => chain
     return chain
   })
-  // The two staples resolve to their cooked rows, as on staging; nothing else does.
-  const staples = ['arroz', 'feijão'].flatMap((name) => consumedFoodDefault(name, 'BR') ?? [])
+  // The two staples resolve to their cooked rows and a grilled steak to its
+  // reviewed row (food_db 519), as on staging; nothing else does.
+  const staples = [
+    ...['arroz', 'feijão'].flatMap((name) => consumedFoodDefault(name, 'BR') ?? []),
+    {
+      catalog_name: 'Carne, bovina, miolo de alcatra, sem gordura, grelhado',
+      per_100g: { kcal: 241.36, protein_g: 31.93, carbs_g: 0, fat_g: 11.64 },
+    },
+  ]
   const rpc = vi.fn(async (_name: string, args: Record<string, unknown>) => ({
     data: staples.flatMap(({ catalog_name, per_100g }, index) =>
-      catalog_name.toLowerCase() !== args.search_term
+      searchKey(catalog_name) !== searchKey(String(args.search_term))
         ? []
         : [
             {
@@ -109,11 +127,12 @@ async function send(text: string, labels: readonly Label[]) {
     latencyMs: 1,
   })
   const diagnostic = vi.fn()
+  const screening = vi.fn()
   const interpretation = await createOpenRouterConversationMealInterpreter(
     'synthetic',
     { complete },
     diagnostic,
-    vi.fn(),
+    screening,
   ).interpret(source, { attemptId: ATTEMPT, remainingMs: 30_000 })
   const writer = {
     readPrepared: vi.fn().mockResolvedValue({ action: 'absent' }),
@@ -154,13 +173,16 @@ async function send(text: string, labels: readonly Label[]) {
   const items = (writer.prepare.mock.calls[0]?.[0]?.resolved?.items ?? []) as {
     name: string
     quantity_g: number
+    kcal: number
   }[]
   return {
     status: result.status,
     reason: 'reason' in result ? result.reason : null,
     decision: interpretation.decision,
     foods: items.map((item) => [item.name, item.quantity_g]),
+    kcal: items.map((item) => Math.round(item.kcal)),
     diagnostic,
+    screening,
     complete,
   }
 }
@@ -484,5 +506,26 @@ describe('audit 12-10: the same rule around the exact phrases', () => {
     const total = sent.foods.reduce((sum, [, each]) => sum + Number(each), 0)
     // ml of milk are converted by density: 1.03 g per ml.
     expect(Math.abs(total - grams) / grams).toBeLessThan(0.04)
+  })
+
+  // Audit 2026-12-14. The only sensible reading that matches the counts and
+  // reasons logged for the real model on 12/12 (2 foods, 1 quantity, 1 unit,
+  // 5 separators, 1 other; unaccounted_discourse + unit): "ovos" is the UNIT of
+  // the omelette and "uma" is left over. How much an egg of omelette weighs is
+  // Eduardo's decision (docs/CALCULO-MPP.md 9l), so it stays a question.
+  it('"jantei uma omelete de 3 ovos com tomate": the real reading asks, with both reasons', async () => {
+    vi.stubEnv(CONVERSATION_ESTIMATE_UNRECOGNIZED_ENV, 'true')
+    const sent = await asks(...tagged('jantei/r uma/o omelete/f0 de 3/q0 ovos/u0 com tomate/f1'))
+    expect(sent.screening).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model_food_count: 2,
+        screening_reasons: ['unaccounted_discourse', 'unit'],
+        sources: [
+          expect.objectContaining({
+            runs: { food: 2, quantity: 1, unit: 1, report: 1, separator: 5, other: 1 },
+          }),
+        ],
+      }),
+    )
   })
 })

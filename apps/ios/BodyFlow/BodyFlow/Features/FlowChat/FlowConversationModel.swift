@@ -81,6 +81,12 @@ final class FlowConversationModel {
   private let historyPageSize: Int
   private let historyVersion: FlowConversationHistoryVersion
   let unifiedHistory: FlowConversationJournalV3Model
+  /// Comments written after the registration was answered (build 112).
+  @ObservationIgnored private(set) lazy var pendingComments = FlowPendingComments(
+    read: { [weak self] limit in
+      guard let self else { throw ConversationOutboxError.sessionClosed }
+      return try await self.recentFeedback(limit: limit)
+    })
   private var historyEntries: [ConversationJournalPageSnapshot.Entry] = []
   private var threadEntries: [ConversationThreadPageSnapshot.Entry] = []
   private var threadDescriptors: [UUID: ConversationThreadPageSnapshot.Thread] = [:]
@@ -1066,6 +1072,20 @@ final class FlowConversationModel {
     }
   }
 
+  /// The newest registrations as the server shows them now. Read only: it
+  /// touches no row, pin or cursor of the loaded history.
+  private func recentFeedback(limit: Int) async throws -> [ConversationFeedbackPresentationSnapshot] {
+    guard historyVersion == .v3, let context, hasCurrentScope, !context.observation.isEnqueueOnly
+    else { throw ConversationOutboxError.sessionClosed }
+    let page = try await history.unifiedJournal(cursor: nil, limit: limit, context: context).page
+    guard hasCurrentScope, self.context?.identity == context.identity,
+      let accepted = ConversationProtocolInstant(context.observedAt)
+    else { throw ConversationOutboxError.staleObservation }
+    return page.items.compactMap(\.feedback).filter {
+      $0.provenance.epoch == context.epoch.uuidString.lowercased()
+        && (ConversationProtocolInstant($0.provenance.observedAt).map { $0 >= accepted } ?? false)
+    }
+  }
   func loadHistory(reset: Bool = true) async {
     if historyVersion == .v3 {
       guard !isClosed, let lease, let context, hasCurrentScope else { return }
@@ -2183,6 +2203,7 @@ final class FlowConversationModel {
     parentQuestionReads.removeAll()
     mealQuestionOrigins?.cancel()
     unifiedHistory.cancel()
+    pendingComments.pause()
   }
   func cancelTransientWork() {
     parentQuestionRequests.removeAll()
@@ -2208,6 +2229,7 @@ final class FlowConversationModel {
     mealReplies?.invalidateSynchronously()
     neutralIntake?.invalidateSynchronously()
     unifiedHistory.close()
+    pendingComments.clear()
   }
   func close() async {
     invalidateSynchronously()
@@ -2301,6 +2323,7 @@ final class FlowConversationModel {
       else { return }
       neutralIntake?.acceptParent(value.identity)
       if let old = lastIdentity, old != value.identity {
+        pendingComments.clear()
         resetHistoricalOrigins()
         closedMealQuestionIntakes.removeAll()
         mealQuestionOrigins?.clear()

@@ -144,6 +144,25 @@ struct FlowTranscriptPositioningTests {
     #expect(policy.positionAfterViewportChange(from: before, to: expandedComposer) == nil)
   }
 
+  @Test func theLateCommentKeepsTheEndInViewAndNeverMovesWhoReadsEarlier() {
+    let owner = Owner()
+    var policy = FlowTranscriptPositioning()
+    _ = policy.observe(snapshot(owner, history: ["latest", "old"]))
+    let before = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_500, offset: 1_050, maximumOffset: 1_050)
+    let grown = FlowTranscriptPositioning.Viewport(
+      height: 450, contentHeight: 1_580, offset: 1_050, maximumOffset: 1_130)
+    #expect(policy.positionAfterViewportChange(from: before, to: grown) == nil)
+    policy.commentArrived()
+    #expect(policy.positionAfterViewportChange(from: before, to: grown) == .latest)
+    #expect(policy.positionAfterViewportChange(from: before, to: grown) == nil)
+
+    policy.userScrolled()
+    _ = policy.userScrollSettled(atLatest: false)
+    policy.commentArrived()
+    #expect(policy.positionAfterViewportChange(from: before, to: grown) == nil)
+  }
+
   // Simulador 10/12/2026: tirar um alimento (e depois desfazer) encolheu a
   // conversa e deixou a tela em branco, com o conteúdo inteiro acima.
   @Test func shrinkingContentPastTheOffsetReturnsToTheRealEnd() {

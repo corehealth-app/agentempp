@@ -81,7 +81,7 @@ struct FlowHistorySkeleton: View {
     }
 }
 
-private struct FlowLoaderMotion: UIViewRepresentable {
+struct FlowLoaderMotion: UIViewRepresentable {
     @Environment(\.bodyFlowReduceMotion) private var reduceMotion
     @Environment(\.bodyFlowVisualPolicy) private var visualPolicy
     @Environment(\.scenePhase) private var scenePhase

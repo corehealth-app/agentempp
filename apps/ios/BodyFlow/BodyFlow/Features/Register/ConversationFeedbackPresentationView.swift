@@ -10,6 +10,7 @@ struct ConversationFeedbackPresentationView: View {
     @Environment(\.locale) private var locale
     @State private var detailsExpanded = false
 
+    @Environment(FlowPendingComments.self) private var comments: FlowPendingComments?
     private var english: Bool {
         BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates
     }
@@ -48,8 +49,12 @@ struct ConversationFeedbackPresentationView: View {
                 RegistrationFeedbackView(feedback: .v1(body))
             case let .bubbles(_, bubbles):
                 ForEach(bubbles, id: \.key) { bubble in
-                    Text(verbatim: FoodDisplayLocalization.message(bubble.text, english: english))
-                        .accessibilityIdentifier("conversation.feedback.bubble.\(bubble.key.rawValue)")
+                    // A comment still being written is not shown as another text first.
+                    if let text = bubble.isPending && comments != nil
+                        ? comments?.text(for: feedback.presentation) : bubble.text {
+                        Text(verbatim: FoodDisplayLocalization.message(text, english: english))
+                            .accessibilityIdentifier("conversation.feedback.bubble.\(bubble.key.rawValue)")
+                    }
                 }
             }
         }

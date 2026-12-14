@@ -47,7 +47,7 @@ enum FlowCopy: CaseIterable, Sendable {
   case resumeAnalysis, send, removeFromQueue, retrySameMessage
   case dayClosed, attachmentAnalysisFailed, attachmentReceivedPending
   case storedAndNotSent, notSureItArrived, checkingIfItArrived, tellMeMore, resumeMessage
-  case preparingReply, didNotRecordAnything, needsAnswer, messageKeptNotConfirmed
+  case preparingReply, writingComment, didNotRecordAnything, needsAnswer, messageKeptNotConfirmed
   case noRecordFound, waitingRecordConfirmation, expenditureUnavailable
   case neutralOffline, neutralStorage, neutralChanged, neutralWait, neutralInvalid
   case neutralCheckBeforeContinuing, neutralUnavailable
@@ -338,6 +338,7 @@ enum FlowCopy: CaseIterable, Sendable {
       ("Pode me contar um pouco mais sobre essa mensagem?", "Tell me a little more about this message.")
     case .resumeMessage: ("Retomar mensagem", "Resume message")
     case .preparingReply: ("O Flow está preparando uma resposta.", "Flow is preparing a reply.")
+    case .writingComment: ("Escrevendo um comentário…", "Writing a comment…")
     case .didNotRecordAnything:
       ("Esta mensagem não registrou refeição nem atividade.", "This message did not record a meal or activity.")
     case .needsAnswer:

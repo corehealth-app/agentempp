@@ -48,6 +48,7 @@ struct FlowTranscriptPositioning {
   private var activeSendID: UUID?
   private var followedSend = false
   private var readingEarlier = false
+  private var commentIsArriving = false
   private var userIsMoving = false
   private var draftReadingOffset: CGFloat?
   private var userMovementRevision: UInt64 = 0
@@ -78,6 +79,17 @@ struct FlowTranscriptPositioning {
       finishPreservingDraftPosition()
       return readingEarlier ? .offset(after.maximumOffset) : .latest
     }
+    // The comment is longer than its waiting line: someone at the end stays
+    // at the end. Who reads earlier messages is not moved.
+    if commentIsArriving, after.contentHeight - before.contentHeight > 0.5 {
+      commentIsArriving = false
+      if !readingEarlier, !userIsMoving, !historyLoading,
+        before.maximumOffset - before.offset <= 12
+      {
+        finishPreservingDraftPosition()
+        return after.maximumOffset - after.offset > 0.5 ? .latest : nil
+      }
+    }
     // Leave history replacement and pagination to the message anchors.
     guard initiallyPositioned, !userIsMoving, before.height > 0, after.height > 0,
       abs(before.contentHeight - after.contentHeight) <= 0.5
@@ -101,6 +113,8 @@ struct FlowTranscriptPositioning {
     let previousOffset = min(max(before.offset, 0), after.maximumOffset)
     return abs(after.offset - previousOffset) > 0.5 ? .offset(previousOffset) : nil
   }
+
+  mutating func commentArrived() { commentIsArriving = true }
 
   mutating func finishPreservingDraftPosition() {
     draftReadingOffset = nil
@@ -313,6 +327,7 @@ struct FlowTranscriptPositioning {
   }
 
   mutating func userScrolled() {
+    commentIsArriving = false
     initiallyPositioned = true
     userIsMoving = true
     userMovementRevision &+= 1

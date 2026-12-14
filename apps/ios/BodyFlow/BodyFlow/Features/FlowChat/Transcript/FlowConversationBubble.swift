@@ -48,6 +48,8 @@ struct FlowConversationFeedbackBubbles: View {
   let english: Bool
   /// The current meal, when the app already has it, for the meal card.
   var group: ConversationMealGroupSnapshot? = nil
+  /// Absent outside the conversation: the text that came is final there.
+  @Environment(FlowPendingComments.self) private var comments: FlowPendingComments?
 
   static func bubbles(_ feedback: ConversationFeedbackPresentationSnapshot.Bound?)
     -> [ConversationFeedbackPresentationV3Snapshot.Bubble]?
@@ -66,9 +68,13 @@ struct FlowConversationFeedbackBubbles: View {
             Color.clear.frame(width: FlowConversationBubble<EmptyView>.avatarDiameter, height: 1)
             FlowMealCardView(card: card, english: english)
           }
+        } else if bubble.isPending, let comments, comments.text(for: feedback.presentation) == nil {
+          FlowPendingCommentBubble(english: english)
         } else {
           FlowConversationBubble(showsAvatar: index == bubbles.count - 1) {
-            Text(verbatim: FoodDisplayLocalization.message(bubble.text, english: english))
+            let text = bubble.key == .education
+              ? comments?.text(for: feedback.presentation) ?? bubble.text : bubble.text
+            Text(verbatim: FoodDisplayLocalization.message(text, english: english))
               .fixedSize(horizontal: false, vertical: true)
               .accessibilityIdentifier("conversation.feedback.bubble.\(bubble.key.rawValue)")
           }
@@ -76,5 +82,42 @@ struct FlowConversationFeedbackBubbles: View {
       }
     }
     .accessibilityElement(children: .contain)
+    .task(id: followKey(bubbles)) { comments?.follow(feedback.presentation) }
+    .onChange(of: comments?.text(for: feedback.presentation)) { before, text in
+      guard before == nil, let text, UIAccessibility.isVoiceOverRunning else { return }
+      UIAccessibility.post(
+        notification: .announcement,
+        argument: FoodDisplayLocalization.message(text, english: english))
+    }
+  }
+
+  private struct FollowKey: Equatable {
+    let registrationID: String
+    let pending: Bool
+    let generation: UInt64?
+  }
+  private func followKey(_ bubbles: [ConversationFeedbackPresentationV3Snapshot.Bubble]) -> FollowKey {
+    .init(
+      registrationID: feedback.presentation.original.registrationID,
+      pending: bubbles.contains(where: \.isPending), generation: comments?.generation)
+  }
+}
+
+/// The third bubble while its comment is being written.
+struct FlowPendingCommentBubble: View {
+  let english: Bool
+
+  var body: some View {
+    FlowConversationBubble {
+      HStack(spacing: BodyFlowSpacing.sm) {
+        FlowLoaderMotion()
+        Text(verbatim: FlowCopy.writingComment.text(english: english))
+          .font(BodyFlowTypography.supporting)
+          .foregroundStyle(BodyFlowColor.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("conversation.feedback.bubble.education-pending")
   }
 }

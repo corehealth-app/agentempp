@@ -122,6 +122,7 @@ struct FlowConversationView: View {
     .navigationBarTitleDisplayMode(.inline)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("screen.flow-conversation")
+    .environment(model.pendingComments)
     .sheet(item: $capturePresentation) { presentation in
       if let capture {
         FlowConversationCaptureView(capability: capture, presentation: presentation, model: model)
@@ -171,8 +172,14 @@ struct FlowConversationView: View {
       if busy == false { Task { await model.loadHistory() } }
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { await refreshPreservingPosition() } }
-      if phase == .background { model.neutralIntake?.clearMediaPreview() }
+      if phase == .active {
+        model.pendingComments.resume()
+        Task { await refreshPreservingPosition() }
+      }
+      if phase == .background {
+        model.neutralIntake?.clearMediaPreview()
+        model.pendingComments.pause()
+      }
     }
     .alert(
       FlowCopy.discardUnsentTitle.text(english: english),
@@ -294,6 +301,7 @@ struct FlowConversationView: View {
         case .offset(let offset): transcriptScrollPosition.scrollTo(y: offset)
         }
       }
+      .onChange(of: model.pendingComments.delivered) { transcriptPositioning.commentArrived() }
       .onScrollPhaseChange { previous, phase, context in
         guard isTranscriptVisible else { return }
         if phase == .interacting

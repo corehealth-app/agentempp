@@ -17,6 +17,9 @@ struct ConversationFeedbackPresentationV3Snapshot: Decodable, Equatable, Sendabl
     enum Key: String, Sendable, CaseIterable { case record, day, education }
     let key: Key
     let text: String
+    /// The comment is still being written after this answer; `text` is then
+    /// the reviewed one, for when it never arrives. Always false elsewhere.
+    var isPending = false
   }
 
   let original: Snapshot.Original
@@ -55,7 +58,7 @@ struct ConversationFeedbackPresentationV3Snapshot: Decodable, Equatable, Sendabl
       try Self.require(
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.utf16.count <= 64_000)
       if key == .record { record = try Self.record(row.member("facts")) }
-      return .init(key: key, text: text)
+      return .init(key: key, text: text, isPending: key == .education && Self.isPending(row))
     }
     guard let record else { throw Self.unavailable }
     switch record {
@@ -63,6 +66,11 @@ struct ConversationFeedbackPresentationV3Snapshot: Decodable, Equatable, Sendabl
     case .workout: try Self.require(original.kind == "workout")
     }
     self.record = record
+  }
+
+  /// Tolerant on purpose: any other comment facts mean the text is final.
+  private static func isPending(_ row: PresentationValue) -> Bool {
+    (try? row.member("facts").member("status").string()) == "pending"
   }
 
   private static func record(_ facts: PresentationValue) throws -> Record {

@@ -53,6 +53,7 @@ export function createSupabaseClinicalDayCloseRepository(
           : null
       throw clinicalCloseError(
         code === '40001' ? 'changed' : code === '55P03' ? 'busy' : 'unavailable',
+        code,
       )
     }
     if (nullable && reply.data === null) return null

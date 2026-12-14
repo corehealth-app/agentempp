@@ -1254,11 +1254,15 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
 - **"Ontem você consumiu 666 kcal" (10/12) não era erro.** O dia 09 fechou com
   666 (conferido na staging), e as mesmas refeições, repetidas no dia 10,
   somavam 666 naquela hora. Travado em `audit-12-09-daily-opening.test.ts`.
-- **`day_close_failed` (10/12, 14:39 a 14:42 UTC):** causa não encontrada, o log
-  só guarda "UnknownError". O dia 09 fechou às 14:48, e o erro não voltou nos
-  logs de 10/12 15h a 12/12. **Pendência, a investigar junto:** o dia 09/12 da
-  conta do Eduardo só fechou em 10/12 às 11h48 de Brasília (`closed_at` 14:48
-  UTC), e não na virada do dia.
+- **`day_close_failed` (10/12, 14:39 a 14:48 UTC): causa achada em 14/12.** Era
+  chave duplicada no comprovante do fechamento, porque 04/12 foi fechado num
+  teste com outro fuso e depois reaberto à mão. Não há dia preso hoje. O log
+  agora guarda o código fechado do erro e o SQLSTATE.
+- **Bom dia fecha o dia pelo caminho clínico (14/12).** Ele fechava pelo caminho
+  original, sem o comprovante que o Flow exige para mostrar o balanço. Foi assim
+  que 09/12 fechou, às 14:48 UTC de 10/12. Agora faz a mesma sequência do
+  `/today`, e uma falha ali não derruba a conversa. Commit local, sem publicar.
+  O dia 09/12 continua sem comprovante: os dados não foram tocados.
 
 ## Pendências explícitas
 

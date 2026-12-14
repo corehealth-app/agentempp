@@ -25,6 +25,7 @@
  * `REQUEST_LIMITS`.)
  */
 import { closePastOpenDays } from '@mpp/agent'
+import { closedErrorCodes } from './closed-error-codes'
 import type { MobileRouteContext } from './route'
 import { safeUnexpectedErrorName } from './route'
 
@@ -165,6 +166,7 @@ export async function closeOpenDaysOnRequest(
       request_id: context.requestId,
       scope: 'mobile_api_v1',
       error_name: safeUnexpectedErrorName(error),
+      ...closedErrorCodes(error),
     })
     // Clinical callers must stop before numeric readers after a refusal. The
     // original callers keep their established log-and-continue behavior.

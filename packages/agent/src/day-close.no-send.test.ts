@@ -174,9 +174,10 @@ describe('packages/agent/src/day-close.ts', () => {
 describe('apps/admin/src/lib/mobile-api/day-close-on-request.ts (the hook)', () => {
   const source = readFileSync(HOOK, 'utf8')
 
-  it('imports the close function from @mpp/agent and, beyond that, only the route wrapper', () => {
+  it('imports the close function from @mpp/agent and, beyond that, only the route wrapper and the closed log codes', () => {
     expect(imports(source)).toEqual([
       { specifier: '@mpp/agent', typeOnly: false },
+      { specifier: './closed-error-codes', typeOnly: false },
       { specifier: './route', typeOnly: true },
       { specifier: './route', typeOnly: false },
     ])

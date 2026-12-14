@@ -958,6 +958,34 @@ Dois caminhos, e só eles:
 - **Script de operador** `scripts/close-open-days.ts`: simulação por padrão,
   `--apply` para gravar, recusa qualquer banco que não seja o de staging.
 
+**No modo clínico, quem grava o fechamento é outro (14/12/2026).** Com
+`MOBILE_CURRENT_CLINICAL_PROJECT_REF` selecionado, `GET /today`,
+`GET /progress` e o bom dia fazem a mesma sequência: admissão, meta clínica de
+hoje e fechamento por `apply_mobile_clinical_day_close`, que grava também o
+comprovante (`private.mobile_clinical_closed_day_evidence`). Sem comprovante, o
+Flow não mostra o balanço do dia. Até 14/12 o bom dia fechava pelo caminho
+original mesmo nesse modo: quando chegava antes do `/today`, o dia ficava sem
+comprovante (caso real: 09/12, fechado em 10/12 14:48 UTC). Nenhuma fórmula
+mudou. No bom dia, uma recusa do fechamento ("busy", "changed" ou falha) só é
+registrada no log, e a conversa segue; ele nunca volta ao caminho original.
+Se dois desses pedidos chegam juntos, quem recebe "busy" ou "changed" tenta mais
+uma vez, 150 ms depois; a segunda recusa vale. Travado em
+`conversation-daily-opening-close.test.ts`.
+
+> RC C5 — cenário fechamento clínico que falha SEMPRE NÃO coberto nesta PR
+> (pendência da audit 2026-12-14). `GET /today` e `GET /progress` param na
+> recusa, como já paravam. Antes, o bom dia podia fechar o dia pelo caminho
+> original e destravar a conta, sem comprovante; agora não. O sinal é
+> `day_close_failed` com `sqlstate` repetido no log.
+
+> RC C5 — cenário meta de hoje recusada com ontem já fechado NÃO coberto nesta
+> PR (pendência da audit 2026-12-14, anterior a ela). O bom dia pode gravar a
+> mensagem do dia com a meta calculada do perfil, e não a do registro do dia.
+
+> RC C5 — cenário dia já fechado sem comprovante (09/12) NÃO coberto nesta PR
+> (pendência da audit 2026-12-14). Nenhum código do app reabre um dia, e os
+> dados não foram tocados: esse dia continua sem balanço no Flow.
+
 **Não envia nada.** O único I/O é o cliente de banco recebido por parâmetro.
 Sem provedor de mensagem, sem evento, sem chamada HTTP, sem modelo. Um teste
 estático lê o código e falha se aparecer qualquer um deles.

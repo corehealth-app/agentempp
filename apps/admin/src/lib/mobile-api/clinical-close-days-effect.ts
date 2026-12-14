@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { ServiceClient } from '@mpp/db'
 import { clinicalCloseError } from './clinical-day-close-contracts'
 import { createClinicalDayCloseService } from './clinical-day-close-service'
+import { sqlstateOf } from './closed-error-codes'
 import type { ClinicalHttpDependencies } from './current-clinical-http'
 import { closeOpenDaysOnRequest } from './day-close-on-request'
 import { MobileApiError } from './http'
@@ -110,8 +111,8 @@ export function createClinicalCloseDaysEffect(
       if (error instanceof MobileApiError)
         for (const kind of ['changed', 'busy'] as const)
           if (error.code === `mobile_clinical_close_${kind}` && error.status === 409)
-            throw clinicalCloseError(kind)
-      throw clinicalCloseError('unavailable')
+            throw clinicalCloseError(kind, sqlstateOf(error))
+      throw clinicalCloseError('unavailable', sqlstateOf(error))
     }
   }
 }

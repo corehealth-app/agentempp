@@ -12,6 +12,7 @@ import {
   clinicalCloseRequestSchema,
   clinicalResetResultSchema,
 } from './clinical-day-close-contracts'
+import { sqlstateOf } from './closed-error-codes'
 import { MobileApiError } from './http'
 import { reevaluationCycleUuidSchema as uuid } from './reevaluation-cycle-contracts'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
@@ -88,9 +89,9 @@ export function createClinicalDayCloseService(dependencies: {
         if (error instanceof MobileApiError) {
           for (const kind of ['changed', 'busy'] as const)
             if (error.status === 409 && error.code === `mobile_clinical_close_${kind}`)
-              throw clinicalCloseError(kind)
+              throw clinicalCloseError(kind, sqlstateOf(error))
         }
-        throw clinicalCloseError('unavailable')
+        throw clinicalCloseError('unavailable', sqlstateOf(error))
       }
     },
   })

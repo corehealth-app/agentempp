@@ -1169,7 +1169,8 @@ describe('clinical HTTP preflight and server-only composition', () => {
     })
     const response = await h.route()(new Request(url))
     expect(response.status).toBe(409)
-    expect(apply).toHaveBeenCalledTimes(1)
+    // 14/12/2026: one more try after a conflict, then the same refusal.
+    expect(apply).toHaveBeenCalledTimes(2)
     expect(h.calls).not.toContain('closer')
     expect(h.reads.today).not.toHaveBeenCalled()
   })

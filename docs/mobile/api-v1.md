@@ -1203,8 +1203,13 @@ legada continua igual; esta RPC não inicializa progresso ausente.
   `day-close-and-evaluation-access.read-retry.test.ts` (cliente real, `fetch`
   falso).
 - **Falha não derruba o pedido.** Um erro no fechamento é registrado sem dado
-  pessoal (`[mobile-api] day_close_failed`, com `request_id` e o nome do erro)
-  e a rota responde normalmente com o que está gravado.
+  pessoal (`[mobile-api] day_close_failed`, com `request_id`, o nome do erro e,
+  desde 14/12/2026, o código fechado do erro e o SQLSTATE quando existirem;
+  nunca a mensagem do banco) e a rota responde normalmente com o que está
+  gravado. No modo clínico, um conflito (`409` "busy" ou "changed") é tentado
+  mais uma vez; depois, `GET /today` e `GET /progress` param na recusa; o
+  bom dia (`GET /conversation/daily-opening`) segue e registra
+  `daily_opening_close_failed`.
 - **Não envia nada**: sem mensagem, sem push, sem evento, sem chamada a
   modelo. A agenda de reavaliação de 14 dias não é avançada por este caminho.
 - Dia de **hoje** nunca fecha; **ontem** só fecha 30 minutos depois da

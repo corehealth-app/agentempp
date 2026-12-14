@@ -1,6 +1,7 @@
 /** Dormant backend whole-close contracts. No route or caller-supplied effect. */
 import { clinicalCivilDateSchema as civilDate } from '@mpp/core/reevaluation-clinical-safety'
 import { z } from 'zod'
+import { keepSqlstate } from './closed-error-codes'
 import { MobileApiError } from './http'
 import { reevaluationCycleUuidSchema as uuid } from './reevaluation-cycle-contracts'
 
@@ -175,8 +176,13 @@ export const clinicalResetResultSchema = z
       .strict(),
   })
   .strict()
-export function clinicalCloseError(kind: 'changed' | 'busy' | 'unavailable') {
-  return new MobileApiError(
+/** `sqlstate`: the five-character database code, kept only for the server log
+ * (`cause` is never part of the response). The database message is dropped. */
+export function clinicalCloseError(
+  kind: 'changed' | 'busy' | 'unavailable',
+  sqlstate: unknown = null,
+) {
+  const error = new MobileApiError(
     kind === 'unavailable' ? 503 : 409,
     `mobile_clinical_close_${kind}`,
     kind === 'changed'
@@ -185,4 +191,5 @@ export function clinicalCloseError(kind: 'changed' | 'busy' | 'unavailable') {
         ? 'Day closure is busy; try again'
         : 'Day closure unavailable',
   )
+  return keepSqlstate(error, sqlstate)
 }

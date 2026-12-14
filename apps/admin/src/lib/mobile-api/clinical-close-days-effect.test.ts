@@ -221,7 +221,7 @@ describe('guarded dormant HTTP closer effect', () => {
   it('propagates a clinical refusal through the real HTTP wrapper, without invoking the numeric reader', async () => {
     const h = harness()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    h.run.mockRejectedValueOnce(clinicalCloseError('busy'))
+    h.run.mockRejectedValue(clinicalCloseError('busy'))
     const today = vi.fn(async () => ({ current_protocol: 'recomposicao' }))
     const model = { preflight: async () => h.scope.admission, today } as unknown as ReturnType<
       typeof createCurrentClinicalReadModel
@@ -241,7 +241,8 @@ describe('guarded dormant HTTP closer effect', () => {
     const response = await handler(new Request(h.scope.url))
     expect(response.status).toBe(409)
     expect(today).not.toHaveBeenCalled()
-    expect(h.nextOperationKey).toHaveBeenCalledTimes(1)
+    // 14/12/2026: one more try after a conflict, under a new operation key.
+    expect(h.nextOperationKey).toHaveBeenCalledTimes(2)
     expect(h.db.writes).toEqual([])
   })
 })

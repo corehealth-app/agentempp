@@ -27,6 +27,29 @@ export interface ClinicalHttpDependencies {
   applyDaily(scope: ClinicalHttpEffectScope): Promise<void>
   closeDays(scope: ClinicalHttpEffectScope): Promise<void>
 }
+const CONFLICT = /^mobile_clinical_(?:daily|close)_(?:changed|busy)$/
+/** Today's target, then the past days: the effects that come before a read.
+ * The app asks for Today, Progress and the daily opening together, and the one
+ * that loses the race gets `changed` or `busy`. Each effect captures the state
+ * again under a new operation key, so running both once more after the winner
+ * is safe; a second refusal is the caller's answer. */
+export async function applyClinicalDayEffects(
+  dependencies: Pick<ClinicalHttpDependencies, 'applyDaily' | 'closeDays'>,
+  scope: ClinicalHttpEffectScope,
+): Promise<void> {
+  const run = async () => {
+    await dependencies.applyDaily(scope)
+    await dependencies.closeDays(scope)
+  }
+  try {
+    await run()
+  } catch (error) {
+    if (!(error instanceof MobileApiError && error.status === 409 && CONFLICT.test(error.code)))
+      throw error
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await run()
+  }
+}
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freeze(child)
@@ -87,8 +110,7 @@ export function createCurrentClinicalReadGetRoute(
     const admission = await model.preflight(auth, url, endpoint)
     if (endpoint === 'today' || endpoint === 'progress') {
       const scope = Object.freeze({ auth, supabase: client, url, admission })
-      await applyDaily(scope)
-      await closeDays(scope)
+      await applyClinicalDayEffects({ applyDaily, closeDays }, scope)
     }
     // Never publish the preflight policy: effects can legitimately change the
     // state. Every reader performs its own fresh pre/post authority captures.

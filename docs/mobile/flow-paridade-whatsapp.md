@@ -1261,8 +1261,28 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
 - **Bom dia fecha o dia pelo caminho clínico (14/12).** Ele fechava pelo caminho
   original, sem o comprovante que o Flow exige para mostrar o balanço. Foi assim
   que 09/12 fechou, às 14:48 UTC de 10/12. Agora faz a mesma sequência do
-  `/today`, e uma falha ali não derruba a conversa. Commit local, sem publicar.
+  `/today`, e uma falha ali não derruba a conversa. Publicado só em prévia.
   O dia 09/12 continua sem comprovante: os dados não foram tocados.
+- **Teste na prévia de 14/12** (`dpl_CjNVTjARUv3Kz4QW1b1K9TVTCKo2`, fonte
+  `68d1d01a`, conta de QA, modelo real, conferido em `meal_logs`):
+
+  | Frase | Gravou | POST |
+  |---|---|---|
+  | jantei uma omelete de 3 ovos com tomate | omelete 150 g 231 + tomate 80 g 12,3 = 243 | 10,2 s (a frio) |
+  | comi 2 bifes de 120 g | 240 g 579,3 | 8,9 s |
+  | comi 100 g de batata doce e 120 g de tilapia (sem acento) | batata 76,8 · tilapia **180, 8,4 g de proteína** | 8,5 s |
+  | almocei 150 g de arroz e 120 g de frango grelhado (regressão) | 192,4 + 191, igual a 10/12 | 8,7 s |
+  | comi 100 g de batata doce e 120 g de tilápia | batata 76,8 · tilápia 156, 26,4 g de proteína | 8,9 s |
+
+  - **Achado, não corrigido:** a estimativa por categoria (`estimateMacros`) só
+    reconhece o peixe com acento. "tilapia", "salmao" e "camarao" não casam com
+    a regra; "tilapia" caiu no genérico (150 kcal e 7 g de proteína por 100 g).
+    É anterior às três regras. Mudar exige código, teste e doc.
+  - **Bom dia: NÃO provado na prévia.** 12/12 fechou às 16:30:46 UTC com
+    comprovante, mas quem fechou foi o `/today`, que chegou antes do bom dia
+    ao abrir o app. A correção segue coberta só por teste automático. A conta
+    de QA não tem outro dia vencido aberto; 14/12 vence à meia-noite.
+  - Build 112 não gerada: dependia desse teste.
 
 ## Pendências explícitas
 

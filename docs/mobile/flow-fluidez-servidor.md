@@ -140,7 +140,20 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   também nos filhos. Uma sessão revogada durante uma leitura lenta deixaria
   começar uma gravação que hoje é barrada.
 - **Ganho esperado:** de 1,3 s a 1,6 s por refeição. É estimativa: a prévia de
-  12/12 fez 131 idas ao Auth e 65 leituras numa refeição de 8,9 s. Falta medir.
+  12/12 fez 131 idas ao Auth e 65 leituras numa refeição de 8,9 s.
+- **Medido em 14/12** (prévia `dpl_CjNVTjARUv3Kz4QW1b1K9TVTCKo2`, conta de QA,
+  quatro envios a quente): **o ganho esperado não apareceu.** As idas ao Auth
+  caíram pela metade, mas o tempo da refeição ficou quase igual.
+
+  | | Antes (12/12) | Depois, a quente |
+  |---|---|---|
+  | Tempo do POST | 8,9 s | 8,9 · 8,5 · 8,7 · 8,9 s (média 8,8 s) |
+  | Idas ao banco e ao Auth | 255 | 186 · 194 · 187 · 194 |
+  | Idas ao Auth | 131 | 64 · 65 · 64 · 65 (1,4 s a 2,8 s) |
+  | `observe_scope` | 65 | 63 · 64 · 63 · 64 (1,6 s a 1,9 s) |
+
+  O "antes" é um envio só. O primeiro envio depois de publicar (a frio) levou
+  10,2 s. A causa do resto do tempo não foi investigada.
 - **Desligar:** seguro, a qualquer hora.
 
 ### `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE`

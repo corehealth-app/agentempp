@@ -93,6 +93,18 @@ funcionou:
 4. Conferir `x-vercel-id` com `gru1::gru1`, 401 sem token, e gravar
    `app-DEPLOYMENT.json` e `app-READY.json` para o `--bff-*` do script.
 
+## Estado em 14/12/2026
+
+- Prévia **`dpl_CjNVTjARUv3Kz4QW1b1K9TVTCKo2`**
+  (`agentempp-mobile-bff-staging-oi3wlgzep-…`), fonte `68d1d01a`: READY, gru1,
+  401/401, `target` nulo, sem alias. Mesmas chaves da prévia de 12/12 mais
+  `MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN=true`, só neste deploy. Pacote com 1.817
+  arquivos, sem CSV, zip, `.env` ou chave.
+- O alias `performe-ai-staging-bff.vercel.app` continua em
+  `dpl_DVGjRpUgXUprZ75Dd7KEgyRtRg9Y`.
+- Recibos em `~/Library/Caches/performe-qa/bff-regras-bom-dia/`.
+- Nenhuma build de iPhone está amarrada a esta prévia.
+
 ## Estado em 10/12/2026
 
 - **Preview `dpl_GX4HiUYmTcNsdAefAkoNPog3nJ8p`**

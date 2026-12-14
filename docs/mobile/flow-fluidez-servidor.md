@@ -228,10 +228,33 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
     cerca de 90 só de sessão e conta).
   - `after()` funciona na Vercel: 8 de 8, inclusive com o app encerrado antes da
     gravação (encerrado 18:13:02,3; gravado 18:13:03,9; visto ao reabrir).
-- **Falta melhorar: o comentário demora a aparecer depois de pronto.** No café
-  da manhã foi gravado 1,9 s depois da resposta e só apareceu 7,7 s depois dela.
-  O app relê as últimas 5 mensagens e o servidor confere uma por uma: essa
-  leitura levou cerca de 6 s. Uma leitura só do comentário resolveria.
+- **Leitura só do comentário (14/12, commit `53751e43`).** Antes, o app relia as
+  últimas 5 mensagens, o servidor conferia uma por uma (cerca de 6 s) e o
+  comentário aparecia 7,7 s depois da resposta. Agora o app pede só o texto que
+  falta: `GET /api/mobile/v1/conversation/journal?comment=<registro>&kind=meal|workout`.
+  - Responde `available` (com o texto), `fixed` (vale o texto que veio com o
+    cartão), `pending` ou `restricted` (a regra clínica esconde comentários).
+  - As conferências são as do histórico: conta, sessão, época e regra clínica,
+    feitas depois da leitura. Não grava nada e não chama a IA.
+  - O app pergunta 1,5 s depois do cartão, depois a cada 0,5 s por umas seis
+    vezes, e mais devagar até 18 s. Cada registro espera por conta própria.
+  - Com `restricted`, ou num servidor antigo (422
+    `conversation_journal_invalid_query`), o app volta a reler a página.
+  - Não há chave nova nem migration. App antigo com servidor novo não muda.
+  - **Medido** na prévia `dpl_G88cScJR9D61AecyYxbe4nPQEyYM` (conta de QA, UTC):
+
+    | Envio | comentário gravado | leitura que o encontrou | na tela | depois do cartão |
+    |---|---|---|---|---|
+    | 150 g de arroz + 120 g de frango | 18:44:26,4 | 18:44:27,2 | 18:44:27,7 | 3,2 s |
+    | caminhada de 35 min | 18:47:35,35 | 18:47:35,49 | 18:47:35,7 | 1,9 s |
+    | 2 ovos + 100 g de batata doce | 18:45:44,2 | 18:45:45,1 | fora da parte visível | — |
+    | 170 g de iogurte + 100 g de morango | 18:46:14,47 | 18:46:14,49 | fora da parte visível | — |
+
+  - Refeição de outro dia já vem com o texto fixo no cartão, sem espera.
+  - **Fica sabido:** a leitura confere a época atual da conta, não a do registro.
+    Depois de um "Resetar conversa", uma chamada direta da própria pessoa
+    poderia ler o comentário de um treino anterior ao reset. O app não faz isso,
+    e nunca vale para outra conta.
 - **O comentário da IA foi recusado em 4 de 8 envios** (`unsolicited_suggestion`)
   e ficou o texto fixo. Na prévia anterior, 3 de 5: não veio desta mudança.
 - **Desligar:** seguro, a qualquer hora.

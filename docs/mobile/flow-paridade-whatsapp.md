@@ -1297,12 +1297,21 @@ ausente): precisa da decisão do Eduardo, e depois código, teste e doc juntos.
     pergunta.
   - O comentário troca no mesmo lugar, sem mexer no cartão. Com o app encerrado
     logo após o envio, ele foi gravado e apareceu ao reabrir.
-  - **Aberto:** o comentário leva uns 6 s para aparecer depois de pronto; metade
-    dos comentários da IA é recusada e fica o texto fixo; e um toque em enviar
-    pode não fazer nada quando o app está conferindo mensagens antigas sem
-    resposta (a conta de QA tem 5; o segundo toque funcionou). Os dois últimos
-    já existiam.
-  - Build 112 aponta para essa prévia. O bom dia segue sem prova.
+  - **Build 113 (commit `53751e43`, prévia `dpl_G88cScJR9D61AecyYxbe4nPQEyYM`):**
+    o app lê só o comentário que falta. Ele aparece 1,9 s (treino) a 3,2 s
+    (refeição) depois do cartão; antes, 7,7 s. Não instalada por nós.
+  - **Aberto:** parte dos comentários da IA é recusada e fica o texto fixo
+    (4 de 8 na 112; 1 de 4 na 113); e um toque em enviar pode não fazer nada
+    quando o app está conferindo mensagens antigas sem resposta (a conta de QA
+    tem 5; o segundo toque funcionou). Os dois já existiam. O bom dia segue sem
+    prova.
+- **"comi no lanche…" e "comi na ceia…" não são entendidas (achado em 14/12, não
+  corrigido).** "comi no lanche 1 banana e 30 g de aveia" e "comi na ceia 30 g de
+  queijo minas e 100 g de melancia" receberam "Não consegui identificar a
+  refeição". A IA leu certo (2 alimentos, relato), mas a conferência recusou com
+  `unaccounted_discourse`: em `conversation-meal-interpretation-validation.ts` a
+  refeição só é aceita antes do verbo ("no lanche, comi…"), não logo depois.
+  Nada foi gravado.
 - **Outras palavras com o mesmo defeito de acento (achado em 14/12, não
   mexido):** melao, maca, pessego, rucula, agriao, chicoria, coxao mole, cara,
   tuberculo, amendoa, avela, macadamia, adocante, acucar e "cacao" (pode ser

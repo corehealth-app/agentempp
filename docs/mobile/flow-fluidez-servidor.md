@@ -153,7 +153,73 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   | `observe_scope` | 65 | 63 · 64 · 63 · 64 (1,6 s a 1,9 s) |
 
   O "antes" é um envio só. O primeiro envio depois de publicar (a frio) levou
-  10,2 s. A causa do resto do tempo não foi investigada.
+  10,2 s.
+- **Onde o resto do tempo está** (medido pela sessão principal nos registros
+  do Supabase, 14/12, os quatro envios a quente): a refeição é gravada entre
+  3,7 s e 5,5 s depois do início. Daí até a resposta vão mais 3,5 s a 5,2 s:
+  2 s a 3,6 s de montagem da resposta, com dezenas de checagens de sessão em
+  série, e 1,4 s a 2,2 s esperando a IA escrever o comentário. As duas chaves
+  abaixo atacam essas duas partes.
+- **Desligar:** seguro, a qualquer hora.
+
+### `MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY` (14/12)
+
+- **O que faz:** a resposta sai assim que o registro está gravado e o cartão e
+  o dia estão prontos. O comentário da IA é escrito depois, na mesma execução
+  do servidor (`after()` do Next), mesmo se a pessoa fechar o app.
+- **Os números do cartão nunca são parciais:** registro, dia e saldo vão
+  prontos na primeira resposta. Só o terceiro balão espera.
+- **O que o app recebe:** a seção `education` com `facts.status: "pending"` e o
+  texto fixo em `text`. O app até a build 111 ignora o `pending` e mostra o
+  texto fixo. A build 112 mostra "Escrevendo um comentário…" e relê as últimas
+  mensagens até o texto chegar (cerca de 1,5 s, 2,5 s, 3,5 s, 5 s, 7 s e depois
+  a cada 3 s). Em 18 s desiste e mostra o texto fixo, mesmo com uma leitura
+  ainda aberta. Depois de mostrado, o texto fixo fica: um comentário que chegue
+  mais tarde só aparece quando a pessoa sai da conversa e volta.
+- **Uma geração só:** o trabalho relê o que está gravado antes de chamar a IA,
+  e a primeira gravação vence no banco, como na C2. Reenvio da mesma mensagem
+  não gera de novo na mesma instância; noutra instância pode gerar duas vezes,
+  mas só um texto fica.
+- **Quem não ganha comentário continua sem:** conta pausada ou com a orientação
+  escondida não gera. Antes de chamar a IA e de novo antes de gravar, o servidor
+  confere sessão, conta, época e pausa. Se mudou, nada é gravado.
+- **O histórico** devolve `pending` só para registro de hoje com até 45 s e sem
+  texto gravado. Ele nunca gera nem agenda nada. Um reenvio depois dos 45 s
+  espera o comentário na própria resposta, como antes.
+- **Custo aceito:** o histórico decide só pela idade. Se a IA falhar (ou falhar
+  no treino concluído pela tela de treino), o app espera os 18 s à toa antes do
+  texto fixo.
+- **Custo aceito:** dois treinos na mesma mensagem têm os comentários escritos
+  ao mesmo tempo, então um não evita repetir o outro.
+- **Fora do alcance:** o histórico antigo (`version=2`), que o app atual não
+  usa, continua gerando na leitura, como antes.
+- **Na medição:** a linha `registration_education_after_reply` do log diz o
+  desfecho: `written`, `stored`, `fixed`, `refused` (conta, sessão ou pausa
+  mudou) ou `failed`.
+- **Alcance:** refeição por texto, foto ou resposta a uma pergunta, e treino
+  registrado pela conversa. O treino concluído pela tela de treino continua
+  esperando o comentário na resposta.
+- **Se não der para agendar** (fora de uma requisição), o comentário é escrito
+  na hora, como antes.
+- **Precisa de** `MOBILE_REGISTRATION_EDUCATION_V2_ENABLED`. Não há migration.
+- **O risco que fica:** se o servidor cair entre a resposta e a gravação, o
+  comentário daquele registro não existe e fica o texto fixo.
+- **Ganho esperado:** 1,4 s a 2,2 s por registro. Falta medir na prévia.
+- **Desligar:** seguro, a qualquer hora.
+
+### `MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK` (14/12)
+
+- **O que faz:** leva a regra da `SCOPE_REUSE` para a montagem da resposta. A
+  checagem "antes" de cada leitura pode usar a última checagem concluída, se
+  ela começou há no máximo 200 ms. A checagem "depois" é sempre nova.
+- **Só funciona com** `SCOPE_REUSE` e `SCOPE_SINGLE_TRIP` ligadas.
+- **O que nunca reaproveita:** pedido fechado, token, conta ou época diferente.
+- **O risco que fica:** o mesmo da `SCOPE_REUSE`. Uma sessão revogada dentro
+  dos 200 ms deixa começar uma operação; a checagem nova depois dela recusa e
+  fecha o pedido.
+- **Ganho:** nos testes, as checagens de um registro caem de 19 para 15
+  (refeição), de 15 para 12 (resposta a pergunta) e de 11 para 8 (treino). O
+  tempo real falta medir na prévia.
 - **Desligar:** seguro, a qualquer hora.
 
 ### `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE`
@@ -364,6 +430,8 @@ acontecia.
 5. Aplicar a migration (com o ok do Eduardo nomeando `xitugspwfxkcluxvrdeg`)
    e só então ligar `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP`.
 6. `MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN`, sempre depois da anterior.
+7. `MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY` e
+   `MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK`.
 
 Depois de cada chave: um registro de teste na conta de QA e a linha
 `flow_intake_profile` para comparar o tempo.

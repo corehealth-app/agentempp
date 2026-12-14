@@ -157,6 +157,9 @@ export function createConversationFeedbackV3OriginalBridge(
     }),
     clinical: Object.freeze({ capture: c.capture.bind(c) }),
     ...(dependencies.singleTrip ? { singleTrip: dependencies.singleTrip } : {}),
+    ...(dependencies.recentObservation
+      ? { recentObservation: dependencies.recentObservation }
+      : {}),
   })
   let closed = false
   function inputAuth(value: MobileAuthContext) {
@@ -304,15 +307,18 @@ export function createConversationFeedbackV3OriginalBridge(
       const b = bind(),
         current = createConversationCurrentScope(sdk, auth, b.scope, scopeDependencies)
       const scope: FeedbackV3Scope = {
-        async checkCurrentScope(identity) {
+        async checkCurrentScope(identity, phase) {
           if (closed) return false
-          const valid = await current.check({
-            ...b.scope,
-            ownerId: identity.owner_id,
-            registrationId: identity.registration_id,
-            origin: identity.origin,
-            kind: identity.kind,
-          })
+          const valid = await current.check(
+            {
+              ...b.scope,
+              ownerId: identity.owner_id,
+              registrationId: identity.registration_id,
+              origin: identity.origin,
+              kind: identity.kind,
+            },
+            phase,
+          )
           if (!valid) closed = true
           return valid && !closed
         },

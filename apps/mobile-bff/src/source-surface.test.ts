@@ -655,7 +655,7 @@ function restoreWorkoutFacadeLinkR140(body: string): string {
       // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
       // MOBILE_FLOW_FAST_* options, all off by default; with them off the
       // request trace equals cd3da3de (conversation-intake-runtime-fast.test.ts).
-      '7bf6d30c3d6fcea1db64955dbd6d534bc101e35f931828761f9f145d0cb59681',
+      'a91aa334abdaa1d7047597094be49b89013c5ad380c1f536d317564ae08066b8',
     ],
     [
       'conversation-workout-command-service.ts',
@@ -2227,10 +2227,11 @@ describe('authoritative Mobile API source surface', () => {
     const scope = parse('conversation-current-scope.ts')
     // Flow mais rápido (ajudante/servidor-rapido, 09/12/2026): adds only the
     // key-gated parallelRecheck and singleTrip options, and singleToken inside
-    // singleTrip (14/12/2026); with them off the
+    // singleTrip, and recentObservation (14/12/2026), which only a "before"
+    // check may use; with them off the
     // observation order is unchanged (conversation-current-scope-fast.test.ts).
     expect(createHash('sha256').update(scope.text).digest('hex')).toBe(
-      '7bf6d30c3d6fcea1db64955dbd6d534bc101e35f931828761f9f145d0cb59681',
+      'a91aa334abdaa1d7047597094be49b89013c5ad380c1f536d317564ae08066b8',
     )
     const journal = scope.statements.find(
         (node): node is ts.ImportDeclaration =>

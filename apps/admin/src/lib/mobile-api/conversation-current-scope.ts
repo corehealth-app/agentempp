@@ -40,6 +40,17 @@ export interface ConversationCurrentScopeDependencies {
    * one SQL call. The token is still checked by Auth, before and after the
    * call, or once when the port sets `singleToken`. */
   readonly singleTrip?: ConversationScopeSingleTripPort
+  /** MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK: the request's last fresh
+   * observation, for a "before" check of a child service. Absent is OFF. */
+  readonly recentObservation?: ConversationRecentObservationPort
+}
+export type ConversationScopeState = ReturnType<typeof readCurrentClinicalState>
+export interface ConversationRecentObservationPort {
+  /** The observation that just completed for this exact identity, if it began
+   * within the window and the request is still open; throws once it is closed. */
+  take(binding: ConversationScopeSingleTripRequest): ConversationScopeState | undefined
+  started(): number
+  remember(state: ConversationScopeState, startedAt: number): void
 }
 export interface ConversationScopeSingleTripRequest {
   readonly authUserId: string
@@ -302,7 +313,14 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
           observe: dependencies.singleTrip.observe.bind(dependencies.singleTrip),
         })
       : null,
-    singleToken = singleTrip !== null && dependencies.singleTrip?.singleToken === true
+    singleToken = singleTrip !== null && dependencies.singleTrip?.singleToken === true,
+    recent = dependencies.recentObservation
+      ? Object.freeze({
+          take: dependencies.recentObservation.take.bind(dependencies.recentObservation),
+          started: dependencies.recentObservation.started.bind(dependencies.recentObservation),
+          remember: dependencies.recentObservation.remember.bind(dependencies.recentObservation),
+        })
+      : null
   let closed: MobileApiError | null = null,
     previous: bigint | null = null
   const checkToken = async () => {
@@ -414,7 +432,28 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
   }
   let lane: Promise<void> = Promise.resolve(),
     queued: ReturnType<typeof observeNow> | null = null
-  function observe(scope?: Scope) {
+  /** A "before" check only: the same checks of a fresh one that can be done
+   * without asking again. Anything else, or any doubt, asks again. */
+  function reuse(wanted: Scope | undefined): ConversationScopeState | undefined {
+    if (!recent || closed) return undefined
+    if (wanted !== undefined && !isDeepStrictEqual(wanted, expectedScope)) return undefined
+    let state: ConversationScopeState | undefined
+    try {
+      state = recent.take({
+        authUserId: auth.authUserId,
+        ownerId: owner,
+        epoch: expectedScope.epoch,
+      })
+    } catch {
+      return undefined
+    }
+    if (!state || state.epoch !== expectedScope.epoch) return undefined
+    const at = conversationJournalInstant(state.observed_at)
+    if (previous !== null && at < previous) return undefined
+    previous = at
+    return state
+  }
+  function observe(scope?: Scope, phase?: 'before'): Promise<ConversationScopeState> {
     let wanted: Scope | undefined
     try {
       wanted = scope === undefined ? undefined : snapshot(scope)
@@ -422,6 +461,8 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
       closed = failure(503, 'conversation_scope_unavailable')
       return Promise.reject(closed)
     }
+    const known = phase === 'before' ? reuse(wanted) : undefined
+    if (known) return Promise.resolve(known)
     const share =
       sharePendingObservation && (wanted === undefined || isDeepStrictEqual(wanted, expectedScope))
     if (share && queued) return queued
@@ -429,7 +470,12 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
       // Stop accepting waiters before the first Auth read begins. A read that
       // finishes during this observation must get its own later post-check.
       if (queued === work) queued = null
-      return observeNow(wanted)
+      if (!recent) return observeNow(wanted)
+      const startedAt = recent.started()
+      return observeNow(wanted).then((state) => {
+        recent.remember(state, startedAt)
+        return state
+      })
     })
     queued = share ? work : null
     lane = work.then(
@@ -440,9 +486,9 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
   }
   return Object.freeze({
     observe,
-    async check(scope?: Scope) {
+    async check(scope?: Scope, phase?: 'before') {
       try {
-        await observe(scope)
+        await observe(scope, phase)
         return true
       } catch {
         return false

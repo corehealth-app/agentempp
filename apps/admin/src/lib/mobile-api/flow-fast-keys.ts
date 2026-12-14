@@ -20,6 +20,13 @@ export const FLOW_FAST_KEYS = Object.freeze({
   scopeSingleToken: 'MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN',
   /** An obvious text meal ("comi 2 ovos e pão") skips the routing model. */
   textMealRoute: 'MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE',
+  /** scopeReuse also inside the meal receipt and its card: a fresh check that
+   * just ended serves the next "before" there too. Only with scopeReuse and
+   * scopeSingleTrip. */
+  scopeReuseFeedback: 'MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK',
+  /** The reply does not wait for the model comment: the comment is written
+   * right after the reply and the app reads it when it is ready. */
+  educationAfterReply: 'MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY',
 })
 export type FlowFastKey = keyof typeof FLOW_FAST_KEYS
 

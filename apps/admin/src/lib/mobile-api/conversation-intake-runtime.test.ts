@@ -1,5 +1,6 @@
+import { prepareRegistrationFeedbackV3 } from '@mpp/agent/registration-feedback-v3'
 import type { ServiceClient } from '@mpp/db'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { replyFixture } from './__fixtures__/conversation-meal-reply'
 import {
   writerBinding,
@@ -11,6 +12,7 @@ import {
 import { clinical } from './__fixtures__/feedback-v2-source'
 import { bindConversationCommand } from './conversation-command-contracts'
 import type { ConversationReadonlyAuth } from './conversation-current-scope'
+import { runWithConversationFeedbackPresentation } from './conversation-feedback-presentation-selection'
 import {
   bindConversationIntake,
   type ConversationIntakeRoutingDecision,
@@ -18,8 +20,19 @@ import {
 import { createConversationIntakeRoutes } from './conversation-intake-routes'
 import { createConversationIntakeRuntime } from './conversation-intake-runtime'
 import { bindConversationWorkoutCommand, workoutDigest } from './conversation-workout-contracts'
-import type { CurrentClinicalStateSource } from './current-clinical-state'
+import { projectCurrentClinicalPublicPolicy } from './current-clinical-read-model'
+import { type CurrentClinicalStateSource, readCurrentClinicalState } from './current-clinical-state'
+import { REGISTRATION_EDUCATION_V2_ENV } from './registration-education-v2'
 import actualWorkout from './testing/conversation-workout-reconcile-pg-golden.json'
+
+const { after, complete } = vi.hoisted(() => ({ after: vi.fn(), complete: vi.fn() }))
+vi.mock('@mpp/providers/llm', async (load) => ({
+  ...(await load<object>()),
+  OpenRouterLLM: class {
+    complete = complete
+  },
+}))
+vi.mock('next/server', async (load) => ({ ...(await load<object>()), after }))
 
 const intakeId = 'c3cc0000-0000-4000-8000-000000000039'
 
@@ -309,6 +322,8 @@ function guardedMealBoundary(
   pending = false,
   onRpc?: (name: string, controls: MealBoundaryControls) => void,
   fast?: Parameters<typeof createConversationIntakeRuntime>[3]['fast'],
+  /** The receipt and its card already exist, one second after the commit. */
+  card = false,
 ) {
   const original = replyFixture(),
     typed = writerCommand(),
@@ -329,7 +344,7 @@ function guardedMealBoundary(
     profile = JSON.parse(
       JSON.stringify(clinical())
         .replaceAll(clinical().epoch, writerEpoch)
-        .replaceAll('2026-11-03', '2026-11-05'),
+        .replaceAll('2026-11-03', card ? '2026-11-04' : '2026-11-05'),
     ),
     command = bindConversationIntake(auth.userId, `cintake1:${intakeId}`, {
       intake_protocol: 'conversation.intake.v1',
@@ -367,8 +382,43 @@ function guardedMealBoundary(
       },
     },
     prepared = { ...writerPrepared(), receipt: pending ? null : receipt },
+    canonical = card
+      ? (() => {
+          profile.user_id = profile.health_state.user_id = auth.userId
+          profile.observed_at = profile.safety.observed_at = '2026-11-04T12:00:02.000001Z'
+          const [item] = writerPrepared().resolved.resolved.items
+          if (!item) throw new Error('Missing prepared item')
+          return prepareRegistrationFeedbackV3({
+            registrationId: receipt.registration_id,
+            localDate: receipt.local_date,
+            locale: 'pt-BR',
+            registration: {
+              kind: 'meal',
+              meal_kind: 'almoco',
+              items: [
+                {
+                  log_id: required(receipt.log_ids[0]),
+                  food_name: item.name,
+                  quantity_g: item.quantity_g,
+                  quantity: { value: 100, unit: 'g', estimated: false, reference_id: null },
+                  kcal: item.kcal,
+                  protein_g: item.protein_g,
+                  carbs_g: item.carbs_g,
+                  fat_g: item.fat_g,
+                  nutrition_source: item.nutrition_source,
+                },
+              ],
+              totals: writerPrepared().resolved.resolved.totals,
+            },
+            officialDay: null,
+            policy: projectCurrentClinicalPublicPolicy(
+              readCurrentClinicalState(profile, auth.userId),
+            ),
+          })
+        })()
+      : null,
     single = { adminAfter: false, adminAfterOnce: false },
-    rpc = vi.fn(async (name: string) => {
+    rpc = vi.fn(async (name: string, args?: unknown) => {
       onRpc?.(name, { authPort, mealEnabled, single })
       if (name === 'observe_conversation_scope_v1') {
         const adminAfter = single.adminAfter || single.adminAfterOnce
@@ -410,6 +460,23 @@ function guardedMealBoundary(
           },
           error: null,
         }
+      if (name === 'read_mobile_registration_feedback_v3' && canonical)
+        return { data: { action: 'available', feedback: canonical }, error: null }
+      if (name === 'read_registration_education_v2') return { data: [], error: null }
+      if (name === 'read_recent_registration_education_v2') return { data: [], error: null }
+      if (name === 'record_registration_education_v2')
+        return {
+          data: {
+            action: 'recorded',
+            entry: {
+              origin: 'pending_registration',
+              registration_id: receipt.registration_id,
+              catalog_version: 'registration.education.v2',
+              ...(args as { p_entry: object }).p_entry,
+            },
+          },
+          error: null,
+        }
       if (
         name === 'read_conversation_meal_decision' ||
         name === 'read_mobile_registration_feedback_v3'
@@ -437,7 +504,7 @@ function guardedMealBoundary(
         createRouter,
         auth: authPort,
         clinical: { capture: async () => profile },
-        ...(fast ? { fast } : {}),
+        ...(fast ? { fast, now: () => 0 } : {}),
       },
     )
   return { api, command, receipt, auth, rpc, authPort, mealEnabled, createRouter, single }
@@ -1302,6 +1369,141 @@ describe('private request-bound intake runtime', () => {
       const count = h.rpc.mock.calls.length
       await expect(h.api.read('2')).rejects.toMatchObject({ code })
       expect(h.rpc).toHaveBeenCalledTimes(count)
+    })
+  })
+
+  describe('MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK with the real meal and feedback services', () => {
+    const off = { scopeSingleTrip: true, scopeSingleToken: true, scopeReuse: true },
+      on = { ...off, scopeReuseFeedback: true },
+      names = (h: ReturnType<typeof guardedMealBoundary>) => h.rpc.mock.calls.map(([name]) => name),
+      physical = (h: ReturnType<typeof guardedMealBoundary>) =>
+        names(h).filter((n) => n !== 'observe_conversation_scope_v1'),
+      observations = (h: ReturnType<typeof guardedMealBoundary>) =>
+        names(h).length - physical(h).length
+    it.each([
+      ['saved now', true, false],
+      ['with its card', true, true],
+      ['resent', false, true],
+    ] as const)('a meal %s: same answer and physical calls, fewer observations', async (_name, pending, card) => {
+      const before = guardedMealBoundary(pending, undefined, off, card),
+        after = guardedMealBoundary(pending, undefined, on, card)
+      expect(await after.api.submit(after.command, '2')).toEqual(
+        await before.api.submit(before.command, '2'),
+      )
+      expect(physical(after)).toEqual(physical(before))
+      expect(observations(after)).toBeLessThan(observations(before))
+      // Every physical call is still followed by a new check.
+      for (const [i, name] of names(after).entries())
+        if (name !== 'observe_conversation_scope_v1')
+          expect(names(after)[i + 1], `${i}:${name}`).toBe('observe_conversation_scope_v1')
+    })
+    it('changes nothing without the reuse of the request or the one SQL call', async () => {
+      for (const fast of [
+        { scopeReuseFeedback: true },
+        { scopeReuseFeedback: true, scopeReuse: true },
+        { scopeReuseFeedback: true, scopeSingleTrip: true },
+      ]) {
+        const base = guardedMealBoundary(true, undefined, { ...fast, scopeReuseFeedback: false }),
+          key = guardedMealBoundary(true, undefined, fast)
+        await base.api.submit(base.command, '2')
+        await key.api.submit(key.command, '2')
+        expect(names(key)).toEqual(names(base))
+        expect(key.authPort.verifyAccessToken.mock.calls.length).toBe(
+          base.authPort.verifyAccessToken.mock.calls.length,
+        )
+      }
+    })
+    it.each([
+      ['token', 'commit_conversation_meal', 'invalid_access_token'],
+      ['token', 'read_mobile_registration_feedback_v3', 'invalid_access_token'],
+      ['admin', 'read_mobile_registration_feedback_v3', 'patient_admin_account_conflict'],
+    ] as const)('a %s refused during %s is never answered, and the request stays closed', async (mode, during, code) => {
+      const h = guardedMealBoundary(
+        true,
+        (name, controls) => {
+          if (name !== during) return
+          if (mode === 'token') controls.authPort.verifyAccessToken.mockResolvedValue(null)
+          else controls.single.adminAfter = true
+        },
+        on,
+        true,
+      )
+      await expect(h.api.submit(h.command, '2')).rejects.toMatchObject({ code })
+      expect(physical(h).at(-1)).toBe(during)
+      const count = h.rpc.mock.calls.length
+      await expect(h.api.read('2')).rejects.toMatchObject({ code })
+      expect(h.rpc).toHaveBeenCalledTimes(count)
+    })
+  })
+
+  describe('MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY in the real request', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      after.mockReset()
+    })
+    it.each([
+      ['on', true, 'pending', 1],
+      ['off', false, 'available', 0],
+    ] as const)('key %s', async (_name, educationAfterReply, status, scheduled) => {
+      vi.stubEnv(REGISTRATION_EDUCATION_V2_ENV, 'true')
+      vi.stubEnv('OPENROUTER_API_KEY', 'unit-test-only')
+      complete.mockReset().mockRejectedValue(new Error('No network'))
+      const h = guardedMealBoundary(false, undefined, { educationAfterReply }, true)
+      const reply = (await runWithConversationFeedbackPresentation(
+        new Headers({ 'X-Conversation-Feedback-Presentation': '3' }),
+        () => h.api.submit(h.command, '2'),
+      )) as unknown as {
+        result: { feedback: { sections: { key: string; facts: { status?: string } }[] } }
+      }
+      const education = reply.result.feedback.sections.find((s) => s.key === 'education')
+      expect(education?.facts.status).toBe(status)
+      expect(after).toHaveBeenCalledTimes(scheduled)
+      // Run it: an abandoned job holds its registration for a minute.
+      for (const [job] of after.mock.calls) await job()
+    })
+    it.each([
+      ['still the same session: written once', false, 1],
+      ['revoked after the reply: never asked, never written', true, 0],
+    ] as const)('the scheduled job in the real request: %s', async (_name, revoked, written) => {
+      vi.stubEnv(REGISTRATION_EDUCATION_V2_ENV, 'true')
+      vi.stubEnv('OPENROUTER_API_KEY', 'unit-test-only')
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+      const h = guardedMealBoundary(false, undefined, { educationAfterReply: true }, true)
+      const food = writerPrepared().resolved.resolved.items[0]?.name
+      complete.mockReset().mockResolvedValue({
+        content: `${food} ajuda a manter a energia até a próxima refeição.`,
+        model: 'unit',
+        usage: {},
+      })
+      await runWithConversationFeedbackPresentation(
+        new Headers({ 'X-Conversation-Feedback-Presentation': '3' }),
+        () => h.api.submit(h.command, '2'),
+      )
+      const names = () => h.rpc.mock.calls.map(([name]) => name)
+      expect(complete).not.toHaveBeenCalled()
+      expect(names()).not.toContain('record_registration_education_v2')
+      if (revoked) h.authPort.verifyAccessToken.mockRejectedValue(new Error('Revoked'))
+      const job = after.mock.calls[0]?.[0] as () => Promise<void>
+      await job()
+      expect(complete).toHaveBeenCalledTimes(written)
+      expect(names().filter((n) => n === 'record_registration_education_v2')).toHaveLength(written)
+      expect(info).toHaveBeenCalledWith(
+        '[mobile-api] registration_education_after_reply',
+        expect.objectContaining({ outcome: revoked ? 'refused' : 'written' }),
+      )
+      info.mockRestore()
+    })
+    // The workout, the reply to a question and the history build the same
+    // composition; this only locks that each one passes the key on.
+    it.each([
+      ['./conversation-intake-runtime.ts', 2],
+      ['./conversation-meal-reply-public-service.ts', 1],
+      ['./conversation-journal-v3-service.ts', 1],
+      ['./training-execution-completion-runtime.ts', 0],
+    ] as const)('%s passes the key on', async (file, times) => {
+      const { readFile } = await import('node:fs/promises')
+      const source = await readFile(new URL(file, import.meta.url), 'utf8')
+      expect(source.match(/educationAfterReply: true/gu) ?? []).toHaveLength(times)
     })
   })
 })

@@ -25,7 +25,8 @@ export interface FeedbackV3RPCPort {
 }
 export interface FeedbackV3Scope {
   /** Must freshly verify actual Auth/admin/patient mapping and the caller's
-   * pinned current clinical epoch. This callback is a backend capability. */
+   * pinned current clinical epoch. This callback is a backend capability.
+   * "before" lets the caller answer with the fresh check that just ended. */
   checkCurrentScope(
     identity: Readonly<{
       owner_id: string
@@ -33,6 +34,7 @@ export interface FeedbackV3Scope {
       origin: FeedbackV3Identity['origin']
       kind: FeedbackV3Identity['kind']
     }>,
+    phase?: 'before',
   ): Promise<boolean>
 }
 export type FeedbackV3Read =
@@ -70,17 +72,17 @@ export function createRegistrationFeedbackV3Store(
     p_origin: identity.origin,
   })
   let closed = false
-  async function current() {
+  async function current(phase?: 'before') {
     if (closed) unavailable()
     try {
-      if ((await check(scope)) !== true || closed) unavailable()
+      if ((await (phase ? check(scope, phase) : check(scope))) !== true || closed) unavailable()
     } catch {
       closed = true
       unavailable()
     }
   }
   async function observe<T>(read: () => PromiseLike<T>): Promise<T> {
-    await current()
+    await current('before')
     let value: T
     try {
       value = structuredClone(await read())

@@ -48,6 +48,7 @@ import {
   projectCurrentClinicalPublicPolicy,
 } from './current-clinical-read-model'
 import type { CurrentClinicalRequest, CurrentClinicalStateSource } from './current-clinical-state'
+import { flowFastKeyEnabled } from './flow-fast-keys'
 import { MobileApiError } from './http'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
 import { createSupabaseCurrentClinicalStateSource } from './supabase-current-clinical-state'
@@ -189,7 +190,11 @@ function logJournalCause(stage: string, error: unknown) {
 }
 /** Diagnostic (10/12/2026): every silent close says where it happened. */
 function closeAt(error: MobileApiError, site: string, rpc?: string): MobileApiError {
-  console.warn('[mobile-flow] conversation_journal_closed_at', { site, code: error.code, rpc: rpc ?? null })
+  console.warn('[mobile-flow] conversation_journal_closed_at', {
+    site,
+    code: error.code,
+    rpc: rpc ?? null,
+  })
   return error
 }
 function unavailable(): MobileApiError {
@@ -368,6 +373,8 @@ export function createConversationJournalV3Service(
             auth,
             clinical,
             educationReadOnly: true,
+            // The history says "pending" for a comment still being written.
+            ...(flowFastKeyEnabled('educationAfterReply') ? { educationAfterReply: true } : {}),
           })
         },
         store = createSupabaseConversationJournalV3Store(sdk, {

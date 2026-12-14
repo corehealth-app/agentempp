@@ -42,6 +42,7 @@ import {
 } from './conversation-meal-reply-scope'
 import { projectCurrentClinicalPublicPolicy } from './current-clinical-read-model'
 import { readCurrentClinicalState } from './current-clinical-state'
+import { flowFastKeyEnabled } from './flow-fast-keys'
 import { MobileApiError } from './http'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
 
@@ -135,10 +136,14 @@ export function createConversationMealReplyPublicService(
       ? { clinical: Object.freeze({ capture: ports.clinical.capture.bind(ports.clinical) }) }
       : {}),
   })
+  const educationAfterReply = flowFastKeyEnabled('educationAfterReply')
   const feedback3 =
       ports.feedbackV3?.bind(ports) ??
       ((auth: MobileAuthContext, epoch: string) =>
-        createConversationFeedbackPublicComposition(sdk, auth, epoch, scopeDependencies)),
+        createConversationFeedbackPublicComposition(sdk, auth, epoch, {
+          ...scopeDependencies,
+          ...(educationAfterReply ? { educationAfterReply: true } : {}),
+        })),
     writeFeedback3 = (
       ports.feedbackV3WriterEnabled?.bind(ports) ?? conversationFeedbackV3WriterEnabled
     )()

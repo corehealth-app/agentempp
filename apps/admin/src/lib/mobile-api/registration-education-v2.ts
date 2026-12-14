@@ -14,6 +14,13 @@
  * - Paused or hidden guidance never generates: the caller passes `allowed`
  *   from the same clinical mask the bubbles use.
  * - Any failure returns null, which also means the reviewed fixed text.
+ *
+ * With `MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY` (off by default) the reply does
+ * not wait for the model: the comment is written right after the reply
+ * (`after()` of Next, which Vercel keeps alive), and the reader says "pending"
+ * for a short while so the app can wait for it. The same account, session and
+ * clinical policy are checked again before the model call and before the
+ * write. Where nothing can be scheduled, it is written before the reply.
  */
 
 import {
@@ -27,6 +34,7 @@ import type { ServiceClient } from '@mpp/db'
 // The llm subpath only: the package root also exports vision, which the
 // readonly workout routes must not carry (source-surface test).
 import { OpenRouterLLM } from '@mpp/providers/llm'
+import { after } from 'next/server'
 import { z } from 'zod'
 
 export const REGISTRATION_EDUCATION_V2_ENV = 'MOBILE_REGISTRATION_EDUCATION_V2_ENABLED'
@@ -154,10 +162,40 @@ export interface RegistrationEducationV2Request {
   readonly allowed: boolean
   /** Committed moments ago: the reply to the registration itself. */
   readonly fresh: boolean
+  /** Committed so recently that a comment being written can still arrive. */
+  readonly awaitable?: boolean
+  /** A new check of the same account, session and clinical policy, for the
+   * work done after the reply. Absent: nothing is done after the reply. */
+  readonly stillAllowed?: () => Promise<boolean>
 }
+/** No stored comment yet, and one is being written after the reply. */
+export const REGISTRATION_EDUCATION_PENDING = Object.freeze({ status: 'pending' as const })
 export type RegistrationEducationV2Resolver = (
   request: RegistrationEducationV2Request,
-) => Promise<string | null>
+) => Promise<string | typeof REGISTRATION_EDUCATION_PENDING | null>
+/** Runs the job after the reply is sent. False: it could not be scheduled. */
+export type RegistrationEducationAfterReply = (job: () => Promise<void>) => boolean
+
+/** How long a reader says "pending" for a registration without a comment. The
+ * model call has its own limit (8 s); the rest is the checks around it. */
+export const REGISTRATION_EDUCATION_PENDING_SECONDS = 45
+
+// One comment per registration at a time in this server instance. Another
+// instance may still write it too: the first one stored wins (SQL).
+const writing = new Map<string, number>()
+const WRITING_LIMIT_MS = 60_000
+/** The second check, after the model answered, no longer allows the comment. */
+const REFUSED = Symbol('refused')
+
+/** `after()` needs an open request; without one the caller writes inline. */
+export const scheduleAfterReply: RegistrationEducationAfterReply = (job) => {
+  try {
+    after(job)
+    return true
+  } catch {
+    return false
+  }
+}
 
 function generationInput(
   saved: RegistrationFeedbackV3,
@@ -194,11 +232,44 @@ function generationInput(
 export function createRegistrationEducationV2Resolver(
   port: RegistrationEducationV2Port,
   llm: FlowEducationLLM,
-  options: { timeoutMs?: number; readOnly?: boolean } = {},
+  options: {
+    timeoutMs?: number
+    readOnly?: boolean
+    /** MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY; absent is OFF. */
+    afterReply?: RegistrationEducationAfterReply
+  } = {},
 ): RegistrationEducationV2Resolver {
   // One model call per request at most (one resolver per composition).
   let generations = 0
-  return async ({ owner, saved, viewerDate, allowed, fresh }) => {
+  async function write(
+    owner: string,
+    origin: Origin,
+    saved: RegistrationFeedbackV3,
+    stillAllowed?: () => Promise<boolean>,
+  ): Promise<string | typeof REFUSED | null> {
+    let recent: readonly string[] = []
+    try {
+      recent = await port.recent(owner)
+    } catch {
+      recent = []
+    }
+    const result = await generateFlowRegistrationEducation(llm, generationInput(saved, recent), {
+      ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+      userId: owner,
+    })
+    if (
+      result.source === 'reviewed_template' &&
+      (result.reason === 'timeout' ||
+        result.reason === 'provider_error' ||
+        result.reason === 'empty_reply')
+    )
+      return null
+    if (stillAllowed && !(await stillAllowed())) return REFUSED
+    // First writer wins: show what is stored, never this call's own text.
+    const kept = await port.record(owner, origin, saved.registration_id, result)
+    return kept?.source === 'model' ? kept.text : null
+  }
+  return async ({ owner, saved, viewerDate, allowed, fresh, awaitable, stillAllowed }) => {
     try {
       if (!allowed || saved.guidance !== 'available' || saved.education.status !== 'available')
         return null
@@ -206,30 +277,59 @@ export function createRegistrationEducationV2Resolver(
         saved.registration.kind === 'workout' ? 'conversation_workout' : 'pending_registration'
       const stored = await port.read(owner, origin, saved.registration_id)
       if (stored) return stored.source === 'model' ? stored.text : null
+      const today = saved.local_date === viewerDate
       // A reread (the history) only shows what is stored: no model call, no write.
-      if (options.readOnly === true) return null
-      if (!fresh || saved.local_date !== viewerDate || generations >= 1) return null
+      if (options.readOnly === true)
+        return options.afterReply && awaitable === true && today
+          ? REGISTRATION_EDUCATION_PENDING
+          : null
+      if (!fresh || !today || generations >= 1) return null
       generations += 1
-      let recent: readonly string[] = []
-      try {
-        recent = await port.recent(owner)
-      } catch {
-        recent = []
+      const afterReply = options.afterReply
+      // Past the reader's window the reply waits for the comment, as before:
+      // "pending" here and "available" in the history would disagree.
+      if (afterReply && stillAllowed && awaitable === true) {
+        const key = `${origin}:${saved.registration_id}`,
+          now = Date.now(),
+          started = writing.get(key)
+        if (started !== undefined && now - started < WRITING_LIMIT_MS)
+          return REGISTRATION_EDUCATION_PENDING
+        writing.set(key, now)
+        const scheduled = afterReply(async () => {
+          const begun = Date.now()
+          let outcome: 'written' | 'stored' | 'fixed' | 'refused' | 'failed' = 'failed'
+          // A closed scope (session, account, capability) throws: a refusal,
+          // not a failure of the comment itself.
+          const allowedNow = async () => {
+            try {
+              return await stillAllowed()
+            } catch {
+              return false
+            }
+          }
+          try {
+            if (!(await allowedNow())) outcome = 'refused'
+            // A resend may have stored it meanwhile: no second model call.
+            else if (await port.read(owner, origin, saved.registration_id)) outcome = 'stored'
+            else {
+              const result = await write(owner, origin, saved, allowedNow)
+              outcome = result === REFUSED ? 'refused' : result ? 'written' : 'fixed'
+            }
+          } catch {
+            // Never reaches the reply, which was already sent: the fixed text stays.
+          } finally {
+            writing.delete(key)
+            console.info('[mobile-api] registration_education_after_reply', {
+              outcome,
+              ms: Date.now() - begun,
+            })
+          }
+        })
+        if (scheduled) return REGISTRATION_EDUCATION_PENDING
+        writing.delete(key)
       }
-      const result = await generateFlowRegistrationEducation(llm, generationInput(saved, recent), {
-        ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
-        userId: owner,
-      })
-      if (
-        result.source === 'reviewed_template' &&
-        (result.reason === 'timeout' ||
-          result.reason === 'provider_error' ||
-          result.reason === 'empty_reply')
-      )
-        return null
-      // First writer wins: show what is stored, never this call's own text.
-      const kept = await port.record(owner, origin, saved.registration_id, result)
-      return kept?.source === 'model' ? kept.text : null
+      const written = await write(owner, origin, saved)
+      return written === REFUSED ? null : written
     } catch {
       return null
     }
@@ -240,13 +340,16 @@ export function createRegistrationEducationV2Resolver(
 export function registrationEducationV2FromEnv(
   db: ServiceClient,
   env: Record<string, string | undefined> = process.env,
-  options: { readOnly?: boolean } = {},
+  options: { readOnly?: boolean; afterReply?: RegistrationEducationAfterReply } = {},
 ): RegistrationEducationV2Resolver | undefined {
   const apiKey = env.OPENROUTER_API_KEY
   if (env[REGISTRATION_EDUCATION_V2_ENV] !== 'true' || !apiKey) return undefined
   return createRegistrationEducationV2Resolver(
     createSupabaseRegistrationEducationV2Port(db),
     new OpenRouterLLM({ apiKey, appName: 'Performe AI Flow' }),
-    options.readOnly === true ? { readOnly: true } : {},
+    {
+      ...(options.readOnly === true ? { readOnly: true } : {}),
+      ...(options.afterReply ? { afterReply: options.afterReply } : {}),
+    },
   )
 }

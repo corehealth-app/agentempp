@@ -265,6 +265,8 @@ export function createConversationMealCommandService(
     // MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP: the request's own one-call port,
     // when the runtime passes it. Absent keeps the separate reads.
     ...(ports.singleTrip ? { singleTrip: ports.singleTrip } : {}),
+    // MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK, same rule.
+    ...(ports.recentObservation ? { recentObservation: ports.recentObservation } : {}),
   })
   const feedback3 =
       ports.feedbackV3?.bind(ports) ??
@@ -299,7 +301,7 @@ export function createConversationMealCommandService(
         { authUserId: auth.authUserId, ownerId: command.ownerId, epoch },
         scopeDependencies,
       ),
-      before = await scope.observe()
+      before = await scope.observe(undefined, 'before')
     let feedback: unknown = null,
       v2: ConversationFeedbackPresentation | null = null,
       final = before

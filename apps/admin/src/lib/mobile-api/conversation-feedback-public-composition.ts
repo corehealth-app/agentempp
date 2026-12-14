@@ -15,13 +15,16 @@ import { parseConversationMealEffectReceipt } from './conversation-meal-feedback
 import { createSupabaseConversationMealWriter } from './conversation-meal-writer'
 import { conversationMealPhotoReviewNames } from './conversation-meal-writer-contracts'
 import { unconfirmedPhotoFoodName } from './conversation-photo-observations'
-import { registrationEducationV2FromEnv } from './registration-education-v2'
+import { registrationEducationV2FromEnv, scheduleAfterReply } from './registration-education-v2'
 
 export interface ConversationFeedbackPublicCompositionDependencies
   extends ConversationCurrentScopeDependencies {
   readonly original?: ConversationFeedbackV3OriginalBridge
   /** C2: a reread (the history) shows only the stored comment, never writes one. */
   readonly educationReadOnly?: boolean
+  /** MOBILE_FLOW_FAST_EDUCATION_AFTER_REPLY, only for the Flow replies whose
+   * screen waits for the comment, and for the history. Absent is OFF. */
+  readonly educationAfterReply?: boolean
 }
 export function createConversationFeedbackPublicComposition(
   db: ServiceClient,
@@ -41,12 +44,12 @@ export function createConversationFeedbackPublicComposition(
       ...(deps.auth ? { auth: deps.auth } : {}),
       ...(deps.clinical ? { clinical: deps.clinical } : {}),
       ...(deps.singleTrip ? { singleTrip: deps.singleTrip } : {}),
+      ...(deps.recentObservation ? { recentObservation: deps.recentObservation } : {}),
       ...(() => {
-        const education = registrationEducationV2FromEnv(
-          db,
-          process.env,
-          deps.educationReadOnly === true ? { readOnly: true } : {},
-        )
+        const education = registrationEducationV2FromEnv(db, process.env, {
+          ...(deps.educationReadOnly === true ? { readOnly: true } : {}),
+          ...(deps.educationAfterReply === true ? { afterReply: scheduleAfterReply } : {}),
+        })
         return education ? { education } : {}
       })(),
       async readPhotoReview(proof) {

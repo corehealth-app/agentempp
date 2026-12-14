@@ -51,7 +51,11 @@ import {
   projectCurrentClinicalPublicPolicy,
 } from './current-clinical-read-model'
 import { authenticatedReevaluationOwner } from './reevaluation-cycle-service'
-import type { RegistrationEducationV2Resolver } from './registration-education-v2'
+import {
+  REGISTRATION_EDUCATION_PENDING,
+  REGISTRATION_EDUCATION_PENDING_SECONDS,
+  type RegistrationEducationV2Resolver,
+} from './registration-education-v2'
 
 export type ConversationFeedbackPresentationV2Proof =
   | {
@@ -500,6 +504,9 @@ export function createConversationFeedbackPresentationV2Service(
           }
         : {}),
       ...(dependencies.singleTrip ? { singleTrip: dependencies.singleTrip } : {}),
+      ...(dependencies.recentObservation
+        ? { recentObservation: dependencies.recentObservation }
+        : {}),
     }
   return Object.freeze({
     async readHistorical(
@@ -519,7 +526,7 @@ export function createConversationFeedbackPresentationV2Service(
             },
             observerDependencies,
           ),
-          before = await scope.observe()
+          before = await scope.observe(undefined, 'before')
         if (conversationJournalInstant(before.observed_at) < conversationJournalInstant(b.effectAt))
           return null
         let raw: unknown,
@@ -587,31 +594,46 @@ export function createConversationFeedbackPresentationV2Service(
           viewerDate = getLocalDateString('UTC', new Date(after.observed_at))
         }
         // C2: only where the same clinical mask still shows the education.
-        let educationText: string | null = null
+        let educationText: Awaited<ReturnType<RegistrationEducationV2Resolver>> = null
         if (education) {
+          const age =
+              conversationJournalInstant(after.observed_at) -
+              conversationJournalInstant(b.effectAt),
+            within = (seconds: number) => age >= 0n && age <= BigInt(seconds) * 1_000_000_000n,
+            // Under a clinical pause the mask keeps a reviewed pause text.
+            shown = (current: typeof policy) => {
+              const { display } = maskHistoricalRegistrationFeedbackV3(saved, current)
+              return display.guidance === 'available' && display.education.status === 'available'
+            }
           try {
             educationText = await education({
               owner: b.owner,
               saved,
               viewerDate,
               // The reply to the registration itself, not a later reread.
-              fresh: (() => {
-                const age =
-                  conversationJournalInstant(after.observed_at) -
-                  conversationJournalInstant(b.effectAt)
-                return age >= 0n && age <= 120n * 1_000_000_000n
-              })(),
-              allowed: (() => {
-                // Under a clinical pause the mask keeps a reviewed pause text.
-                const { display } = maskHistoricalRegistrationFeedbackV3(saved, v2.current_policy)
-                return display.guidance === 'available' && display.education.status === 'available'
-              })(),
+              fresh: within(120),
+              awaitable: within(REGISTRATION_EDUCATION_PENDING_SECONDS),
+              allowed: shown(v2.current_policy),
+              // Always a new observation of this same account, session and
+              // epoch; a refusal closes this scope for good.
+              stillAllowed: async () => {
+                const current = projectCurrentClinicalPublicPolicy(await scope.observe())
+                return current.recording_allowed && shown(current)
+              },
             })
           } catch {
             educationText = null
           }
         }
-        return conversationFeedbackPresentationV3(v2, saved, photoReview, viewerDate, educationText)
+        const pending = educationText === REGISTRATION_EDUCATION_PENDING
+        return conversationFeedbackPresentationV3(
+          v2,
+          saved,
+          photoReview,
+          viewerDate,
+          typeof educationText === 'string' ? educationText : null,
+          pending,
+        )
       } catch {
         return null
       }

@@ -11,11 +11,16 @@ import {
 import type { MobileAuthContext } from './auth'
 import { conversationJournalBindingSchema } from './conversation-command-candidate-contracts'
 import { bindConversationCommand } from './conversation-command-contracts'
+import type {
+  ConversationRecentObservationPort,
+  ConversationScopeState,
+} from './conversation-current-scope'
 import {
   type ConversationFeedbackV3RootInput,
   type ConversationFeedbackV3WorkoutInput,
   createConversationFeedbackV3OriginalBridge,
 } from './conversation-feedback-v3-original-bridge'
+import { createScopeReuse } from './conversation-intake-runtime'
 import { parseConversationMealContinuationFeedbackBinding } from './conversation-meal-continuation-read-contracts'
 import type { ConversationMealReplyFeedbackInput } from './conversation-meal-reply-public-service'
 import {
@@ -35,7 +40,13 @@ type Case =
   | { family: 'workout'; input: ConversationFeedbackV3WorkoutInput }
 function setup(
   family: 'root' | 'reply' | 'workout',
-  options: { empty?: boolean; lost?: boolean; canonicalFailure?: boolean; singleTrip?: boolean } = {},
+  options: {
+    empty?: boolean
+    lost?: boolean
+    canonicalFailure?: boolean
+    singleTrip?: boolean
+    reuse?: boolean
+  } = {},
 ) {
   const f =
     family === 'workout'
@@ -145,17 +156,36 @@ function setup(
   const clinical = { capture: vi.fn(async () => structuredClone(state.clinical)) }
   // MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP: admin, patient, clinical, admin and
   // patient again, in one SQL observation (same reads as the separate ports).
+  // MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK: the same memory the request uses.
+  const memory = createScopeReuse<ConversationScopeState>({
+      enabled: true,
+      now: () => 0,
+      windowMs: 200,
+    }),
+    recentObservation: ConversationRecentObservationPort = {
+      take: () => memory.look(),
+      started: () => memory.started(),
+      remember: (value, at) => memory.remember(value, at),
+    }
   const singleTrip = {
-    observe: vi.fn(async () => ({
-      schema: 'conversation.scope-observation.v1',
-      admin: state.admin,
-      patient: structuredClone(state.patient),
-      clinical: structuredClone(state.clinical),
-      admin_after: state.admin,
-      patient_after: structuredClone(state.patient),
-    })),
+    observe: vi.fn(async () => {
+      memory.forget()
+      return {
+        schema: 'conversation.scope-observation.v1',
+        admin: state.admin,
+        patient: structuredClone(state.patient),
+        clinical: structuredClone(state.clinical),
+        admin_after: state.admin,
+        patient_after: structuredClone(state.patient),
+      }
+    }),
   }
-  const deps = { auth: ports, clinical, ...(options.singleTrip ? { singleTrip } : {}) }
+  const deps = {
+    auth: ports,
+    clinical,
+    ...(options.singleTrip ? { singleTrip } : {}),
+    ...(options.reuse ? { recentObservation } : {}),
+  }
   const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
     if (name === 'get_mobile_current_clinical_state')
       throw new Error('Synthetic optional day unavailable')
@@ -374,6 +404,37 @@ describe('canonical v3 original-enrichment bridge; inert until trusted server se
     const calls = h.rpc.mock.calls.length
     expect(await h.ensure()).toBeNull()
     expect(h.rpc).toHaveBeenCalledTimes(calls)
+  })
+  it.each([
+    'root',
+    'reply',
+    'workout',
+  ] as const)('reuse: %s seals the same receipt with fewer checks, one after every call', async (family) => {
+    const plain = setup(family, { empty: true, singleTrip: true }),
+      h = setup(family, { empty: true, singleTrip: true, reuse: true })
+    expect(await h.ensure()).toEqual(await plain.ensure())
+    expect(h.rpc.mock.calls.map(([name]) => name)).toEqual(
+      plain.rpc.mock.calls.map(([name]) => name),
+    )
+    const checks = h.singleTrip.observe.mock.invocationCallOrder
+    expect(checks.length).toBeLessThan(plain.singleTrip.observe.mock.calls.length)
+    const calls = h.rpc.mock.invocationCallOrder
+    for (const [i, at] of calls.entries())
+      expect(checks.some((check) => check > at && check < (calls[i + 1] ?? Infinity))).toBe(true)
+  })
+  it('reuse: a session revoked during the capture never reaches the commit', async () => {
+    const h = setup('root', { empty: true, singleTrip: true, reuse: true })
+    h.state.afterRPC = (name) => {
+      if (name === 'capture_mobile_registration_feedback_v3')
+        h.ports.verifyAccessToken.mockResolvedValue(null as never)
+    }
+    expect(await h.ensure()).toBeNull()
+    expect(canonicalNames(h)).toEqual([
+      'read_mobile_registration_feedback_v3',
+      'capture_mobile_registration_feedback_v3',
+    ])
+    expect(await h.read()).toBeNull()
+    expect(canonicalNames(h)).toHaveLength(2)
   })
   it('rejects returned success after revocation and keeps the original factory closed', async () => {
     const h = setup('root')

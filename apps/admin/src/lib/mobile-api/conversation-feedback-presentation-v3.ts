@@ -63,7 +63,9 @@ export type ConversationFeedbackV3Section =
   | {
       readonly key: 'education'
       readonly text: string
-      readonly facts: { readonly status: 'available' | 'unavailable' }
+      /** "pending": the model comment is being written after the reply. The text
+       * is then the reviewed fixed one, for when it never arrives. */
+      readonly facts: { readonly status: 'available' | 'unavailable' | 'pending' }
     }
 export interface ConversationFeedbackPresentationV3 {
   readonly schema: 'conversation.feedback-presentation.v3'
@@ -208,6 +210,7 @@ export function renderConversationFeedbackPresentationV3Sections(
   photoReview: readonly string[],
   viewerDate: string,
   educationText: string | null = null,
+  educationPending = false,
 ): readonly ConversationFeedbackV3Section[] {
   const { saved, display, limited } = maskHistoricalRegistrationFeedbackV3(raw, policy)
   const en = saved.locale === 'en'
@@ -375,7 +378,10 @@ export function renderConversationFeedbackPresentationV3Sections(
                 ),
               r,
             ),
-            facts: { status: 'available' },
+            facts: {
+              status:
+                educationPending && display.guidance === 'available' ? 'pending' : 'available',
+            },
           }
         : {
             key: 'education',
@@ -394,6 +400,7 @@ export function conversationFeedbackPresentationV3(
   viewerDate: string,
   /** C2: the stored model comment, when there is one (see registration-education-v2). */
   educationText: string | null = null,
+  educationPending = false,
 ): ConversationFeedbackPresentationV3 {
   return workoutSnapshot({
     schema: 'conversation.feedback-presentation.v3',
@@ -409,6 +416,7 @@ export function conversationFeedbackPresentationV3(
       photoReview,
       viewerDate,
       educationText,
+      educationPending,
     ),
     current_policy: v2.current_policy,
     provenance: v2.provenance,

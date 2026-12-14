@@ -6,7 +6,9 @@ import type { MobileAuthContext } from './auth'
 import {
   assertConversationReadonlyNonAdmin,
   type ConversationCurrentScopeDependencies,
+  type ConversationRecentObservationPort,
   type ConversationScopeSingleTripPort,
+  type ConversationScopeState,
   createConversationCurrentScope,
   createConversationReadonlyAuth,
   createSupabaseConversationScopeSingleTrip,
@@ -71,6 +73,9 @@ export interface ConversationIntakeRuntimePorts extends ConversationCurrentScope
     readonly scopeSingleTrip?: boolean
     /** Only with scopeSingleTrip. */
     readonly scopeSingleToken?: boolean
+    /** Only with scopeReuse and scopeSingleTrip. */
+    readonly scopeReuseFeedback?: boolean
+    readonly educationAfterReply?: boolean
   }
   /** Monotonic clock for the reuse window; tests only. */
   readonly now?: () => number
@@ -80,8 +85,9 @@ export interface ConversationIntakeRuntimePorts extends ConversationCurrentScope
 // observation fences; every patient read or write keeps its own.
 export const PUBLIC_CATALOG_RPC = 'search_food_trgm'
 /** MOBILE_FLOW_FAST_SCOPE_REUSE: remembers the fresh observation that just
- * completed. It answers at most ONE later "before" check, and only within the
- * window, counted from when that observation STARTED (so before its first
+ * completed. In this runtime it answers at most ONE later "before" check (the
+ * nested reads of one operation may look at it, see look()), and only within
+ * the window, counted from when that observation STARTED (so before its first
  * Auth call). Any port or physical activity in between forgets it, so only
  * the immediately preceding event can be reused. "After" checks are always
  * fresh. Accepted risk, documented in docs/mobile/flow-fluidez-servidor.md:
@@ -104,6 +110,14 @@ export function createScopeReuse<State>(options: {
       if (!options.enabled || phase !== 'before' || !value) return undefined
       const elapsed = options.now() - value.at
       return elapsed >= 0 && elapsed <= options.windowMs ? value.state : undefined
+    },
+    /** For the nested "before" checks of one same operation in a child
+     * service: the same window, but looking does not consume it. The next
+     * physical activity still forgets it. */
+    look(): State | undefined {
+      if (!options.enabled || !recent) return undefined
+      const elapsed = options.now() - recent.at
+      return elapsed >= 0 && elapsed <= options.windowMs ? recent.state : undefined
     },
     /** Called right before a fresh observation starts. */
     started(): number {
@@ -234,6 +248,10 @@ export function createConversationIntakeRuntime(
       scopeReuse: ports.fast?.scopeReuse ?? flowFastKeyEnabled('scopeReuse'),
       scopeSingleTrip: ports.fast?.scopeSingleTrip ?? flowFastKeyEnabled('scopeSingleTrip'),
       scopeSingleToken: ports.fast?.scopeSingleToken ?? flowFastKeyEnabled('scopeSingleToken'),
+      scopeReuseFeedback:
+        ports.fast?.scopeReuseFeedback ?? flowFastKeyEnabled('scopeReuseFeedback'),
+      educationAfterReply:
+        ports.fast?.educationAfterReply ?? flowFastKeyEnabled('educationAfterReply'),
     }),
     now = ports.now?.bind(ports) ?? (() => performance.now())
   // MOBILE_FLOW_FAST_SCOPE_REUSE: the fresh observation that just completed,
@@ -378,9 +396,36 @@ export function createConversationIntakeRuntime(
       ...(fast.parallelRecheck ? { parallelRecheck: true } : {}),
       ...(singleTrip ? { singleTrip } : {}),
     }),
+    // MOBILE_FLOW_FAST_SCOPE_REUSE_FEEDBACK: the meal receipt and its card ask
+    // the same question of the same account many times in a row. Their "before"
+    // checks may use the fresh check that just ended, under the same window and
+    // the same latch as this lane; every "after" check is still a new one. The
+    // receipt reads go through the original client and do not forget it by
+    // themselves, but each one ends with a fresh check, which does.
+    recentObservation: ConversationRecentObservationPort | null =
+      fast.scopeReuse && fast.scopeReuseFeedback && singleTrip
+        ? Object.freeze({
+            take(request: Parameters<ConversationRecentObservationPort['take']>[0]) {
+              if (closed) throw closed
+              available()
+              if (
+                request.authUserId !== auth.authUserId ||
+                request.ownerId !== id.ownerId ||
+                request.epoch !== id.epoch
+              )
+                return undefined
+              return reuse.look()
+            },
+            started: () => reuse.started(),
+            remember(state: ConversationScopeState, startedAt: number) {
+              if (!closed) reuse.remember(state, startedAt)
+            },
+          })
+        : null,
     childScopeDependencies = Object.freeze({
       ...scopeDependencies,
       ...(singleTrip ? { singleTrip } : {}),
+      ...(recentObservation ? { recentObservation } : {}),
     })
   async function checkedAuth<T>(read: () => Promise<T>): Promise<T> {
     available()
@@ -484,6 +529,7 @@ export function createConversationIntakeRuntime(
       feedbackV3: (who, epoch) =>
         createConversationFeedbackPublicComposition(mealDb, who, epoch, {
           ...childScopeDependencies,
+          ...(fast.educationAfterReply ? { educationAfterReply: true } : {}),
           // The canonical store and its clinical reader already fence each
           // dispatch through the same sticky request authority. Avoid nesting
           // mealRpc's identical fences inside those guarded operations.
@@ -493,7 +539,18 @@ export function createConversationIntakeRuntime(
           }),
         }),
     }),
-    workout = createConversationWorkoutCommandService(db, dependencies),
+    workout = createConversationWorkoutCommandService(db, {
+      ...dependencies,
+      ...(fast.educationAfterReply
+        ? {
+            feedbackV3: (who: MobileAuthContext, epoch: string) =>
+              createConversationFeedbackPublicComposition(db, who, epoch, {
+                ...dependencies,
+                educationAfterReply: true,
+              }),
+          }
+        : {}),
+    }),
     driver = createConversationIntakeDriver({
       bindPersistence: (scope) => ({
         store: createConversationIntakeStore(intakePort, scope),

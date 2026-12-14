@@ -189,6 +189,7 @@ async function send(text: string, labels: readonly Label[]) {
     name: string
     quantity_g: number
     kcal: number
+    protein_g?: number
     nutrition_source: string
     food_db_id: number | null
   }[]
@@ -628,6 +629,23 @@ describe('audit 12-10: the same rule around the exact phrases', () => {
         ['tilápia', 120],
       ])
       expect(sent.items[0]).toMatchObject({ food_db_id: 245, nutrition_source: 'llm_estimate' })
+      expect(sent.kcal[0]).toBe(77)
+    })
+    it('"comi 100 g de batata doce e 120 g de tilapia" (no accent): 156 kcal and 26.4 g of protein', async () => {
+      // Audit 2026-12-14: the exact phrase sent on the preview saved the fish as
+      // 180 kcal / 8.4 g, the generic dish, because only "tilápia" was a fish.
+      on()
+      const sent = await send(
+        ...tagged('comi/r 100/q0 g/u0 de batata/f0 doce/f0 e 120/q1 g/u1 de tilapia/f1'),
+      )
+      expect(sent.status).toBe('saved')
+      expect(sent.foods).toEqual([
+        ['batata doce', 100],
+        ['tilapia', 120],
+      ])
+      expect(sent.items[1]).toMatchObject({ nutrition_source: 'llm_estimate' })
+      expect(sent.items[1]?.kcal).toBe(156)
+      expect(sent.items[1]?.protein_g).toBe(26.4)
       expect(sent.kcal[0]).toBe(77)
     })
     it('a stated preparation of sweet potato never becomes the cooked row by this rule', async () => {

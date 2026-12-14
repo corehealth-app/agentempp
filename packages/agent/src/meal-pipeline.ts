@@ -553,7 +553,7 @@ export function estimateMacros(foodName: string): {
     /(frango|peixe|carne|bife|peru|cordeiro|porco|costela).*\b(frito|fritos?)\b/.test(n)
   ) {
     // Carne empanada/frita: gordura mais alta. Frango/peixe: gordura menor.
-    if (/peixe|atum|salmão|tilápia|merluza|sardinha|bacalhau/.test(n)) {
+    if (/peixe|atum|salm[ãa]o|til[áa]pia|merluza|sardinha|bacalhau/.test(n)) {
       return { category: 'empanado_peixe', kcal: 220, protein: 18, carbs: 13, fat: 11, fiber: 0.5 }
     }
     if (/carne|bife|picanha|patinho|porco|costela|cordeiro/.test(n)) {
@@ -570,9 +570,12 @@ export function estimateMacros(foodName: string): {
   ) {
     return { category: 'embutido', kcal: 180, protein: 18, carbs: 2, fat: 11, fiber: 0 }
   }
-  // Peixe
+  // Peixe. "tilapia", "salmao" e "camarao" sem acento valem como com acento
+  // (Eduardo, 14/12/2026; CALCULO-MPP §9m). "cacao" fica de fora: pode ser cacau.
   if (
-    /peixe|atum|salmão|tilápia|merluza|sardinha|bacalhau|camarão|sush|robalo|namorado|cação/.test(n)
+    /peixe|atum|salm[ãa]o|til[áa]pia|merluza|sardinha|bacalhau|camar[ãa]o|sush|robalo|namorado|cação/.test(
+      n,
+    )
   ) {
     return { category: 'peixe', kcal: 130, protein: 22, carbs: 0, fat: 4, fiber: 0 }
   }

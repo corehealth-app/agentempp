@@ -3408,9 +3408,35 @@ qualquer que seja o rótulo do modelo. Testes que travam:
 
 > RC 9l — cenário resposta real do modelo NÃO coberto nesta PR (pendência da
 > audit 2026-12-14). Os rótulos do teste são inferidos das contagens do log de
-> 12/12; as três frases não foram repetidas com o modelo real depois da regra.
+> 12/12. As três frases foram repetidas com o modelo real na prévia de 14/12 e
+> gravaram os números desta seção (`docs/mobile/flow-paridade-whatsapp.md`).
 
 > Os três números foram decididos pelo Eduardo, sem confirmação do Dr. Roberto.
+
+### 9m. Peixe escrito sem acento (14/12/2026)
+
+Autorizado pelo Eduardo em 14/12/2026 ("Sim, pode fazer"). Em `estimateMacros`,
+"tilapia", "salmao" e "camarao" valem o mesmo que "tilápia", "salmão" e
+"camarão", em qualquer nome que os contenha: peixe, 130 kcal e 22 g de proteína
+por 100 g; tilápia e salmão à milanesa ou empanados, 220 kcal e 18 g. A porção
+padrão (120 g) também passa a ser a de peixe.
+
+Antes, sem acento, caíam no prato genérico (150 kcal e 7 g por 100 g). "comi
+100 g de batata doce e 120 g de tilapia" gravava a tilápia com 180 kcal e 8,4 g;
+agora grava 156 kcal e 26,4 g.
+
+`estimateMacros` é do motor compartilhado: a mesma correção vale para o caminho
+legado do WhatsApp e para o Playground do painel, só quando o alimento não é
+achado no catálogo e o cálculo usa a reserva por categoria.
+
+Testes que travam: `packages/agent/src/__golden__/audit-12-14-fish-without-accent.test.ts`
+e, com a frase inteira, `conversation-meal-two-quantities.test.ts`.
+
+> RC 9m — outras palavras com o mesmo defeito NÃO cobertas nesta PR (pendência da
+> audit 2026-12-14, à espera do Eduardo): "cacao" (pode ser cação ou cacau) e, em
+> outras categorias, "melao", "maca", "pessego", "rucula", "agriao", "chicoria",
+> "coxao", "cara", "amendoa", "avela", "macadamia", "adocante", "acucar". Plurais
+> "salmões" e "camarões" também não são reconhecidos, nem com acento.
 
 ---
 

@@ -47,9 +47,12 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
   duas correm ao mesmo tempo, e as duas precisam terminar bem.
 - **O risco que fica:** sem a chave, a sessão é conferida de novo depois da
   leitura clínica. Com a chave, a conferência corre junto. Se a sessão cair
-  bem no meio, a leitura clínica do próprio paciente ainda pode ser aceita
-  nessa checagem. Toda operação seguinte continua barrada, e nenhum dado de
-  outro paciente é lido.
+  bem no meio, a checagem ainda pode passar. Se era a checagem "antes" de uma
+  operação, essa operação ainda roda, e pode gravar; a checagem depois dela
+  recusa o pedido, e nenhuma outra roda. Se era a última checagem do pedido, a
+  resposta ainda vai para o app. Nenhum dado de outro paciente é lido.
+  (Corrigido em 14/12: o texto antigo dizia que toda operação seguinte era
+  barrada.)
 - **Ganho esperado:** cerca de 2 s por mensagem.
 - **Desligar:** seguro, a qualquer hora.
 
@@ -104,6 +107,42 @@ no staging. Eles valem por mensagem e não se somam de forma exata.
 - **Ganho esperado:** de 4 s a 4,5 s por mensagem.
 - **Desligar:** seguro, a qualquer hora. A função pode ficar no banco.
 
+### `MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN`
+
+- **O que faz:** cada checagem da sessão confere o token no Auth uma vez, e não
+  duas. Sai a primeira conferência e fica a segunda. Vale também para os
+  serviços filhos.
+- **Só funciona com** `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP` ligada. Sozinha,
+  não muda nada.
+- **Por que uma basta:** um token revogado não volta a valer. Se ele vale na
+  segunda conferência, valia na primeira.
+- **Quando a conferência acontece:**
+  - nos serviços filhos, depois da leitura do estado clínico, como a segunda
+    conferência de hoje. Nada que hoje é recusado passa a ser aceito.
+  - no caminho principal, junto com a leitura, mas só se
+    `PARALLEL_RECHECK` estiver ligada, porque ela já faz isso hoje. Sem ela,
+    também é depois.
+- **Token recusado:** o que foi lido é descartado, o pedido fecha e o app
+  recebe a recusa do token. Se o token e a leitura falharem juntos, vale a
+  recusa do token. Antes, se o token caísse entre as duas conferências e a
+  leitura também recusasse, o app recebia o erro da leitura (403, 409 ou 503);
+  agora recebe 401. Nos dois casos o pedido é recusado.
+- **O risco que fica:** nenhum novo nos filhos. No caminho principal, o risco é
+  o que `PARALLEL_RECHECK` já tem: se a sessão cair durante a leitura que vem
+  antes de uma operação, essa operação ainda pode rodar, e pode gravar. A
+  checagem depois dela recusa o pedido e nenhuma outra roda. Se for a última
+  checagem do pedido, a resposta ainda vai para o app. A janela dura o
+  tempo da leitura (~35 ms no normal, sem limite fixo se o banco travar).
+  - Com `SCOPE_REUSE` junto, a conferência reaproveitada fica ~1 ida ao Auth
+    mais velha. O limite de 200 ms continua o mesmo.
+  - Um token já recusado agora só responde depois da leitura, e não antes dela.
+- **Desenho recusado na revisão (14/12):** conferir o token junto com a leitura
+  também nos filhos. Uma sessão revogada durante uma leitura lenta deixaria
+  começar uma gravação que hoje é barrada.
+- **Ganho esperado:** de 1,3 s a 1,6 s por refeição. É estimativa: a prévia de
+  12/12 fez 131 idas ao Auth e 65 leituras numa refeição de 8,9 s. Falta medir.
+- **Desligar:** seguro, a qualquer hora.
+
 ### `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE`
 
 - **O que faz:** uma refeição óbvia escrita no chat ("comi 2 ovos e pão") vai
@@ -129,6 +168,8 @@ registro de refeição (`conversation-meal-command-service.ts`), a composição 
 apresentação do retorno, e a ponte do retorno original. Eles não recebem
 `PARALLEL_RECHECK` nem `SCOPE_REUSE`; as checagens deles continuam em
 sequência e sem compartilhar resultado.
+`SCOPE_SINGLE_TOKEN` (14/12) vale no caminho principal e nos filhos, porque vai
+dentro dessa mesma porta compartilhada.
 
 A porta compartilhada roda dentro da trava do pedido todas as recusas que as
 leituras separadas faziam, na mesma ordem: admin, paciente, estado clínico,
@@ -233,7 +274,8 @@ O que sobra em ~9–12 s:
 - ~6–7 s de modelo, em três chamadas;
 - ~2,7–3,3 s de Auth: 125–129 checagens de token por mensagem. Cortar isso é
   decisão de segurança, porque muda quando uma sessão revogada é percebida, e
-  não foi mexido.
+  não foi mexido em 10/12. Em 14/12 entrou a chave `SCOPE_SINGLE_TOKEN`,
+  desligada, que tira cerca de metade delas.
 
 "almocei…" passava pelo roteador de IA, porque o caminho rápido de
 refeição escrita só cobria "comi/bebi". Isso foi resolvido na seção abaixo.
@@ -308,6 +350,7 @@ acontecia.
 4. `MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT`.
 5. Aplicar a migration (com o ok do Eduardo nomeando `xitugspwfxkcluxvrdeg`)
    e só então ligar `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP`.
+6. `MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN`, sempre depois da anterior.
 
 Depois de cada chave: um registro de teste na conta de QA e a linha
 `flow_intake_profile` para comparar o tempo.

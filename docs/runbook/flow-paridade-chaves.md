@@ -31,6 +31,7 @@ mandar para ver o efeito: sem isso, ligar a chave não muda nada para ele.
 | `MOBILE_FLOW_FAST_MEDIA_PROCESS_WAIT` | Flow mais rápido: o pedido de leitura de foto/áudio espera até 10 s pelo resultado | não | — | seguro: volta a responder na hora com `uploaded` |
 | `MOBILE_FLOW_FAST_SCOPE_REUSE` | Flow mais rápido: reaproveita a checagem de sessão recém-feita (até 200 ms) | não | — | seguro: toda checagem volta a ser nova |
 | `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP` | Flow mais rápido: a checagem de sessão em uma ida só ao banco | **sim**: `20261210020000_observe_conversation_scope_v1.sql` (ainda não aplicada) | — | seguro: volta às leituras separadas. **Ligar sem a migration dá 503 em todo registro** |
+| `MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN` | Flow mais rápido: uma conferência de token por checagem, e não duas | não, mas só funciona com `MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP` ligada | — | seguro: volta a conferir duas vezes |
 | `MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE` | Flow mais rápido: refeição óbvia por texto pula o roteador | não | — | seguro: toda mensagem volta a passar pelo roteador |
 
 As chaves `MOBILE_FLOW_FAST_*` estão explicadas, com o ganho esperado de cada

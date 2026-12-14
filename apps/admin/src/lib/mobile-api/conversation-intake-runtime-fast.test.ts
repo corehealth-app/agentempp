@@ -26,6 +26,20 @@ const allOff: Fast = {
   parallelRecheck: false,
   scopeReuse: false,
   scopeSingleTrip: false,
+  scopeSingleToken: false,
+}
+/** The single token check only exists on top of the one SQL call. */
+const withKey = (key: keyof Fast): Fast => ({
+  ...allOff,
+  ...(key === 'scopeSingleToken' ? { scopeSingleTrip: true } : {}),
+  [key]: true,
+})
+const staging: Fast = {
+  ...allOff,
+  catalogRead: true,
+  parallelRecheck: true,
+  scopeReuse: true,
+  scopeSingleTrip: true,
 }
 
 function harness(fast?: Fast, now?: (rpcNames: readonly string[]) => number) {
@@ -282,8 +296,9 @@ describe('fast keys of the request runtime', () => {
     'scopeReuse',
     'catalogRead',
     'scopeSingleTrip',
+    'scopeSingleToken',
   ] as const)('%s on: an account switch between operations is refused and latched', async (key) => {
-    const h = harness({ ...allOff, [key]: true }, () => 0)
+    const h = harness(withKey(key), () => 0)
     const physical = h.rpc.getMockImplementation() as NonNullable<
       ReturnType<typeof h.rpc.getMockImplementation>
     >
@@ -297,7 +312,7 @@ describe('fast keys of the request runtime', () => {
     })
     await expect(h.api.submit(h.command)).rejects.toMatchObject({
       code:
-        key === 'scopeSingleTrip'
+        key === 'scopeSingleTrip' || key === 'scopeSingleToken'
           ? 'patient_admin_account_conflict'
           : 'conversation_patient_changed',
     })
@@ -313,8 +328,9 @@ describe('fast keys of the request runtime', () => {
     'scopeReuse',
     'catalogRead',
     'scopeSingleTrip',
+    'scopeSingleToken',
   ] as const)('%s on: a token revoked during a physical call is refused and latched', async (key) => {
-    const h = harness({ ...allOff, [key]: true }, () => 0)
+    const h = harness(withKey(key), () => 0)
     const physical = h.rpc.getMockImplementation() as NonNullable<
       ReturnType<typeof h.rpc.getMockImplementation>
     >
@@ -344,6 +360,98 @@ describe('fast keys of the request runtime', () => {
     const reads = (trace: string[]) =>
       count(trace, 'admin') + count(trace, 'patient') + count(trace, 'clinical')
     expect(reads(on.trace)).toBeLessThan(reads(off.trace))
+  })
+
+  it('single token alone changes nothing: without the one SQL call the order is the base one', async () => {
+    const off = harness(allOff),
+      on = harness({ ...allOff, scopeSingleToken: true })
+    expect(await on.api.submit(on.command)).toEqual(await off.api.submit(off.command))
+    expect(on.trace).toEqual(off.trace)
+  })
+
+  it('single token on: same result and calls, one token check less per SQL observation', async () => {
+    const two = harness({ ...allOff, scopeSingleTrip: true }),
+      one = harness(withKey('scopeSingleToken'))
+    expect(await one.api.submit(one.command)).toEqual(await two.api.submit(two.command))
+    expect(one.physicalNames()).toEqual(two.physicalNames())
+    expect(count(one.trace, 'single')).toBe(count(two.trace, 'single'))
+    expect(count(two.trace, 'token') - count(one.trace, 'token')).toBe(count(one.trace, 'single'))
+  })
+
+  it('single token on: an "after" check starts its token check only when the operation has ended', async () => {
+    const h = harness(withKey('scopeSingleToken')),
+      physical = h.rpc.getMockImplementation() as NonNullable<
+        ReturnType<typeof h.rpc.getMockImplementation>
+      >
+    h.rpc.mockImplementation(async (name, args) => {
+      if (name === 'observe_conversation_scope_v1') return physical(name, args)
+      const checks = h.authPort.verifyAccessToken.mock.calls.length
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      expect(h.authPort.verifyAccessToken.mock.calls.length).toBe(checks)
+      const response = await physical(name, args)
+      h.trace.push(`end:${name}`)
+      return response
+    })
+    await h.api.submit(h.command)
+    for (const [i, step] of h.trace.entries())
+      if (step.startsWith('end:')) expect(h.trace.slice(i + 1, i + 3)).toEqual(['single', 'token'])
+  })
+
+  it('every session key together, as on staging: same result and calls, fewer token checks', async () => {
+    const off = harness(allOff),
+      two = harness(staging, () => 0),
+      all = harness({ ...staging, scopeSingleToken: true }, () => 0)
+    const expected = await off.api.submit(off.command)
+    expect(await two.api.submit(two.command)).toEqual(expected)
+    expect(await all.api.submit(all.command)).toEqual(expected)
+    expect(all.physicalNames()).toEqual(off.physicalNames())
+    expect(count(all.trace, 'token')).toBeLessThan(count(two.trace, 'token'))
+    const revoked = harness({ ...staging, scopeSingleToken: true }, () => 0),
+      physical = revoked.rpc.getMockImplementation() as NonNullable<
+        ReturnType<typeof revoked.rpc.getMockImplementation>
+      >
+    revoked.rpc.mockImplementation(async (name, args) => {
+      if (name === 'admit_conversation_intake')
+        revoked.authPort.verifyAccessToken.mockResolvedValue(null as never)
+      return physical(name, args)
+    })
+    await expect(revoked.api.submit(revoked.command)).rejects.toMatchObject({
+      code: 'invalid_access_token',
+    })
+    expect(revoked.physicalNames().at(-1)).toBe('admit_conversation_intake')
+  })
+
+  it('single token on: a token revoked between two operations never starts the next one', async () => {
+    const h = harness(withKey('scopeSingleToken')),
+      physical = h.rpc.getMockImplementation() as NonNullable<
+        ReturnType<typeof h.rpc.getMockImplementation>
+      >
+    h.rpc.mockImplementation(async (name, args) => {
+      const response = await physical(name, args)
+      // The "after" check of this operation passes; the next one is refused.
+      if (name === 'read_conversation_intake')
+        h.authPort.verifyAccessToken
+          .mockResolvedValueOnce(h.auth.identity)
+          .mockResolvedValue(null as never)
+      return response
+    })
+    await expect(h.api.submit(h.command)).rejects.toMatchObject({ code: 'invalid_access_token' })
+    expect(h.physicalNames()).toEqual(['read_conversation_intake'])
+  })
+
+  it.each([
+    ['SQL refuses first', 10],
+    ['Auth refuses first', 0],
+  ])('single token on: with two refusals the app gets the token one, for good (%s)', async (_name, ms) => {
+    const h = harness(withKey('scopeSingleToken'))
+    h.single.adminAfter = true
+    h.authPort.verifyAccessToken.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+    )
+    await expect(h.api.read()).rejects.toMatchObject({ status: 401, code: 'invalid_access_token' })
+    h.single.adminAfter = false
+    await expect(h.api.read()).rejects.toMatchObject({ code: 'invalid_access_token' })
+    expect(h.physicalNames()).toEqual([])
   })
 
   it('single trip on: an admin seen by the SQL call after the clinical read is refused and latched', async () => {

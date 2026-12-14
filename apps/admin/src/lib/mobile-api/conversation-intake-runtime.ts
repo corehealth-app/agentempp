@@ -69,6 +69,8 @@ export interface ConversationIntakeRuntimePorts extends ConversationCurrentScope
     readonly parallelRecheck?: boolean
     readonly scopeReuse?: boolean
     readonly scopeSingleTrip?: boolean
+    /** Only with scopeSingleTrip. */
+    readonly scopeSingleToken?: boolean
   }
   /** Monotonic clock for the reuse window; tests only. */
   readonly now?: () => number
@@ -231,6 +233,7 @@ export function createConversationIntakeRuntime(
       parallelRecheck: ports.fast?.parallelRecheck ?? flowFastKeyEnabled('parallelRecheck'),
       scopeReuse: ports.fast?.scopeReuse ?? flowFastKeyEnabled('scopeReuse'),
       scopeSingleTrip: ports.fast?.scopeSingleTrip ?? flowFastKeyEnabled('scopeSingleTrip'),
+      scopeSingleToken: ports.fast?.scopeSingleToken ?? flowFastKeyEnabled('scopeSingleToken'),
     }),
     now = ports.now?.bind(ports) ?? (() => performance.now())
   // MOBILE_FLOW_FAST_SCOPE_REUSE: the fresh observation that just completed,
@@ -326,7 +329,11 @@ export function createConversationIntakeRuntime(
           const port = createSupabaseConversationScopeSingleTrip(db),
             observeScope = port.observe.bind(port)
           return Object.freeze({
-            async observe(request: Parameters<ConversationScopeSingleTripPort['observe']>[0]) {
+            ...(fast.scopeSingleToken ? { singleToken: true } : {}),
+            async observe(
+              request: Parameters<ConversationScopeSingleTripPort['observe']>[0],
+              token?: () => Promise<unknown>,
+            ) {
               forget()
               if (closed) throw closed
               try {
@@ -337,7 +344,17 @@ export function createConversationIntakeRuntime(
                   request.epoch !== id.epoch
                 )
                   throw changed()
-                const value = workoutSnapshot(await observeScope(request))
+                let raw: unknown
+                if (token) {
+                  // MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN: nothing of the read is
+                  // used or latched before Auth answers. A refused token closes
+                  // the request first, with the error the app expects.
+                  const [read] = await Promise.allSettled([observeScope(request)])
+                  await token()
+                  if (read.status === 'rejected') throw read.reason
+                  raw = read.value
+                } else raw = await observeScope(request)
+                const value = workoutSnapshot(raw)
                 // Latch here every refusal the separate admin, patient and
                 // clinical ports latched, also for child-service scopes that
                 // swallow their own failures.
@@ -354,7 +371,8 @@ export function createConversationIntakeRuntime(
       : null,
     // This request's own lane takes every option. The meal and feedback
     // child services take only the one-call observation (same reads, same
-    // order, same errors); their observations stay sequential and unshared.
+    // order, same errors); their observations stay sequential and unshared. With
+    // scopeSingleToken their one token check comes after the SQL call.
     lane = createConversationCurrentScope(db, auth, binding, {
       ...scopeDependencies,
       ...(fast.parallelRecheck ? { parallelRecheck: true } : {}),

@@ -37,7 +37,8 @@ export interface ConversationCurrentScopeDependencies {
    * clinical read. Failures keep the sequential precedence. Absent is OFF. */
   readonly parallelRecheck?: boolean
   /** MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP: admin, patient and clinical state in
-   * one SQL call. The token is still checked by Auth before and after. */
+   * one SQL call. The token is still checked by Auth, before and after the
+   * call, or once when the port sets `singleToken`. */
   readonly singleTrip?: ConversationScopeSingleTripPort
 }
 export interface ConversationScopeSingleTripRequest {
@@ -46,7 +47,18 @@ export interface ConversationScopeSingleTripRequest {
   readonly epoch: string
 }
 export interface ConversationScopeSingleTripPort {
-  observe(request: Readonly<ConversationScopeSingleTripRequest>): Promise<unknown>
+  /** With `token` (singleToken only), the port must call and await it once its
+   * own read has settled, before it returns or latches a refusal of its own: a
+   * refused token always comes first. */
+  observe(
+    request: Readonly<ConversationScopeSingleTripRequest>,
+    token?: () => Promise<unknown>,
+  ): Promise<unknown>
+  /** MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN: one token check per observation
+   * instead of one before and one after the SQL call. The check that stays is
+   * the second one: after the call, or overlapping it only where
+   * `parallelRecheck` already overlaps it. Absent is OFF. */
+  readonly singleToken?: boolean
 }
 const singleTripSchema = z
   .object({
@@ -289,7 +301,8 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
       ? Object.freeze({
           observe: dependencies.singleTrip.observe.bind(dependencies.singleTrip),
         })
-      : null
+      : null,
+    singleToken = singleTrip !== null && dependencies.singleTrip?.singleToken === true
   let closed: MobileApiError | null = null,
     previous: bigint | null = null
   const checkToken = async () => {
@@ -316,15 +329,16 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
   }
   // The clinical part of an observation: the same capture, epoch and clock
   // checks whether it comes from its own read or from the single SQL call.
-  async function observeClinical() {
+  async function observeClinical(token?: () => Promise<unknown>) {
     let source: Parameters<typeof captureCurrentClinicalState>[0] = clinical,
       recheck: (() => void) | null = null
     if (singleTrip) {
-      const raw = await singleTrip.observe({
-        authUserId: auth.authUserId,
-        ownerId: owner,
-        epoch: expectedScope.epoch,
-      })
+      const request = {
+          authUserId: auth.authUserId,
+          ownerId: owner,
+          epoch: expectedScope.epoch,
+        },
+        raw = await (token ? singleTrip.observe(request, token) : singleTrip.observe(request))
       const decoded = parseConversationScopeSingleTrip(raw, auth.authUserId, owner)
       source = { capture: async () => decoded.clinical }
       recheck = decoded.recheck
@@ -345,11 +359,35 @@ export function createConversationCurrentScope<Scope extends ConversationCurrent
     recheck?.()
     return { state, at }
   }
+  // One token check for the whole observation: the first one is dropped, since
+  // a token still valid at the second check was valid at the first. Starting
+  // it before the SQL call ends would let an operation start after a token
+  // revoked during that call, so it only overlaps where parallelRecheck does.
+  // Its refusal comes before any refusal of the SQL call, and whatever that
+  // call answered is then discarded.
+  async function observeWithOneToken() {
+    let pending: ReturnType<typeof checkToken> | null = null
+    const token = () => {
+      pending ??= checkToken()
+      return pending
+    }
+    // The rejection is read below; this only keeps it from being unhandled.
+    if (parallelRecheck) token().catch(() => {})
+    const [main] = await Promise.allSettled([observeClinical(token)])
+    await token()
+    if (main.status === 'rejected') throw main.reason
+    return main.value
+  }
   async function observeNow(scope?: Scope) {
     if (closed) throw closed
     try {
       if (scope !== undefined && !isDeepStrictEqual(snapshot(scope), expectedScope))
         throw failure(409, 'conversation_scope_changed')
+      if (singleToken) {
+        const observed = await observeWithOneToken()
+        previous = observed.at
+        return observed.state
+      }
       // With the single SQL call, admin and patient are read inside it.
       if (singleTrip) await checkToken()
       else await checkMapping()

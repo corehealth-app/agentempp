@@ -15,6 +15,9 @@ export const FLOW_FAST_KEYS = Object.freeze({
   /** Admin, patient and clinical state in one SQL call
    * (`observe_conversation_scope_v1`); the token stays with Auth. */
   scopeSingleTrip: 'MOBILE_FLOW_FAST_SCOPE_SINGLE_TRIP',
+  /** One token check per observation instead of two: the first is dropped and
+   * the one after the SQL call stays. Only works with scopeSingleTrip. */
+  scopeSingleToken: 'MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN',
   /** An obvious text meal ("comi 2 ovos e pão") skips the routing model. */
   textMealRoute: 'MOBILE_FLOW_FAST_TEXT_MEAL_ROUTE',
 })

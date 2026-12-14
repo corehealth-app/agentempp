@@ -300,12 +300,15 @@ type MealBoundaryControls = {
     isAdmin: ReturnType<typeof vi.fn<ConversationReadonlyAuth['isAdmin']>>
   }
   mealEnabled: ReturnType<typeof vi.fn<() => boolean>>
+  /** What the one-call SQL observation answers for "still not an admin". */
+  single: { adminAfter: boolean; adminAfterOnce: boolean }
 }
 // External SQL/Auth boundaries only: the real meal facade, writer, default
 // feedback composition and neutral runtime all run without a replacement ACK.
 function guardedMealBoundary(
   pending = false,
   onRpc?: (name: string, controls: MealBoundaryControls) => void,
+  fast?: Parameters<typeof createConversationIntakeRuntime>[3]['fast'],
 ) {
   const original = replyFixture(),
     typed = writerCommand(),
@@ -364,8 +367,24 @@ function guardedMealBoundary(
       },
     },
     prepared = { ...writerPrepared(), receipt: pending ? null : receipt },
+    single = { adminAfter: false, adminAfterOnce: false },
     rpc = vi.fn(async (name: string) => {
-      onRpc?.(name, { authPort, mealEnabled })
+      onRpc?.(name, { authPort, mealEnabled, single })
+      if (name === 'observe_conversation_scope_v1') {
+        const adminAfter = single.adminAfter || single.adminAfterOnce
+        single.adminAfterOnce = false
+        return {
+          data: {
+            schema: 'conversation.scope-observation.v1',
+            admin: false,
+            patient: auth.patient,
+            clinical: profile,
+            admin_after: adminAfter,
+            patient_after: auth.patient,
+          },
+          error: null,
+        }
+      }
       if (name === 'read_conversation_intake')
         return {
           data: {
@@ -418,9 +437,10 @@ function guardedMealBoundary(
         createRouter,
         auth: authPort,
         clinical: { capture: async () => profile },
+        ...(fast ? { fast } : {}),
       },
     )
-  return { api, command, receipt, auth, rpc, authPort, mealEnabled, createRouter }
+  return { api, command, receipt, auth, rpc, authPort, mealEnabled, createRouter, single }
 }
 
 describe('private request-bound intake runtime', () => {
@@ -1218,5 +1238,70 @@ describe('private request-bound intake runtime', () => {
     expect(h.rpc.mock.calls.some(([name]) => name === 'get_mobile_current_clinical_state')).toBe(
       false,
     )
+  })
+
+  describe('MOBILE_FLOW_FAST_SCOPE_SINGLE_TOKEN with the real meal and feedback services', () => {
+    const two = { scopeSingleTrip: true, scopeSingleToken: false },
+      one = { scopeSingleTrip: true, scopeSingleToken: true },
+      physical = (h: ReturnType<typeof guardedMealBoundary>) =>
+        h.rpc.mock.calls.map(([name]) => name).filter((n) => n !== 'observe_conversation_scope_v1'),
+      observations = (h: ReturnType<typeof guardedMealBoundary>) =>
+        h.rpc.mock.calls.filter(([name]) => name === 'observe_conversation_scope_v1').length
+    it('saves the same meal with the same physical calls and one token check per observation', async () => {
+      const before = guardedMealBoundary(true, undefined, two),
+        after = guardedMealBoundary(true, undefined, one)
+      expect(await after.api.submit(after.command, '2')).toEqual(
+        await before.api.submit(before.command, '2'),
+      )
+      expect(physical(after)).toEqual(physical(before))
+      expect(observations(after)).toBe(observations(before))
+      // Workout children are not built here: every token check left belongs to
+      // an observation, or to the one direct Auth read both runs share.
+      const saved =
+        before.authPort.verifyAccessToken.mock.calls.length -
+        after.authPort.verifyAccessToken.mock.calls.length
+      expect(saved).toBe(observations(after))
+    })
+    it('never commits a prepared meal after the token is revoked during its physical read', async () => {
+      const h = guardedMealBoundary(
+        true,
+        (name, controls) => {
+          if (name === 'read_conversation_meal_prepared')
+            controls.authPort.verifyAccessToken.mockResolvedValue(null)
+        },
+        one,
+      )
+      await expect(h.api.submit(h.command)).rejects.toMatchObject({ code: 'invalid_access_token' })
+      expect(physical(h)).not.toContain('commit_conversation_meal')
+      expect(physical(h).at(-1)).toBe('read_conversation_meal_prepared')
+    })
+    it.each([
+      ['token', 'invalid_access_token'],
+      ['admin', 'patient_admin_account_conflict'],
+      ['token and admin', 'invalid_access_token'],
+    ] as const)('a %s refusal first seen inside the optional feedback closes the whole request', async (mode, code) => {
+      let triggered = false
+      const h = guardedMealBoundary(
+        false,
+        (name, controls) => {
+          if (name !== 'read_mobile_registration_feedback_v3' || triggered) return
+          triggered = true
+          if (mode !== 'admin')
+            // Slower than the SQL call, so the SQL refusal is already there.
+            controls.authPort.verifyAccessToken.mockImplementationOnce(async () => {
+              await new Promise((resolve) => setTimeout(resolve, 5))
+              return null
+            })
+          // Seen once, by the child only: nothing else may refuse it later.
+          if (mode !== 'token') controls.single.adminAfterOnce = true
+        },
+        one,
+      )
+      await expect(h.api.submit(h.command, '2')).rejects.toMatchObject({ code })
+      expect(triggered).toBe(true)
+      const count = h.rpc.mock.calls.length
+      await expect(h.api.read('2')).rejects.toMatchObject({ code })
+      expect(h.rpc).toHaveBeenCalledTimes(count)
+    })
   })
 })

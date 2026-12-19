@@ -81,22 +81,27 @@ export function mealInterpretationFlagsForLevel(
 
 export function canonicalNamesPromptAppendix(): string {
   const names = VISION_FOOD_SYNONYMS.map((entry) => `- ${entry.canonical}`).join('\n')
+  // O exemplo é uma peça contável (o caso em que a estimativa direta vale)
+  // e usa só valores do schema estrito. Um exemplo de tigela ou cesta
+  // ensinaria o modelo a não perguntar a porção onde a regra manda perguntar.
   const example = JSON.stringify(
     {
-      items: [{ name: 'açaí na tigela', quantity_g_estimate: 300, confidence: 0.9 }],
-      meal_context: 'meal',
+      items: [{ name: 'maçã', quantity_g_estimate: 300, confidence: 0.9 }],
+      meal_context: 'duas maçãs inteiras na mão',
       nutrition_label_visible: false,
-      shared_preparation: false,
-      personal_portion_scope: 'single_serving',
+      shared_preparation: null,
+      personal_portion_scope: 'single',
     },
     null,
     2,
   )
   return [
-    'Use exatamente estes nomes quando o alimento for um deles:',
+    'Quando o alimento for claramente um destes, escreva o nome exatamente como está na lista:',
     names,
     '',
-    'Exemplo de resposta (mesmos campos, mesmo formato):',
+    'Esta lista só padroniza nomes. Se o alimento não for um destes, ou se houver dúvida entre alternativas visuais, não force um nome da lista: siga as regras acima (nome genérico ou alternativas, com confiança baixa). A lista não muda as regras de porção: tigela, travessa, cesta ou monte sem a porção individual visível continuam "shared" ou "unclear".',
+    '',
+    'Exemplo de formato (duas maçãs inteiras; os valores dependem de cada foto):',
     example,
   ].join('\n')
 }

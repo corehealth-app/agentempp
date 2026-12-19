@@ -1,3 +1,4 @@
+import { CONVERSATION_MEAL_JSON_SCHEMA, PERSONAL_PORTION_SCOPES } from '@mpp/providers/vision'
 import { describe, expect, it } from 'vitest'
 import { VISION_FOOD_SYNONYMS } from './vision-catalogue-choice.js'
 import { VISION_GRAMS_RANGES } from './vision-grams-range.js'
@@ -97,10 +98,25 @@ describe('postProcessMealItems', () => {
 })
 
 describe('canonicalNamesPromptAppendix', () => {
+  it('o exemplo segue o schema estrito e é uma peça contável', () => {
+    const text = canonicalNamesPromptAppendix()
+    const example = JSON.parse(text.slice(text.indexOf('{'))) as Record<string, unknown>
+    const schema = CONVERSATION_MEAL_JSON_SCHEMA.schema
+    expect(Object.keys(example).sort()).toEqual([...schema.required].sort())
+    expect(PERSONAL_PORTION_SCOPES).toContain(example.personal_portion_scope)
+    expect(example.personal_portion_scope).toBe('single')
+    expect(example.shared_preparation).toBeNull()
+    const items = example.items as Array<Record<string, unknown>>
+    expect(items).toHaveLength(1)
+    expect(Object.keys(items[0]!).sort()).toEqual(['confidence', 'name', 'quantity_g_estimate'])
+    expect(JSON.stringify(example)).not.toMatch(/tigela|cesta|travessa/i)
+  })
+
   it('lista os nomes padrão', () => {
     const text = canonicalNamesPromptAppendix()
     for (const e of VISION_FOOD_SYNONYMS) expect(text).toContain(e.canonical)
-    expect(text).toContain('Use exatamente estes nomes quando o alimento for um deles:')
+    expect(text).toContain('escreva o nome exatamente como está na lista:')
+    expect(text).toContain('não force um nome da lista')
     for (const k of [
       'items',
       'meal_context',

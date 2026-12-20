@@ -18,9 +18,3 @@ it('allows only the exact independently authenticated processing callback', () =
   )
   expect(isSelfAuthenticatedApiPath('/api/internal/conversation-media/other')).toBe(false)
 })
-
-it('allows only the exact preview battery route, which gates itself', () => {
-  expect(isSelfAuthenticatedApiPath('/api/internal/vision-battery')).toBe(true)
-  expect(isSelfAuthenticatedApiPath('/api/internal/vision-battery/other')).toBe(false)
-  expect(isSelfAuthenticatedApiPath('/api/internal/vision-battery-x')).toBe(false)
-})

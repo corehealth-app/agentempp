@@ -77,6 +77,12 @@ export const VISION_FOOD_SYNONYMS: readonly SynonymEntry[] = [
     variants: ['banana fatiada', 'banana em rodelas', 'banana picada', 'banana em pedaços'],
   },
   {
+    // Outro alimento, não a fruta "banana" (moqueca, bateria de 19/12): sem
+    // este nome na lista, o modelo encurtava para "banana".
+    canonical: 'banana-da-terra cozida',
+    variants: ['banana da terra cozida'],
+  },
+  {
     canonical: 'amêndoas laminadas',
     variants: ['amêndoa laminada', 'amêndoas fatiadas', 'amêndoa fatiada', 'lascas de amêndoa'],
   },

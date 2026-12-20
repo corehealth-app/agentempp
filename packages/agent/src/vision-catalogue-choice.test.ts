@@ -10,6 +10,7 @@ import {
   canonicalVisionFoodName,
   eligibleCandidates,
   isCatalogueDoubt,
+  VISION_FOOD_SYNONYMS,
 } from './vision-catalogue-choice.js'
 
 const row = (
@@ -84,6 +85,8 @@ describe('correção 2 — dicionário de sinônimos', () => {
     ['quibe frito recheado com queijo cremoso', 'quibe frito recheado com requeijão'],
     ['molho de iogurte com pepino (raita)', 'raita de iogurte'],
     ['feijoada com carnes e linguiça', 'feijoada'],
+    ['banana da terra cozida', 'banana-da-terra cozida'],
+    ['Banana-da-terra cozida', 'banana-da-terra cozida'],
   ])('%s → %s', (label, canonical) => {
     expect(canonicalVisionFoodName(label).name).toBe(canonical)
   })
@@ -97,6 +100,14 @@ describe('correção 2 — dicionário de sinônimos', () => {
       'pão de queijo',
     ])
       expect(canonicalVisionFoodName(label)).toEqual({ name: label, synonym_of: null })
+  })
+
+  it('banana-da-terra é nome próprio, não a fruta "banana" (moqueca, bateria de 19/12)', () => {
+    const canonicals = VISION_FOOD_SYNONYMS.map((e) => e.canonical)
+    expect(canonicals).toContain('banana-da-terra cozida')
+    // A fruta continua separada, e "banana-da-terra frita" não vira cozida.
+    expect(canonicalVisionFoodName('banana fatiada').name).toBe('banana')
+    expect(canonicalVisionFoodName('banana-da-terra frita').name).toBe('banana-da-terra frita')
   })
 
   it('registra de qual rótulo veio o sinônimo', () => {

@@ -15,36 +15,7 @@ export function stagingClient(): SupabaseClient {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
 }
 
-/**
- * Cliente só de leitura para o cálculo da bateria: qualquer insert/update/
- * upsert/delete vira no-op. O cálculo lê catálogo e correções, mas não grava
- * eventos nem diário de uma conta de QA sintética.
- */
-export function readOnlyClient(client: SupabaseClient): SupabaseClient {
-  const blocked = new Set(['insert', 'update', 'upsert', 'delete'])
-  const wrapBuilder = (builder: object): object =>
-    new Proxy(builder, {
-      get(target, prop, receiver) {
-        if (typeof prop === 'string' && blocked.has(prop))
-          return () => Promise.resolve({ data: null, error: null })
-        return Reflect.get(target, prop, receiver)
-      },
-    })
-  return new Proxy(client, {
-    get(target, prop, receiver) {
-      if (prop === 'from')
-        return (table: string) => wrapBuilder(target.from(table) as unknown as object)
-      if (prop === 'rpc') {
-        return (name: string, args?: Record<string, unknown>) => {
-          if (name !== 'search_food_trgm' && !name.startsWith('search_'))
-            throw new Error(`RPC bloqueada na bateria: ${name}`)
-          return target.rpc(name, args)
-        }
-      }
-      return Reflect.get(target, prop, receiver)
-    },
-  }) as SupabaseClient
-}
+export { readOnlyClient } from '../../src/lib/vision-battery.js'
 
 export function arg(name: string, fallback?: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`)

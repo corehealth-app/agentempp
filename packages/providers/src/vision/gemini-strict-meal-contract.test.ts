@@ -91,6 +91,20 @@ describe('correção 1 — contrato estrito da refeição do Flow', () => {
     expect(result).toMatchObject({ analysis: { items: [{ name: 'maçã', confidence: 0 }] } })
   })
 
+  it('contrato estrito ligado: a refeição da conversa pede max_tokens 4096 (classificação segue como antes)', async () => {
+    const h = fixture(['meal', MACA_COM_ESCOPO])
+    await read(h)
+    const [classify, meal] = h.create.mock.calls.map((c) => c[0])
+    expect(meal.max_tokens).toBe(4096)
+    expect(classify.max_tokens).not.toBe(4096)
+  })
+
+  it('contrato estrito desligado: a refeição segue com max_tokens 2048', async () => {
+    const h = fixture(['meal', MACA_SEM_ESCOPO], false)
+    await read(h)
+    expect(h.create.mock.calls[1]?.[0].max_tokens).toBe(2048)
+  })
+
   it('golden maçã 08/12: resposta exata com o campo → 150 g, confiança 0,98, uma chamada', async () => {
     const h = fixture(['meal', MACA_COM_ESCOPO])
     expect(await read(h)).toMatchObject({

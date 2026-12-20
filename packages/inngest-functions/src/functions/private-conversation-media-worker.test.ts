@@ -255,6 +255,7 @@ describe('registered private media worker', () => {
     expect(boundary.analyze).toHaveBeenCalledWith('data:image/jpeg;base64,/9j/4A==', {
       userMessage: 'Meu almoço',
       purposeEnabled: expect.any(Function),
+      onMealReading: expect.any(Function),
     })
     expect(x.calls.map((c) => c.name)).toEqual([
       'claim_conversation_media_processing_v2',

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
 import { creditDayToBloco } from '@mpp/core'
+import { describe, expect, it } from 'vitest'
 
 describe('bloco credit policy used by daily-closer/recompute', () => {
   it('gap aberto no fechamento credita 0 mesmo com déficit observado', () => {

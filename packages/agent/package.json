@@ -24,7 +24,8 @@
     "./reevaluation-photo-disposition": "./src/reevaluation-photo-disposition.ts",
     "./supabase-reevaluation-photo-disposition": "./src/supabase-reevaluation-photo-disposition.ts",
     "./vision-catalogue-choice": "./src/vision-catalogue-choice.ts",
-    "./vision-grams-range": "./src/vision-grams-range.ts"
+    "./vision-grams-range": "./src/vision-grams-range.ts",
+    "./vision-interpretation": "./src/vision-interpretation.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

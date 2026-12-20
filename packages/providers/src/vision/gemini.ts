@@ -70,12 +70,38 @@ export function conversationMealContractFromEnv(
 export const PERSONAL_PORTION_SCOPES = ['single', 'multiple', 'shared', 'unclear'] as const
 export type PersonalPortionScope = (typeof PERSONAL_PORTION_SCOPES)[number]
 
+/**
+ * O que o modelo leu numa foto do Flow, ANTES de `analyzeMeal` zerar as
+ * confianças por causa do escopo da porção. Só sai pelo callback
+ * `onMealReading`; nunca entra no resultado `conversation.image-result.v1`.
+ */
+export interface MealReadingTrace {
+  model: string
+  /** `null` = o campo veio ausente (ou inválido) na resposta usada. */
+  personal_portion_scope: PersonalPortionScope | null
+  items: Array<{ name: string; quantity_g_estimate: number; model_confidence: number }>
+}
+
 /** Amostragem fixa, enviada e registrada em todas as chamadas da foto do Flow. */
 export const CONVERSATION_VISION_SAMPLING = Object.freeze({ seed: 20261208, top_p: 0.1 })
+
+/**
+ * Amostragem do contrato estrito por modelo. Google e OpenAI aceitam seed e
+ * top_p; a Anthropic não (via OpenRouter), então só vai `temperature: 0`.
+ */
+export function conversationSamplingForModel(model: string): Record<string, unknown> {
+  return model.startsWith('anthropic/') ? { temperature: 0 } : { ...CONVERSATION_VISION_SAMPLING }
+}
 
 // Orçamento do escolhedor de catálogo: ele roda depois da leitura e, se demorar,
 // o cálculo já feito vale (decisão ai_error). Uma escolha típica leva 3–4 s.
 export const CATALOGUE_CHOICE_BUDGET_MS = 10_000
+
+/** System prompt fixo do juiz da leitura dupla (nível 5 da medição). */
+export const MEAL_JUDGE_SYSTEM_PROMPT = [
+  'Você recebe uma foto de refeição e duas leituras independentes dela.',
+  'Devolva uma única leitura final no mesmo formato, mantendo só itens que a foto sustenta, com gramas da leitura mais plausível e o escopo da porção que a foto mostra.',
+].join('\n')
 
 /**
  * Esquema da refeição do Flow. Todos os campos que o prompt pede são
@@ -183,6 +209,8 @@ export interface VisionConfig {
    * confiança zerada só porque o campo faltou.
    */
   conversationMealContract?: typeof CONVERSATION_MEAL_STRICT_CONTRACT
+  /** Anexado ao system prompt da refeição do Flow, depois da inspeção de ingredientes. */
+  conversationMealPromptAppendix?: string
 }
 
 export type VisionImageType = 'meal' | 'body' | 'scale' | 'nutrition_label' | 'equipment' | 'other'
@@ -697,8 +725,10 @@ export class GeminiVision {
   private nutritionLabelModel: string
   private prompts: Required<VisionPromptOverrides>
   private conversationMealContract: typeof CONVERSATION_MEAL_STRICT_CONTRACT | null
+  private conversationMealPromptAppendix: string
 
   constructor(cfg: VisionConfig & { prompts?: VisionPromptOverrides }) {
+    this.conversationMealPromptAppendix = cfg.conversationMealPromptAppendix ?? ''
     this.conversationMealContract =
       cfg.conversationMealContract === CONVERSATION_MEAL_STRICT_CONTRACT
         ? CONVERSATION_MEAL_STRICT_CONTRACT
@@ -822,7 +852,14 @@ export class GeminiVision {
    * generic analysis, including through model output or a caller caption. */
   async analyzeConversationImage(
     imageUrl: string,
-    options: { userMessage?: string; purposeEnabled?: () => boolean } = {},
+    options: {
+      userMessage?: string
+      purposeEnabled?: () => boolean
+      onMealReading?: (trace: MealReadingTrace) => void
+      /** Cancela todas as chamadas desta leitura (a leitura dupla cancela a
+       * secundária quando deixa de esperar por ela). */
+      signal?: AbortSignal
+    } = {},
   ): Promise<ConversationImageResult> {
     const enabled = options.purposeEnabled
     let refused = false
@@ -835,12 +872,14 @@ export class GeminiVision {
       }
     }
     current()
-    const sampling = this.conversationMealContract ? CONVERSATION_VISION_SAMPLING : {}
+    const sampling = this.conversationMealContract ? conversationSamplingForModel(this.model) : {}
     const userMessage = options.userMessage,
       requestOptions = Object.freeze({
         timeout: 12_000,
         maxRetries: 0,
-        signal: AbortSignal.timeout(40_000),
+        signal: options.signal
+          ? AbortSignal.any([options.signal, AbortSignal.timeout(40_000)])
+          : AbortSignal.timeout(40_000),
       })
     let retryAvailable = true
     async function withVisionRecovery<T>(request: () => Promise<T>): Promise<T> {
@@ -916,10 +955,20 @@ export class GeminiVision {
       current()
       return projectConversationImageResult(classified, result)
     }
+    let mealTrace: MealReadingTrace | undefined
     let meal = await withVisionRecovery(() =>
-      this.analyzeMeal(imageUrl, userMessage, requestOptions, 'conversation'),
+      this.analyzeMeal(imageUrl, userMessage, requestOptions, 'conversation', (trace) => {
+        mealTrace = trace
+      }),
     )
     current()
+    if (mealTrace && options.onMealReading) {
+      try {
+        options.onMealReading(mealTrace)
+      } catch {
+        // Observabilidade nunca derruba a leitura.
+      }
+    }
     const composition =
       !meal.nutrition_label_visible &&
       !userMessage?.trim() &&
@@ -982,6 +1031,73 @@ export class GeminiVision {
     }
     current()
     return projectConversationImageResult('meal', meal)
+  }
+
+  /**
+   * Juiz da leitura dupla: recebe a foto e as duas leituras (traços) e devolve
+   * uma leitura final no mesmo schema estrito da refeição do Flow. Uma
+   * resposta inutilizável vira erro; quem chama mantém a fusão.
+   */
+  async judgeMealReadings(
+    imageUrl: string,
+    readings: [MealReadingTrace, MealReadingTrace],
+    options: { userMessage?: string; signal?: AbortSignal } = {},
+  ): Promise<MealReadingTrace> {
+    const text = [
+      `Leitura 1:\n${JSON.stringify(readings[0])}`,
+      `Leitura 2:\n${JSON.stringify(readings[1])}`,
+      ...(options.userMessage
+        ? [`Mensagem do usuário junto com a foto: "${options.userMessage}"`]
+        : []),
+    ].join('\n\n')
+    const completion = await this.client.chat.completions.create(
+      {
+        model: this.model,
+        temperature: 0,
+        // Mesmo teto do contrato estrito: 2048 trunca prato grande.
+        max_tokens: 4096,
+        ...conversationSamplingForModel(this.model),
+        response_format: {
+          type: 'json_schema' as const,
+          json_schema: structuredClone(CONVERSATION_MEAL_JSON_SCHEMA) as unknown as {
+            name: string
+            strict: boolean
+            schema: Record<string, unknown>
+          },
+        },
+        messages: [
+          { role: 'system', content: MEAL_JUDGE_SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: imageUrl } },
+              { type: 'text', text },
+            ],
+          },
+        ],
+      },
+      { timeout: 12_000, maxRetries: 0, ...(options.signal ? { signal: options.signal } : {}) },
+    )
+    const choice = completion.choices[0]
+    const content = choice?.message?.content ?? ''
+    const problem = strictMealOutputProblem(content, choice?.finish_reason)
+    if (problem !== null && problem !== 'missing_scope')
+      throw new Error(`Meal judge output unusable: ${problem}`)
+    const parsed = parseJsonLoose(content)
+    const scope = (PERSONAL_PORTION_SCOPES as readonly unknown[]).includes(
+      parsed.personal_portion_scope,
+    )
+      ? (parsed.personal_portion_scope as PersonalPortionScope)
+      : null
+    return {
+      model: this.model,
+      personal_portion_scope: scope,
+      items: normalizeMealOutputItems(parsed.items).map((item) => ({
+        name: item.name,
+        quantity_g_estimate: item.quantity_g_estimate,
+        model_confidence: item.confidence,
+      })),
+    }
   }
 
   /**
@@ -1069,7 +1185,7 @@ export class GeminiVision {
   async analyzeEquipment(
     imageUrl: string,
     requestOptions?: Pick<RequestOptions, 'signal' | 'timeout' | 'maxRetries'>,
-    sampling: { seed?: number; top_p?: number } = {},
+    sampling: Record<string, unknown> = {},
   ): Promise<VisionEquipmentAnalysis> {
     const start = Date.now()
     const completion = await this.client.chat.completions.create(
@@ -1124,11 +1240,14 @@ export class GeminiVision {
     userMessage?: string,
     requestOptions?: Pick<RequestOptions, 'signal' | 'timeout' | 'maxRetries'>,
     purpose?: 'conversation',
+    onMealReading?: (trace: MealReadingTrace) => void,
   ): Promise<VisionMealAnalysis> {
     const start = Date.now()
     const systemPrompt =
       purpose === 'conversation'
-        ? `${this.prompts.meal}\n\n${CONVERSATION_MEAL_VISUAL_CHECK}`
+        ? `${this.prompts.meal}\n\n${CONVERSATION_MEAL_VISUAL_CHECK}${
+            this.conversationMealPromptAppendix ? `\n\n${this.conversationMealPromptAppendix}` : ''
+          }`
         : this.prompts.meal
     const strict = purpose === 'conversation' && this.conversationMealContract !== null
     const request = () =>
@@ -1136,10 +1255,11 @@ export class GeminiVision {
         {
           model: this.model,
           temperature: purpose === 'conversation' ? 0 : 0.2,
-          max_tokens: 2048,
+          // Contrato estrito: o raciocínio do gemini-3.8-flash consumia ~1967 dos 2048 tokens e cortava o JSON.
+          max_tokens: strict ? 4096 : 2048,
           ...(strict
             ? {
-                ...CONVERSATION_VISION_SAMPLING,
+                ...conversationSamplingForModel(this.model),
                 response_format: {
                   type: 'json_schema' as const,
                   json_schema: structuredClone(CONVERSATION_MEAL_JSON_SCHEMA) as unknown as {
@@ -1304,6 +1424,22 @@ export class GeminiVision {
     const portionScopeMissing =
       strict &&
       (parsed.personal_portion_scope === undefined || parsed.personal_portion_scope === null)
+    if (purpose === 'conversation' && onMealReading) {
+      const scope = (PERSONAL_PORTION_SCOPES as readonly unknown[]).includes(
+        parsed.personal_portion_scope,
+      )
+        ? (parsed.personal_portion_scope as PersonalPortionScope)
+        : null
+      onMealReading({
+        model: this.model,
+        personal_portion_scope: scope,
+        items: itemsRaw.map((item) => ({
+          name: item.name,
+          quantity_g_estimate: item.quantity_g_estimate,
+          model_confidence: item.confidence,
+        })),
+      })
+    }
     if (
       purpose === 'conversation' &&
       !nutritionLabelVisible &&
@@ -1486,7 +1622,7 @@ export class GeminiVision {
     imageUrl: string,
     userMessage?: string,
     requestOptions?: Pick<RequestOptions, 'signal' | 'timeout' | 'maxRetries'>,
-    sampling: { seed?: number; top_p?: number } = {},
+    sampling: Record<string, unknown> = {},
   ): Promise<VisionNutritionLabelAnalysis> {
     const start = Date.now()
     // Usa nutritionLabelModel (Sonnet 4.6 Vision por default na config de

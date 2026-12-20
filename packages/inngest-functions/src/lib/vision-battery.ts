@@ -235,6 +235,12 @@ export function readOnlyClient(client: SupabaseClient): SupabaseClient {
 export const BATTERY_LEVELS: readonly BatteryLevel[] = ['0', '1', '2', '3', '4a', '4b', '5']
 export const BATTERY_TOKEN_HEADER = 'x-vision-battery-token'
 
+/** Os dois candidatos a segundo modelo da spec; qualquer outro é recusado. */
+export const BATTERY_SECOND_MODELS: readonly string[] = [
+  'anthropic/claude-sonnet-5.5',
+  'openai/gpt-6.2-sol',
+]
+
 export interface BatteryInput {
   image_base64: string
   mime: string
@@ -373,7 +379,8 @@ export async function handleBatteryRequest(
   if (typeof payload.mime !== 'string' || !payload.mime.startsWith('image/'))
     return badRequest('invalid_mime')
   const secondModelOk =
-    typeof payload.second_model === 'string' && payload.second_model.trim() !== ''
+    typeof payload.second_model === 'string' &&
+    BATTERY_SECOND_MODELS.includes(payload.second_model.trim())
   if (['4a', '4b', '5'].includes(level) && !secondModelOk)
     return badRequest('second_model_required')
 

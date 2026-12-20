@@ -301,6 +301,75 @@ describe('leitura dupla e fusão', () => {
     expect(out.trace.secondary_error).toBe('secondary_timeout')
   })
 
+  it('secundário que estourou o tempo é cancelado', async () => {
+    vi.useFakeTimers()
+    const primary = reading('a', 'single', [{ name: 'arroz', g: 140, c: 0.9 }])
+    const secondary = reader(primary, { never: true })
+    const pending = run(reader(primary), secondary, dual())
+    await vi.advanceTimersByTimeAsync(SECONDARY_READ_GRACE_MS)
+    await pending
+    const signal = secondary.analyzeConversationImage.mock.calls[0]?.[1]?.signal
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('primário com rótulo nutricional: a secundária é cancelada sem esperar', async () => {
+    const primary = reading('a', 'single', [{ name: 'iogurte', g: 170, c: 0.9 }], {
+      nutrition_label_visible: true,
+    })
+    const secondary = reader(primary, { never: true })
+    const out = await run(reader(primary), secondary, dual())
+    expect(out.trace.secondary_error).toBe('primary_nutrition_label')
+    expect(secondary.analyzeConversationImage.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+  })
+
+  it('primário falhou: a secundária é cancelada', async () => {
+    const primary = reading('a', 'single', [{ name: 'arroz', g: 140, c: 0.9 }])
+    const secondary = reader(primary, { never: true })
+    await expect(run(reader(primary, { fail: true }), secondary, dual())).rejects.toThrow()
+    expect(secondary.analyzeConversationImage.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+  })
+
+  it('o sinal de quem chama cancela a secundária', async () => {
+    const primary = reading('a', 'single', [{ name: 'arroz', g: 140, c: 0.9 }])
+    const secondary = reader(primary, { never: true })
+    const cancel = new AbortController()
+    vi.useFakeTimers()
+    const pending = readConversationImage({
+      imageUrl: 'data:image/jpeg;base64,x',
+      purposeEnabled: () => true,
+      primary: reader(primary),
+      secondary,
+      flags: dual(),
+      signal: cancel.signal,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    const signal = secondary.analyzeConversationImage.mock.calls[0]?.[1]?.signal
+    expect(signal?.aborted).toBe(false)
+    cancel.abort()
+    expect(signal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(SECONDARY_READ_GRACE_MS)
+    await pending
+  })
+
+  it('zero da releitura de composição sobrevive à fusão (fica em dúvida)', async () => {
+    // A releitura de composição zera a confiança no RESULTADO; o traço guarda
+    // a confiança de antes dela.
+    const primary = reading('a', 'single', [
+      { name: '2x quibe frito', g: 180, c: 0.9 },
+      { name: 'requeijão', g: 30, c: 0.9 },
+    ])
+    const meal = primary.result.status === 'ready' ? primary.result.analysis : null
+    if (meal?.type !== 'meal') throw new Error('fixture')
+    meal.items = meal.items.map((i) => ({ ...i, confidence: 0 }))
+    const secondary = reading('b', 'single', [
+      { name: '2x quibe frito', g: 180, c: 0.9 },
+      { name: 'requeijão', g: 30, c: 0.9 },
+    ])
+    const out = await run(reader(primary), reader(secondary), dual())
+    expect(itemsOf(out.result).map((i) => i.confidence)).toEqual([0, 0])
+  })
+
   it('secundário vazio: vale o primário', async () => {
     const primary = reading('a', 'single', [{ name: 'arroz', g: 140, c: 0.9 }])
     const out = await run(reader(primary), reader(reading('b', 'single', [])), dual())
@@ -448,7 +517,7 @@ describe('leitura dupla e fusão', () => {
     expect(judge).toHaveBeenCalledWith(
       'data:image/jpeg;base64,x',
       [primary.trace, secondary.trace],
-      expect.objectContaining({}),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
     expect(itemsOf(out.result)).toEqual([
       { name: 'arroz branco cozido', quantity_g_estimate: 130, confidence: 0.85 },

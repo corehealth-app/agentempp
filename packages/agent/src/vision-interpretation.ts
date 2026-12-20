@@ -242,9 +242,14 @@ function postProcessResult(
  * Confiança original do modelo para cada item do resultado, casada pelo nome
  * normalizado depois do mesmo pós-processamento (nunca pela posição). Item
  * sem par no traço fica com a própria confiança do resultado.
+ *
+ * Zero no resultado tem duas origens. Fora de `single` o leitor zera tudo pelo
+ * escopo: aí vale a confiança do traço (o escopo é decidido depois, na fusão).
+ * Num contexto que não é de porção, o zero só pode vir da releitura de
+ * composição (que não roda nos contextos de porção) e marca dúvida: fica 0.
  */
 function modelConfidences(
-  items: MealItem[],
+  meal: MealAnalysis,
   trace: MealReadingTrace | null,
   flags: Pick<MealInterpretationFlags, 'canonicalNames' | 'gramsRange'>,
 ): number[] {
@@ -265,7 +270,12 @@ function modelConfidences(
       byName.set(key, previous === undefined ? confidence : Math.min(previous, confidence))
     })
   }
-  return items.map((item) => byName.get(normalizeVisionLabel(item.name)) ?? item.confidence)
+  const keepZeros = !SERVING_CONTEXTS.has(meal.meal_context)
+  return meal.items.map((item) =>
+    keepZeros && item.confidence === 0
+      ? 0
+      : (byName.get(normalizeVisionLabel(item.name)) ?? item.confidence),
+  )
 }
 
 interface FusionInput {
@@ -415,8 +425,16 @@ export async function readConversationImage(input: {
   primary: ConversationImageReader
   secondary: ConversationImageReader | null
   flags: MealInterpretationFlags
+  /** Cancela a leitura secundária e o juiz. */
+  signal?: AbortSignal
 }): Promise<{ result: ConversationReadResult; trace: InterpretationTrace }> {
   const { flags, imageUrl } = input
+  // A secundária e o juiz são cancelados assim que o resultado deixa de
+  // depender deles (ou quando quem chama cancela).
+  const cancel = new AbortController()
+  const stopExtras = () => cancel.abort()
+  if (input.signal?.aborted) stopExtras()
+  else input.signal?.addEventListener('abort', stopExtras, { once: true })
   const nameFlags = { canonicalNames: flags.canonicalNames, gramsRange: flags.gramsRange }
   const readerOptions = (sink: { trace: MealReadingTrace | null }) => ({
     ...(input.userMessage === undefined ? {} : { userMessage: input.userMessage }),
@@ -438,11 +456,20 @@ export async function readConversationImage(input: {
     | { status: 'rejected'; reason: unknown }
   const secondarySettled: Promise<Settled> | null = secondaryReader
     ? Promise.allSettled([
-        secondaryReader.analyzeConversationImage(imageUrl, readerOptions(secondarySink)),
+        secondaryReader.analyzeConversationImage(imageUrl, {
+          ...readerOptions(secondarySink),
+          signal: cancel.signal,
+        }),
       ]).then(([settled]) => settled as Settled)
     : null
 
-  const primaryRaw = await primaryPromise
+  let primaryRaw: ConversationReadResult
+  try {
+    primaryRaw = await primaryPromise
+  } catch (error) {
+    stopExtras()
+    throw error
+  }
   const primary = postProcessResult(primaryRaw, nameFlags)
   const primaryScope = primarySink.trace?.personal_portion_scope ?? null
   const trace: InterpretationTrace = {
@@ -455,6 +482,7 @@ export async function readConversationImage(input: {
     judge_used: false,
   }
   const primaryOnly = (reason: string | null) => {
+    stopExtras()
     trace.secondary_error = reason
     return { result: primary.result, trace }
   }
@@ -493,11 +521,11 @@ export async function readConversationImage(input: {
     const fused = fuseItems(
       {
         items: primaryMeal.items,
-        confidences: modelConfidences(primaryMeal.items, primarySink.trace, nameFlags),
+        confidences: modelConfidences(primaryMeal, primarySink.trace, nameFlags),
       },
       {
         items: secondaryMeal.items,
-        confidences: modelConfidences(secondaryMeal.items, secondarySink.trace, nameFlags),
+        confidences: modelConfidences(secondaryMeal, secondarySink.trace, nameFlags),
       },
     )
     trace.agreement = fused.agreement
@@ -524,6 +552,7 @@ export async function readConversationImage(input: {
           [primarySink.trace, secondarySink.trace],
           {
             ...(input.userMessage === undefined ? {} : { userMessage: input.userMessage }),
+            signal: cancel.signal,
           },
         )
         if (verdict.items.length > 0) {

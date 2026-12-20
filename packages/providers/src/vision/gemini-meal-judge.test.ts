@@ -62,6 +62,14 @@ describe('juiz da leitura dupla', () => {
     })
   })
 
+  it('o juiz tem espaço para prato grande (4096 tokens, como o contrato estrito) e repassa o sinal', async () => {
+    const { vision, create } = fixture(ANSWER)
+    const cancel = new AbortController()
+    await vision.judgeMealReadings(image, readings, { signal: cancel.signal })
+    expect(create.mock.calls[0]?.[0].max_tokens).toBe(4096)
+    expect(create.mock.calls[0]?.[1].signal).toBe(cancel.signal)
+  })
+
   it('anthropic recebe só temperature 0', async () => {
     const { vision, create } = fixture(ANSWER, 'anthropic/claude-sonnet-4.5')
     await vision.judgeMealReadings(image, readings, {})

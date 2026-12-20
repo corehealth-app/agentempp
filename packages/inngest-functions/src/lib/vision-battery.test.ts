@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetRuntimeConfigCaches } from './runtime-config.js'
-import { handleBatteryRequest, runBatteryReading } from './vision-battery.js'
+import { BATTERY_SECOND_MODELS, handleBatteryRequest, runBatteryReading } from './vision-battery.js'
 
 const TOKEN = 'battery-token-synthetic'
 const previewEnv = { VERCEL_ENV: 'preview', VISION_BATTERY_TOKEN: TOKEN }
@@ -153,6 +153,8 @@ describe('battery gate', () => {
     '   ',
     5,
     null,
+    'vendor/second-model',
+    'openai/gpt-4o',
   ])('400 nos níveis de leitura dupla com second_model %j', async (second) => {
     const t = setup()
     for (const level of ['4a', '4b', '5']) {
@@ -162,6 +164,10 @@ describe('battery gate', () => {
       expect(res.status).toBe(400)
     }
     expect(t.provider.fetchFn).not.toHaveBeenCalled()
+  })
+
+  it('aceita só os dois candidatos a segundo modelo da spec', async () => {
+    expect(BATTERY_SECOND_MODELS).toEqual(['anthropic/claude-sonnet-5.5', 'openai/gpt-6.2-sol'])
   })
 
   it('500 registra a causa sem o código de acesso', async () => {
@@ -200,7 +206,7 @@ describe('battery OpenRouter key', () => {
 
   it("'qa' usa a chave de QA em todas as chamadas", async () => {
     const t = setup({ ...previewEnv, ...keys, VISION_BATTERY_OPENROUTER_KEY: 'qa' })
-    const res = await send(t, { level: '4a', second_model: 'vendor/second-model' })
+    const res = await send(t, { level: '4a', second_model: 'anthropic/claude-sonnet-5.5' })
     expect(res.status).toBe(200)
     expect(((await res.json()) as any).versions.battery_key).toBe('qa')
     expect(auth(t).length).toBeGreaterThan(2)
@@ -269,12 +275,14 @@ describe('runBatteryReading', () => {
   })
 
   it('nível 4a chama o modelo secundário literalmente e guarda o rastro', async () => {
-    const { row, provider } = await run(body({ level: '4a', second_model: 'vendor/second-model' }))
+    const { row, provider } = await run(
+      body({ level: '4a', second_model: 'anthropic/claude-sonnet-5.5' }),
+    )
     const models = provider.requests.map((r) => r.model)
-    expect(models).toContain('vendor/second-model')
+    expect(models).toContain('anthropic/claude-sonnet-5.5')
     expect(models).toContain('google/gemini-3.8-flash')
     expect((row.versions as any).interpretation.level_flags.dualRead.secondModel).toBe(
-      'vendor/second-model',
+      'anthropic/claude-sonnet-5.5',
     )
   })
 

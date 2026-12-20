@@ -14,12 +14,20 @@ const MEAL = (scope?: string) =>
     ...(scope ? { personal_portion_scope: scope } : {}),
   })
 
-function fixture(replies: string[]) {
-  const vision = new GeminiVision({ apiKey: 'synthetic-vision-key', model: 'google/gemini-3.8-flash' })
-  const create = vi.fn().mockImplementation(async () => ({
-    choices: [{ message: { content: replies.shift() ?? 'extra' }, finish_reason: 'stop' }],
-    usage: { prompt_tokens: 10, completion_tokens: 5 },
-  }))
+function fixture(replies: string[], calls: Array<{ signal?: AbortSignal }> = []) {
+  const vision = new GeminiVision({
+    apiKey: 'synthetic-vision-key',
+    model: 'google/gemini-3.8-flash',
+  })
+  const create = vi
+    .fn()
+    .mockImplementation(async (_body: unknown, opts: { signal?: AbortSignal }) => {
+      calls.push(opts)
+      return {
+        choices: [{ message: { content: replies.shift() ?? 'extra' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+      }
+    })
   ;(vision as unknown as { client: { chat: { completions: { create: typeof create } } } }).client =
     { chat: { completions: { create } } }
   return vision
@@ -56,5 +64,18 @@ describe('trace da leitura da refeição', () => {
     const a = await run(fixture(['meal', MEAL('unclear')]))
     const b = await run(fixture(['meal', MEAL('unclear')]), () => {})
     expect(b).toEqual(a)
+  })
+
+  it('o sinal de quem chama cancela as chamadas ao modelo (leitura secundária)', async () => {
+    const calls: Array<{ signal?: AbortSignal }> = []
+    const cancel = new AbortController()
+    await fixture(['meal', MEAL('single')], calls).analyzeConversationImage(image, {
+      purposeEnabled: () => true,
+      signal: cancel.signal,
+    })
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every((c) => c.signal?.aborted === false)).toBe(true)
+    cancel.abort()
+    expect(calls.every((c) => c.signal?.aborted === true)).toBe(true)
   })
 })

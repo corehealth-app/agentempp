@@ -856,6 +856,9 @@ export class GeminiVision {
       userMessage?: string
       purposeEnabled?: () => boolean
       onMealReading?: (trace: MealReadingTrace) => void
+      /** Cancela todas as chamadas desta leitura (a leitura dupla cancela a
+       * secundária quando deixa de esperar por ela). */
+      signal?: AbortSignal
     } = {},
   ): Promise<ConversationImageResult> {
     const enabled = options.purposeEnabled
@@ -874,7 +877,9 @@ export class GeminiVision {
       requestOptions = Object.freeze({
         timeout: 12_000,
         maxRetries: 0,
-        signal: AbortSignal.timeout(40_000),
+        signal: options.signal
+          ? AbortSignal.any([options.signal, AbortSignal.timeout(40_000)])
+          : AbortSignal.timeout(40_000),
       })
     let retryAvailable = true
     async function withVisionRecovery<T>(request: () => Promise<T>): Promise<T> {
@@ -1049,7 +1054,8 @@ export class GeminiVision {
       {
         model: this.model,
         temperature: 0,
-        max_tokens: 2048,
+        // Mesmo teto do contrato estrito: 2048 trunca prato grande.
+        max_tokens: 4096,
         ...conversationSamplingForModel(this.model),
         response_format: {
           type: 'json_schema' as const,

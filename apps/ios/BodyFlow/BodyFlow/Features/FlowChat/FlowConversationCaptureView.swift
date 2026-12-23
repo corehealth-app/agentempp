@@ -97,6 +97,8 @@ struct FlowConversationCaptureView: View {
       isPresented: $gallery, selection: $pickedPhoto, matching: .images,
       preferredItemEncoding: .compatible
     )
+    .onChange(of: gallery) { _, shown in if !shown { closeIfNothingWasPicked() } }
+    .onChange(of: importer) { _, shown in if !shown { closeIfNothingWasPicked() } }
     .onChange(of: pickedPhoto) { _, item in
       guard let item else { return }
       pickedPhoto = nil
@@ -149,6 +151,19 @@ struct FlowConversationCaptureView: View {
     .onChange(of: model.captureContext) { _, _ in
       resumeAfterRevalidation()
       if !started { operation = Task { await start() } }
+    }
+  }
+  /// Cancelar a galeria ou o arquivo de áudio volta à conversa, como a
+  /// câmera: a folha só existia para a escolha (QA do build 114/115, 23/12).
+  /// A seleção chega logo depois de o seletor fechar, então espera um instante.
+  private func closeIfNothingWasPicked() {
+    guard presentation.choice == .gallery || presentation.choice == .audioFile else { return }
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(400))
+      guard !gallery, !importer, pickedPhoto == nil, !preparing, !failure,
+        stagedWhileRevalidating == nil
+      else { return }
+      dismiss()
     }
   }
   private func start() async {

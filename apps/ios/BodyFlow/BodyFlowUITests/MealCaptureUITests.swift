@@ -412,6 +412,25 @@ final class MealCaptureUITests: XCTestCase {
         XCTAssertTrue(app.conversationComposer.waitForExistence(timeout: 5))
     }
 
+    /// QA do build 114/115 (23/12): "+" → Galeria → cancelar deixava a folha
+    /// "Anexar ao Flow" aberta e vazia, pedindo Fechar.
+    @MainActor
+    func testGalleryCancelReturnsToTheConversation() {
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
+        app.openConversationFromFlowHome()
+        app.buttons["conversation.neutral.attach"].tap()
+        let gallery = app.buttons["Galeria"]
+        XCTAssertTrue(gallery.waitForExistence(timeout: 5))
+        gallery.tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "The system photo picker opens")
+        cancel.tap()
+        XCTAssertTrue(app.staticTexts["Anexar ao Flow"].waitForNonExistence(timeout: 5), "The empty capture sheet closes")
+        XCTAssertTrue(app.conversationComposer.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("conversation.turn.reply", app: app).exists, "Cancelling sends nothing")
+    }
+
     /// Design 22/12: the meal sheet no longer has a "Foto" entry that opens
     /// the camera by itself (it opens from Today on its full choice, where the
     /// camera never opens by itself). Kept, skipped by name, with its body.

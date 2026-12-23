@@ -104,6 +104,12 @@ funcionou:
 - **Build 115** amarrado a ela, assinatura conferida, instalado no iPhone do
   Eduardo pelo cabo em 23/12. Build em
   `~/Library/Caches/performe-qa/build115-qa-cafe/`.
+- **Falha nessas três prévias (`dpl_6fAAru4…`, `dpl_Dwpc…`, `dpl_9fNG…`):**
+  publicadas sem `MOBILE_CONVERSATION_PHOTOS_ENABLED=true`. O projeto tem a
+  chave como `false`, então `POST /api/mobile/v1/media` de foto respondeu 503
+  (`media_catalog_unavailable`) antes de criar o envio, e o app mostrou "Não
+  consegui confirmar agora". O áudio não depende dessa chave e passou. Antes
+  de publicar, confira a lista do passo 3 inteira, não a da prévia anterior.
 
 - Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
   (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch

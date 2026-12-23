@@ -110,6 +110,13 @@ funcionou:
   (`media_catalog_unavailable`) antes de criar o envio, e o app mostrou "Não
   consegui confirmar agora". O áudio não depende dessa chave e passou. Antes
   de publicar, confira a lista do passo 3 inteira, não a da prévia anterior.
+- Prévia **`dpl_2oGoQytuHyeFhHjqQqTkDskF4Nse`**
+  (`agentempp-mobile-bff-staging-mgsq6njxk-…`), fonte `2793bef0`, com
+  `MOBILE_CONVERSATION_PHOTOS_ENABLED=true` além das demais: READY, gru1,
+  401/401, `target` nulo, sem alias. Recibos em
+  `~/Library/Caches/performe-qa/bff-fotos/`. **Build 116** amarrado a ela,
+  assinatura conferida, instalado no iPhone do Eduardo em 23/12
+  (`~/Library/Caches/performe-qa/build116-fotos/`).
 
 - Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
   (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch

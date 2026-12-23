@@ -95,6 +95,16 @@ funcionou:
 
 ## Estado em 23/12/2026
 
+- Prévia **`dpl_9fNGXrFy22KpaGeDTYSc3QSGWNtM`**
+  (`agentempp-mobile-bff-staging-1178dmnqt-…`), fonte `077fb5e3` (correções
+  do QA do build 114: "no café" como contexto de refeição e câmera cancelada
+  volta à conversa): READY, gru1, 401/401, `target` nulo, sem alias. As mesmas
+  chaves da prévia `dpl_Dwpc…` (comparadas pela API). Recibos em
+  `~/Library/Caches/performe-qa/bff-qa-cafe/`.
+- **Build 115** amarrado a ela, assinatura conferida, instalado no iPhone do
+  Eduardo pelo cabo em 23/12. Build em
+  `~/Library/Caches/performe-qa/build115-qa-cafe/`.
+
 - Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
   (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch
   `claude/performe-design-paridade`: design do Thiago junto com a paridade):

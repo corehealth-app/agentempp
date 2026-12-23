@@ -97,6 +97,23 @@ struct FlowCopyTests {
     #expect(FlowSendStage.readingPhoto.progress < FlowSendStage.analyzing.progress)
   }
 
+  /// QA do build 116 (23/12): um arquivo de áudio mostrava "Enviando foto…" e
+  /// "Lendo a foto…" enquanto esperava.
+  @Test func anAudioFileIsNeverCalledAPhotoWhileWaiting() {
+    #expect(FlowSendStage.sendingPhoto.naming(audio: true) == .sendingAudio)
+    #expect(FlowSendStage.readingPhoto.naming(audio: true) == .readingAudio)
+    #expect(FlowSendStage.analyzing.naming(audio: true) == .analyzing)
+    #expect(FlowSendStage.readingPhoto.naming(audio: false) == .readingPhoto)
+    #expect(FlowCopy.sendStage(.sendingAudio, elapsed: .seconds(1), english: false) == "Enviando áudio…")
+    #expect(FlowCopy.sendStage(.readingAudio, elapsed: .seconds(2), english: false) == "Ouvindo o áudio…")
+    #expect(
+      FlowCopy.sendStage(.readingAudio, elapsed: .seconds(8), english: false)
+        == FlowCopy.patienceShort.text(english: false))
+    for stage in [FlowSendStage.sendingAudio, .readingAudio] {
+      #expect(!FlowCopy.sendStage(stage, elapsed: .seconds(1), english: false).contains("foto"))
+    }
+  }
+
   /// Every sentence literal in the conversation screens. Accessibility
   /// identifiers and protocol keys have no spaces and are not shown, so they
   /// are not read here.

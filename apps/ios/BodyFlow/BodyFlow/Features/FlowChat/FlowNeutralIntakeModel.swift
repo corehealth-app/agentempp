@@ -351,11 +351,13 @@ final class FlowNeutralIntakeModel {
   /// The step the current send is in. Presentation only.
   var sendStage: FlowSendStage? {
     guard !closed, respondingIntakeID != nil else { return nil }
+    let stage: FlowSendStage
     switch mediaPhase {
-    case .uploading: return .sendingPhoto
-    case .processing: return .readingPhoto
-    case nil: return sendPhase ?? .analyzing
+    case .uploading: stage = .sendingPhoto
+    case .processing: stage = .readingPhoto
+    case nil: stage = sendPhase ?? .analyzing
     }
+    return stage.naming(audio: inFlight?.line.attachmentKind == .audioNote)
   }
   var pendingRows: [ConversationNeutralIntakeOutboxEntry] {
     isVisible ? entries : (frozenFrame?.entries ?? [])

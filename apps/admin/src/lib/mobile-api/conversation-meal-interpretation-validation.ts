@@ -388,13 +388,28 @@ function trailingMealContextStart(
     .replace(/^[,;\s]+/u, '')
     .replace(/[.!]+$/u, '')
     .trim()
-  return /^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia)(?: de hoje)?$/u.test(context) ||
+  return /^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia)(?: de hoje)?$/u.test(
+    context,
+  ) ||
     (day &&
-      new RegExp(`^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia) de ${day}$`, 'u').test(
-        context,
-      ))
+      new RegExp(
+        `^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia) de ${day}$`,
+        'u',
+      ).test(context))
     ? first.start
     : null
+}
+/** "Esse foi meu lanche" written under the actual meal photograph: one whole
+ * past-tense sentence saying the photographed meal was eaten. Only this exact
+ * shape is accepted, with nothing after the meal word but the verified day (or
+ * today); negations, futures, someone else's meal, questions, quantities and
+ * any other clause still require semantic accounting. */
+function photoMealStatement(text: string, day?: ReportedMealDay): boolean {
+  const when = day ? ` de ${day}` : '(?: de hoje| hoje| agora)?'
+  return new RegExp(
+    `^(?:isso|isto|esse|essa|este|esta) foi (?:o|a|meu|minha) (?:almoco|janta|jantar|cafe(?: da manha)?|lanche|ceia|refeicao|prato)${when}[.!]?$`,
+    'u',
+  ).test(plain(text).trim())
 }
 const pointer =
   /^(?:(?:meu|minha|my|este|esta|esse|essa|this|a|o) )?(?:almoco|jantar|cafe da manha|lanche|refeicao|prato|meal|plate|breakfast|lunch|dinner|isto|isso|it|this)[.!]?$/u
@@ -420,6 +435,18 @@ function trailingPhotoPointerStart(
   const reports = source.spans.filter((span) => span.kind === 'report')
   const report = reports[0]
   if (reports.length !== 1 || !report) return null
+  // The provider may label "Esse foi meu lanche" as one report span or split
+  // the meal words off as inert context; either way the whole text from the
+  // report on must be exactly that statement.
+  if (
+    source.spans.every(
+      (span) =>
+        span.start < report.end ||
+        (span.food_index === null && ['other', 'separator'].includes(span.kind)),
+    ) &&
+    photoMealStatement(text.slice(report.start), day)
+  )
+    return report.end
   const predicate = plain(text.slice(report.start, report.end))
   if (
     !reportMarker(predicate, day) &&

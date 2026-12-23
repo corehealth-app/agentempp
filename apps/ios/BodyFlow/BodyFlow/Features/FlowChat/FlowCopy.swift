@@ -53,7 +53,7 @@ enum FlowCopy: CaseIterable, Sendable {
   case neutralOffline, neutralStorage, neutralChanged, neutralWait, neutralInvalid
   case neutralCheckBeforeContinuing, neutralUnavailable
   // Sending stages (the bubble never stays still while waiting)
-  case stageSending, stageSendingPhoto, stageReadingPhoto, stageAnalyzing
+  case stageSending, stageSendingPhoto, stageReadingPhoto, stageSendingAudio, stageReadingAudio, stageAnalyzing
   case patienceShort, patienceLong
   // Meal details and edits
   case asItWasRecorded, changedAfterRecording, changeKept, undoChange, undoRecord
@@ -381,6 +381,8 @@ enum FlowCopy: CaseIterable, Sendable {
     case .stageSending: ("Enviando…", "Sending…")
     case .stageSendingPhoto: ("Enviando foto…", "Sending photo…")
     case .stageReadingPhoto: ("Lendo a foto…", "Reading the photo…")
+    case .stageSendingAudio: ("Enviando áudio…", "Sending audio…")
+    case .stageReadingAudio: ("Ouvindo o áudio…", "Listening to the audio…")
     case .stageAnalyzing: ("Flow está analisando…", "Flow is analyzing…")
     case .patienceShort: ("Ainda analisando, só mais um pouco…", "Still analyzing, just a little longer…")
     case .patienceLong:
@@ -506,13 +508,15 @@ extension FlowCopy {
   /// 8 s and 30 s. Never a frozen "waiting" line.
   static func sendStage(_ stage: FlowSendStage, elapsed: Duration, english: Bool) -> String {
     if elapsed >= FlowSendStage.longPatience { return patienceLong.text(english: english) }
-    if elapsed >= FlowSendStage.shortPatience, stage == .analyzing || stage == .readingPhoto {
+    if elapsed >= FlowSendStage.shortPatience, stage == .analyzing || stage == .readingPhoto || stage == .readingAudio {
       return patienceShort.text(english: english)
     }
     switch stage {
     case .sending: return stageSending.text(english: english)
     case .sendingPhoto: return stageSendingPhoto.text(english: english)
     case .readingPhoto: return stageReadingPhoto.text(english: english)
+    case .sendingAudio: return stageSendingAudio.text(english: english)
+    case .readingAudio: return stageReadingAudio.text(english: english)
     case .analyzing: return stageAnalyzing.text(english: english)
     }
   }
@@ -521,7 +525,7 @@ extension FlowCopy {
 /// The step a send is in, as the person sees it. Only presentation: it never
 /// decides a retry, a write or what is recorded.
 enum FlowSendStage: Equatable, Sendable {
-  case sending, sendingPhoto, readingPhoto, analyzing
+  case sending, sendingPhoto, readingPhoto, sendingAudio, readingAudio, analyzing
 
   static let shortPatience: Duration = .seconds(8)
   static let longPatience: Duration = .seconds(30)
@@ -530,9 +534,20 @@ enum FlowSendStage: Equatable, Sendable {
   var progress: Double {
     switch self {
     case .sending: 0.15
-    case .sendingPhoto: 0.25
-    case .readingPhoto: 0.55
+    case .sendingPhoto, .sendingAudio: 0.25
+    case .readingPhoto, .readingAudio: 0.55
     case .analyzing: 0.8
+    }
+  }
+
+  /// The same upload and reading steps, named for what was attached: an audio
+  /// file is sent and listened to, never "photo".
+  func naming(audio: Bool) -> FlowSendStage {
+    guard audio else { return self }
+    switch self {
+    case .sendingPhoto: return .sendingAudio
+    case .readingPhoto: return .readingAudio
+    default: return self
     }
   }
 }

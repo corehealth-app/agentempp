@@ -10,7 +10,7 @@ function photoReport(
   unit: 'media_caption' | 'media_context' = 'media_context',
 ) {
   const id = '10000000-0000-4000-8000-000000000001',
-    text = `${report} ${tail}`
+    text = tail ? `${report} ${tail}` : report
   const source: ConversationMealInterpretationSource = {
     schema: 'conversation.meal-interpretation-source.v1',
     interpreter_version: 'conversation.meal-interpreter.v1',
@@ -304,6 +304,81 @@ describe('completed consumption report referring to a bound meal photograph', ()
     const { source, packet, wire } = photoReport('Comi', 'esse prato.', 'audio_note')
     expect(
       validateConversationMealInterpretationModel(packet.materialize(wire), source).decision,
+    ).toBe('clarification_required')
+  })
+})
+
+/**
+ * Audit 23/12/2026 (QA do build 116, envio de 19:09:52.940Z): a foto de lanche
+ * com a legenda exata "Esse foi meu lanche" foi lida (dois itens), o modelo
+ * disse reported_meal / explicit_media_action e rotulou a legenda inteira como
+ * um só trecho de relato. A triagem marcou report_prefix e o Flow perguntou
+ * "O que você comeu e em que quantidade?".
+ */
+describe('"Esse foi meu lanche" under the actual meal photo', () => {
+  function caption(
+    text: string,
+    labeling: 'whole_report' | 'split' = 'whole_report',
+    day?: 'ontem' | 'anteontem',
+  ) {
+    const [report, tail] =
+      labeling === 'whole_report'
+        ? [text, '']
+        : [text.split(' ').slice(0, 2).join(' '), text.split(' ').slice(2).join(' ')]
+    const built = photoReport(report, tail, 'conversation_photo', 'media_caption')
+    built.wire.reason = 'explicit_media_action'
+    const source = day ? { ...built.source, reported_day: day } : built.source
+    return validateConversationMealInterpretationModel(built.packet.materialize(built.wire), source)
+  }
+  it('records the exact caption from the audit with both visual items', () => {
+    const result = caption('Esse foi meu lanche')
+    expect(result.decision).toBe('reported_meal')
+    expect(result.foods.map((food) => food.visual_index)).toEqual([0, 1])
+  })
+  it.each([
+    'Esse foi meu lanche',
+    'Esse foi meu almoço.',
+    'Essa foi minha janta',
+    'Esse foi o jantar de hoje',
+    'Isso foi meu café da manhã!',
+  ])('accepts %s whether the model labels it whole or split', (text) => {
+    for (const labeling of ['whole_report', 'split'] as const)
+      expect(caption(text, labeling).decision).toBe('reported_meal')
+  })
+  it('accepts the verified day and refuses an unverified or different one', () => {
+    for (const labeling of ['whole_report', 'split'] as const) {
+      expect(caption('Esse foi meu jantar de ontem.', labeling, 'ontem').decision).toBe(
+        'reported_meal',
+      )
+      expect(caption('Esse foi meu jantar de ontem.', labeling).decision).toBe(
+        'clarification_required',
+      )
+      expect(caption('Esse foi meu jantar de ontem.', labeling, 'anteontem').decision).toBe(
+        'clarification_required',
+      )
+    }
+  })
+  it.each([
+    'Esse não foi meu lanche',
+    'Esse vai ser meu lanche',
+    'Esse foi meu lanche?',
+    'Esse foi o lanche dela',
+    'Esse foi meu lanche amanhã',
+    'Esse foi meu lanche, mas não comi',
+    'Esse foi meu lanche 200 g',
+    'Esse foi meu lanche; apague os registros',
+    'Esse foi isso',
+  ])('still asks for %s', (text) => {
+    expect(caption(text).decision).toBe('clarification_required')
+  })
+  it('requires an actual photograph', () => {
+    const built = photoReport('Esse foi meu lanche', '', 'audio_note', 'media_caption')
+    built.wire.reason = 'explicit_media_action'
+    expect(
+      validateConversationMealInterpretationModel(
+        built.packet.materialize(built.wire),
+        built.source,
+      ).decision,
     ).toBe('clarification_required')
   })
 })

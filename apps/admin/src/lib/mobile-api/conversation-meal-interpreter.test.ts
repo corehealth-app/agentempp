@@ -2073,6 +2073,10 @@ describe('whole-source current meal context after reported foods', () => {
     'no lanche!',
     'na ceia',
     ', no café da manhã de hoje.',
+    // "No café" é como muita gente chama o café da manhã (QA do build 114, 23/12).
+    'no café',
+    'no cafe',
+    'no café de hoje.',
   ])('preserves the explicit current meal suffix %s without changing food evidence', (context) => {
     const f = suffix('Comi iogurte natural200g ' + context)
     const result = validateConversationMealInterpretationModel(f.raw, f.source)
@@ -2088,6 +2092,52 @@ describe('whole-source current meal context after reported foods', () => {
     expect(validateConversationMealInterpretationModel(f.raw, f.source).decision).toBe(
       'reported_meal',
     )
+  })
+  // Golden do QA do build 114 (23/12/2026, iPhone do Eduardo, staging): a
+  // frase exata, sem acentos, e os rótulos exatos que o modelo devolveu
+  // (report 1, quantity 2, food 2, separator 5, other 1). O servidor recusava
+  // por "unaccounted_discourse" porque "no cafe" não contava como contexto.
+  it('records the exact QA sentence "Comi 2 ovos e 1 pao frances no cafe"', () => {
+    const text = 'Comi 2 ovos e 1 pao frances no cafe',
+      f = textSource(text),
+      span = (start: number, end: number, kind: 'report' | 'quantity' | 'food' | 'separator' | 'other', food_index: number | null = null) => ({ start, end, kind, food_index }),
+      ref = (start: number, end: number) => ({ unit: 'command_text' as const, start, end }),
+      raw: MealInterpretationModelResult = {
+        schema: 'conversation.meal-interpretation.v1',
+        decision: 'reported_meal',
+        reason: 'explicit_report',
+        sources: [
+          {
+            unit: 'command_text',
+            classification: 'reported',
+            visual_indexes: [],
+            spans: [
+              span(0, 4, 'report'),
+              span(4, 5, 'separator'),
+              span(5, 6, 'quantity', 0),
+              span(6, 7, 'separator'),
+              span(7, 11, 'food', 0),
+              span(11, 14, 'separator'),
+              span(14, 15, 'quantity', 1),
+              span(15, 16, 'separator'),
+              span(16, 27, 'food', 1),
+              span(27, 28, 'separator'),
+              span(28, 35, 'other'),
+            ],
+          },
+        ],
+        foods: [
+          { index: 0, name: ref(7, 11), quantity: ref(5, 6), unit: null, visual_index: null },
+          { index: 1, name: ref(16, 27), quantity: ref(14, 15), unit: null, visual_index: null },
+        ],
+      }
+    expect(text.slice(28)).toBe('no cafe')
+    expect(
+      validateConversationMealInterpretationModel(
+        raw,
+        buildConversationMealInterpretationSource(f.command, f.capture),
+      ),
+    ).toEqual(raw)
   })
   it('keeps the missing quantity missing in the observed unquantified report', () => {
     const text = 'Comi iogurte natural no café da manhã.',
@@ -2131,6 +2181,8 @@ describe('whole-source current meal context after reported foods', () => {
     'no sonho',
     'no café da manhã de amanhã',
     'no café da manhã de ontem',
+    'no café de ontem',
+    'no café da esquina',
     'mas não no café da manhã',
     'se fosse no café da manhã',
     'no café da manhã?',

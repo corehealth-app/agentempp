@@ -123,7 +123,13 @@ struct FlowConversationCaptureView: View {
     .fullScreenCover(item: $cameraID) { value in
       MealCameraCover(camera: capability.camera, presentation: value.id) { data in
         cameraID = nil
-        if let data { stage { try $0.stagePhoto(data, channel: .camera) } }
+        if let data {
+          stage { try $0.stagePhoto(data, channel: .camera) }
+        } else if presentation.choice == .camera, !preparing {
+          // Cancelar a câmera volta à conversa: a folha só existia para ela
+          // (QA do build 114, 23/12: "Anexar ao Flow" ficava aberta e vazia).
+          dismiss()
+        }
       }
     }
     .onDisappear {

@@ -406,6 +406,10 @@ final class MealCaptureUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Permissão negada. Autorize o acesso nos Ajustes do iPhone."].exists)
         XCTAssertFalse(element("conversation.turn.reply", app: app).exists, "Cancelling sends nothing")
         XCTAssertEqual(app.alerts.count, 0)
+        // QA do build 114 (23/12): cancelar volta à conversa, sem deixar a
+        // folha "Anexar ao Flow" aberta e vazia.
+        XCTAssertTrue(app.staticTexts["Anexar ao Flow"].waitForNonExistence(timeout: 5), "The empty capture sheet closes")
+        XCTAssertTrue(app.conversationComposer.waitForExistence(timeout: 5))
     }
 
     /// Design 22/12: the meal sheet no longer has a "Foto" entry that opens

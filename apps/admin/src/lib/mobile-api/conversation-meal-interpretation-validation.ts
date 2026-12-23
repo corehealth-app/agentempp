@@ -314,7 +314,7 @@ function reportMarker(text: string, day?: ReportedMealDay): boolean {
     v = v
       .replace(new RegExp(`^${day},? `, 'u'), '')
       .replace(
-        new RegExp(`^(?:no (?:cafe da manha|almoco|jantar|lanche)|na ceia) de ${day},? `, 'u'),
+        new RegExp(`^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia) de ${day},? `, 'u'),
         '',
       )
   }
@@ -322,7 +322,7 @@ function reportMarker(text: string, day?: ReportedMealDay): boolean {
   // establish consumption without the existing explicit predicate, assign a
   // meal slot/date, or permit any other source text to be omitted. The optional
   // current-day adjunct is still part of the same wholly observed report span.
-  return /^(?:no (?:cafe da manha|almoco|jantar)(?: de hoje)?,? )?(?:(?:hoje|agora) )?(?:(?:eu )?(?:comi|bebi|tomei|almocei|jantei|lanchei|ceei|consumi|ingeri)|(?:eu )?acabei de (?:comer|beber|tomar|almocar|jantar|lanchar|cear)|i (?:just )?(?:ate|drank)|i have (?:eaten|drunk))(?: (?:hoje|agora))?$/u.test(
+  return /^(?:no (?:cafe(?: da manha)?|almoco|jantar)(?: de hoje)?,? )?(?:(?:hoje|agora) )?(?:(?:eu )?(?:comi|bebi|tomei|almocei|jantei|lanchei|ceei|consumi|ingeri)|(?:eu )?acabei de (?:comer|beber|tomar|almocar|jantar|lanchar|cear)|i (?:just )?(?:ate|drank)|i have (?:eaten|drunk))(?: (?:hoje|agora))?$/u.test(
     v,
   )
 }
@@ -350,12 +350,12 @@ function leadingMealContextEnd(
   // prefix. The following report span must independently contain the genuine
   // consumption predicate; negations, quotes and other clauses remain refused.
   const prefix = plain(text.slice(0, report.start))
-  return /^(?:no (?:cafe da manha|almoco|jantar|lanche)|na ceia)(?: de hoje)?,?(?: eu)?$/u.test(
+  return /^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia)(?: de hoje)?,?(?: eu)?$/u.test(
     prefix,
   ) ||
     (day &&
       new RegExp(
-        `^(?:(?:no (?:cafe da manha|almoco|jantar|lanche)|na ceia) de )?${day},?(?: eu)?$`,
+        `^(?:(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia) de )?${day},?(?: eu)?$`,
         'u',
       ).test(prefix))
     ? report.start
@@ -388,9 +388,9 @@ function trailingMealContextStart(
     .replace(/^[,;\s]+/u, '')
     .replace(/[.!]+$/u, '')
     .trim()
-  return /^(?:no (?:cafe da manha|almoco|jantar|lanche)|na ceia)(?: de hoje)?$/u.test(context) ||
+  return /^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia)(?: de hoje)?$/u.test(context) ||
     (day &&
-      new RegExp(`^(?:no (?:cafe da manha|almoco|jantar|lanche)|na ceia) de ${day}$`, 'u').test(
+      new RegExp(`^(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia) de ${day}$`, 'u').test(
         context,
       ))
     ? first.start

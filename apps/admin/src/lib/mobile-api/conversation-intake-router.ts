@@ -450,11 +450,11 @@ function reportedEarlierMealDay(
     if (!days.size) continue
     if (days.size !== 1) return null
     const opening =
-      /^(?:(?:no (?:cafe da manha|almoco|jantar|lanche)|na ceia) de )?(ontem|anteontem),?\s+(?:eu\s+)?(?:comi|bebi|tomei|almocei|jantei|lanchei|ceei)\b/u.exec(
+      /^(?:(?:no (?:cafe(?: da manha)?|almoco|jantar|lanche)|na ceia) de )?(ontem|anteontem),?\s+(?:eu\s+)?(?:comi|bebi|tomei|almocei|jantei|lanchei|ceei)\b/u.exec(
         text,
       )
     const meal =
-      /\b(?:cafe da manha|almoco|jantar|lanche|ceia|refeicao)\s+de\s+(ontem|anteontem)[.!]?$/u.exec(
+      /\b(?:no cafe|cafe da manha|almoco|jantar|lanche|ceia|refeicao)\s+de\s+(ontem|anteontem)[.!]?$/u.exec(
         text,
       )
     const described =

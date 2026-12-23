@@ -133,6 +133,9 @@ function mediaSource(
 describe('neutral provider routing without performed or nutrition authority', () => {
   it.each([
     source('Comi 100 g de banana no jantar de ontem.'),
+    // "No café" = café da manhã (QA do build 114, 23/12).
+    source('Comi 2 ovos e 1 pão francês no café de ontem.'),
+    source('No café de ontem comi 2 ovos.'),
     mediaSource('audio_note', { text: 'Ontem eu jantei arroz.' }, null, null),
     mediaSource(
       'meal_photo',
@@ -152,6 +155,8 @@ describe('neutral provider routing without performed or nutrition authority', ()
 
   it.each([
     'Comi arroz que preparei ontem.',
+    // O café (bebida) de ontem não é a refeição de ontem.
+    'Tomei café de ontem.',
     'Não comi arroz no jantar de ontem.',
     'Comi no jantar de ontem e no café da manhã de hoje.',
     'Ontem comi no jantar de anteontem.',

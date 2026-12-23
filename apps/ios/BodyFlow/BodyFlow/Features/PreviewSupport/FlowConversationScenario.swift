@@ -31,6 +31,9 @@ enum FlowConversationScenario: String, CaseIterable, Sendable {
   case entregaIncerta = "entrega-incerta"
   /// Photo or audio: the upload succeeds and the report stays in analysis.
   case foto
+  /// "bebi 500 ml de água" / "pesei 82,4": the Flow proposes, nothing is
+  /// saved until Salvar, which answers from the stand-in native routes.
+  case medida
 
   static let argumentPrefix = "--ui-testing-flow-conversation="
   static let delayPrefix = "--ui-testing-flow-conversation-delay="
@@ -136,15 +139,21 @@ final class FlowConversationScenarioLaunch {
   private let delay: Duration?
   private let automaticSend: String?
 
-  /// Demo mode with the conversational navigation only; otherwise nothing.
+  /// Demo mode only, with the conversational navigation or with the five
+  /// tabs opened on the Flow home (`--ui-testing-flow-home`, the navigation
+  /// every account has since the design of 22/12); otherwise nothing.
   init(arguments: [String] = ProcessInfo.processInfo.arguments, mode: AppRuntimeMode) {
     let requested =
-      mode == .demo && arguments.contains(AppNavigationLayout.previewArgument)
+      mode == .demo
+        && (arguments.contains(AppNavigationLayout.previewArgument)
+          || arguments.contains(Self.flowHomeArgument))
       ? FlowConversationScenario.resolve(arguments: arguments) : nil
     scenario = requested
     delay = FlowConversationScenario.delay(arguments: arguments)
     automaticSend = FlowConversationScenario.automaticSend(arguments: arguments)
   }
+
+  static let flowHomeArgument = "--ui-testing-flow-home"
 
   var isOpening: Bool { scenario != nil && host == nil && failure == nil }
 

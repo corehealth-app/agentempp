@@ -41,13 +41,26 @@ struct PlanPresentationTests {
         #expect(custom.trainingFields.first?.value == "Personalizado")
         #expect(custom.nutritionSections.first?.fields.first?.value == "Dieta")
 
-        // Values outside the documented enums are official server data and
-        // stay visible as received.
-        let unknown = PlanPresentation(
+        // Design of 22/12 (decision 5): the codes the server already sends
+        // beyond the enums are translated too, never shown raw.
+        let sent = PlanPresentation(
             snapshot: snapshot(planType: "strength", prescriptionType: "macro_targets")
         )
-        #expect(unknown.trainingFields.first?.value == "strength")
-        #expect(unknown.nutritionSections.first?.fields.first?.value == "macro_targets")
+        #expect(sent.trainingFields.first?.value == "Treino de força")
+        #expect(sent.nutritionSections.first?.fields.first?.value == "Metas de macros")
+        let sentEnglish = PlanPresentation(
+            snapshot: snapshot(planType: "strength", prescriptionType: "macro_targets"),
+            language: .englishUnitedStates
+        )
+        #expect(sentEnglish.trainingFields.first?.value == "Strength training")
+        #expect(sentEnglish.nutritionSections.first?.fields.first?.value == "Macro targets")
+
+        // Any other value is official server data and stays as received.
+        let unknown = PlanPresentation(
+            snapshot: snapshot(planType: "mobility", prescriptionType: "calorie_cycle")
+        )
+        #expect(unknown.trainingFields.first?.value == "mobility")
+        #expect(unknown.nutritionSections.first?.fields.first?.value == "calorie_cycle")
     }
 
     @Test("presentation contains each approved training and nutrition metadata field")
@@ -59,7 +72,7 @@ struct PlanPresentationTests {
             "Gerado em", "Válido até", "Versão", "Observações",
         ])
         #expect(presentation.trainingFields.map(\.value) == [
-            "strength", "4", "Halteres e banco", "20/07/2026",
+            "Treino de força", "4", "Halteres e banco", "20/07/2026",
             "19/08/2026", "3", "Progressão semanal",
         ])
         #expect(presentation.nutritionSections[0].fields.map(\.title) == [
@@ -79,7 +92,7 @@ struct PlanPresentationTests {
             "Generated on", "Valid until", "Version", "Notes",
         ])
         #expect(presentation.trainingFields.map(\.value) == [
-            "strength", "4", "Halteres e banco", "07/20/2026",
+            "Strength training", "4", "Halteres e banco", "07/20/2026",
             "08/19/2026", "3", "Progressão semanal",
         ])
         #expect(presentation.nutritionSections[0].title == "Nutrition prescription")

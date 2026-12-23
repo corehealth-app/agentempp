@@ -11,19 +11,23 @@ struct FlowWaitingBubble: View {
         ZStack(alignment: .leading) {
             Color.clear.frame(height: 0).accessibilityHidden(true)
             if gate.isVisible {
-                HStack(spacing: BodyFlowSpacing.sm) {
-                    FlowLoaderMotion()
-                    Text(verbatim: label)
-                        .font(BodyFlowTypography.supporting)
-                        .foregroundStyle(BodyFlowColor.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .bottom, spacing: BodyFlowSpacing.xs) {
+                    FlowHomeAvatar(diameter: 26)
+                    HStack(spacing: BodyFlowSpacing.sm) {
+                        FlowLoaderMotion()
+                        Text(verbatim: label)
+                            .font(BodyFlowTypography.supporting)
+                            .foregroundStyle(BodyFlowColor.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, BodyFlowSpacing.sm)
+                    .padding(.vertical, BodyFlowSpacing.xs)
+                    .background(
+                        BodyFlowColor.color(.surfaceElevated),
+                        in: FlowBubbleShape.shape(tailOnTrailing: false))
+                    .accessibilityIdentifier(identifier)
                 }
-                .padding(.horizontal, BodyFlowSpacing.sm)
-                .padding(.vertical, BodyFlowSpacing.xs)
-                .background(
-                    BodyFlowColor.surface, in: FlowBubbleShape.shape(tailOnTrailing: false))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier(identifier)
                 .transition(BodyFlowMotion.stateTransition(reduceMotion: reduceMotion))
             }
         }

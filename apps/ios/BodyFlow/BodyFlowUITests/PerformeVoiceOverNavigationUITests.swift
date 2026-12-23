@@ -16,7 +16,7 @@ final class PerformeVoiceOverNavigationUITests: XCTestCase {
     private static let destinations: [Destination] = [
         .init(id: "tab.hoje", label: "Today", screen: "screen.hoje"),
         .init(id: "tab.plano", label: "Plan", screen: "screen.plano"),
-        .init(id: "tab.registrar", label: "Register", screen: "screen.registrar"),
+        .init(id: "tab.registrar", label: "Flow", screen: "screen.registrar"),
         .init(id: "tab.progresso", label: "Progress", screen: "screen.progresso"),
         .init(id: "tab.perfil", label: "Profile", screen: "screen.perfil"),
     ]
@@ -34,7 +34,7 @@ final class PerformeVoiceOverNavigationUITests: XCTestCase {
         // The app uses English labels while the service announces roles in
         // Portuguese. This is the complete five-button excerpt from the RED.
         let transcript = [
-            "selecionado Today Botão", "Plan Botão", "Register Botão",
+            "selecionado Today Botão", "Plan Botão", "Flow Botão",
             "Progress Botão", "Profile Botão",
         ]
         for (index, speech) in transcript.enumerated() {

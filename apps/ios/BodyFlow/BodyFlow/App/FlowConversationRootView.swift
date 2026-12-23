@@ -5,6 +5,8 @@ import SwiftUI
 struct FlowConversationRootView: View {
   let coordinator: FlowConversationShellCoordinator
   var mealReminder: FlowMealReminderModel? = nil
+  /// A ação tocada na home do Flow, entregue à conversa quando ela abre.
+  var initialAction: FlowHomeAction? = nil
   @Environment(\.locale) private var locale
   private var english: Bool { BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates }
   private var capture: FlowConversationCaptureCapability? {
@@ -13,7 +15,8 @@ struct FlowConversationRootView: View {
   var body: some View {
     Group {
       if let model = coordinator.model {
-        FlowConversationView(model: model, capture: capture, mealReminder: mealReminder)
+        FlowConversationView(
+          model: model, capture: capture, mealReminder: mealReminder, initialAction: initialAction)
       } else if coordinator.phase == .idle || coordinator.phase == .loading {
         FlowHistorySkeleton(
           label: english ? "Opening conversation…" : "Abrindo conversa…",

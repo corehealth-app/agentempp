@@ -818,19 +818,26 @@ final class BodyFlowPremiumRenderingTests: XCTestCase {
         XCTAssertTrue(offenders.isEmpty, "Status outside the shared component: \(offenders)")
     }
 
-    /// The Progress screen keeps its heading through the shared section
-    /// header and groups the received figures into the three approved
-    /// cards; the reference dates stay a quiet block, not a fourth card.
-    func testProgressCompositionUsesTheSharedHeadingAndThreeGroupedCards() throws {
+    /// The Progress screen follows Thiago's gamified layout (22/12): the
+    /// level card on the hero surface, the streak card, the medals card and
+    /// the numbers as tiles under the shared section header, with the
+    /// reference dates as a quiet block. Only server values: no missions
+    /// and no level thresholds. Every identifier keeps a real container.
+    func testProgressCompositionFollowsTheGamifiedLayout() throws {
         let source = try reviewedSource("BodyFlow/Features/Progress/ProgressComponents.swift")
-        XCTAssertTrue(source.contains("BodyFlowSectionHeader(copy(\"progress.title\"))"))
+        XCTAssertTrue(source.contains("ProgressHeroSurface {"), "The level card sits on the hero surface")
+        XCTAssertTrue(source.contains("ProgressLevelBadge(number: presentation.levelNumberText)"))
+        XCTAssertTrue(source.contains("ProgressFlameTile()"))
+        XCTAssertTrue(source.contains("ProgressMedalBadge(name: medal.text)"))
+        XCTAssertTrue(source.contains("BodyFlowSectionHeader(copy(\"progress.section.numbers\"), symbol: .trends)"))
         XCTAssertFalse(source.contains("progress.eyebrow"), "The eyebrow is gone")
-        XCTAssertEqual(occurrences(of: "BodyFlowCard(surface: .card)", in: source), 3)
+        XCTAssertFalse(source.contains("progress.missions"), "Missions are not shown: the server sends none")
+        XCTAssertTrue(source.contains("ProgressDisplayName.withoutMethodName(text)"), "Medal names are drawn without the method's name")
         for identifier in [
             "progress.body", "progress.measurements", "progress.consistency",
             "progress.summary", "progress.achievements", "progress.streak.restart",
             "progress.streak.resume-today", "progress.badges",
-            "progress.missions.unavailable", "progress.dates", "progress.received-values",
+            "progress.dates", "progress.received-values",
         ] {
             XCTAssertTrue(
                 source.contains(".accessibilityIdentifier(\"\(identifier)\")"),
@@ -838,6 +845,8 @@ final class BodyFlowPremiumRenderingTests: XCTestCase {
             )
         }
         XCTAssertTrue(source.contains(".accessibilityIdentifier(\"progress.medal.\\(medal.id.offset)\")"))
+        let root = try reviewedSource("BodyFlow/Features/Progress/ProgressRootView.swift")
+        XCTAssertFalse(root.contains("ProgressHighlights("), "The level card replaces the highlight chips")
     }
 
     /// I6 (Auth, Onboarding, AppRootView) names its glyphs through the
@@ -967,14 +976,16 @@ final class BodyFlowPremiumRenderingTests: XCTestCase {
         )
     }
 
-    /// The authenticated shell hands the Register tab its real availability
-    /// and the Profile tab the signed-in account, so a build on a real
-    /// backend never shows the local demonstration copy.
+    /// The authenticated shell hands the centre tab its real content and the
+    /// Profile tab the signed-in account, so a build on a real backend never
+    /// shows the local demonstration copy. Design of 22/12: the centre tab is
+    /// the Flow home (it opens the conversation; it carries no demonstration
+    /// copy), so the shell no longer hosts `RegisterRootView` there.
     func testShellPassesCapabilityTruthToRegisterAndProfile() throws {
         var offenders: [String] = []
         let shell = try reviewedSource("BodyFlow/App/AppShellView.swift")
         if shell.contains("RegisterRootView()") { offenders.append("AppShellView: RegisterRootView() without a state") }
-        if !shell.contains("isRegistrationAvailable") { offenders.append("AppShellView: registration availability not read") }
+        if !shell.contains("FlowHomeView(") { offenders.append("AppShellView: centre tab is not the Flow home") }
         if !shell.contains("accountEmail:") { offenders.append("AppShellView: account e-mail not handed to Profile") }
         let profile = try reviewedSource("BodyFlow/Features/Profile/ProfileRootView.swift")
         if !profile.contains("accountEmail") { offenders.append("ProfileRootView: no accountEmail") }

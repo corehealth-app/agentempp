@@ -4,6 +4,7 @@ import SwiftUI
 struct ProfileRootView: View {
     @Environment(\.appDependencies) private var dependencies
     @Environment(\.locale) private var locale
+    @Environment(\.bodyFlowReduceMotion) private var reduceMotion
 
     let userID: String
     /// The signed-in account on a real backend; nil keeps the fixture
@@ -28,6 +29,11 @@ struct ProfileRootView: View {
     private let overview: ProfileOverview?
     /// Absent in previews and unit renders; the appearance row is then hidden.
     @Environment(BodyFlowAppearanceStore.self) private var appearance: BodyFlowAppearanceStore?
+    /// The shell's progress, shared with the Progress tab: the Profile
+    /// shows its level, streak and medals and never asks for them again.
+    private let progress: ProgressViewModel?
+    /// Toque no resumo leva à aba Progresso, quando o shell sabe trocar de aba.
+    private let openProgress: (@MainActor () -> Void)?
 
     @State private var selectedPersona: CoachPersona?
     @State private var personaEditor: CoachPersonaEditorModel?
@@ -36,6 +42,12 @@ struct ProfileRootView: View {
     @State private var loadController = ProfilePersonaLoadController()
     @State private var isConfirmingSignOut = false
     @State private var isSigningOut = false
+    /// The one-tap choice of a style card: saved through the same editor
+    /// model as the sheet, so persistence, telemetry and errors match.
+    @State private var inlinePersonaEditor: CoachPersonaEditorModel?
+    @State private var inlinePersonaError: AppPresentationError?
+    @State private var savedPersonaCount = 0
+    @State private var showsSavedToast = false
 
     init(
         userID: String = "fixture-user",
@@ -49,6 +61,8 @@ struct ProfileRootView: View {
         showTutorial: (@MainActor () -> Void)? = nil,
         showsCurrentObjective: Bool = false,
         showsBilling: Bool = false,
+        progress: ProgressViewModel? = nil,
+        openProgress: (@MainActor () -> Void)? = nil,
         signOut: (@MainActor () async -> Void)? = nil,
         overview: ProfileOverview? = nil
     ) {
@@ -65,6 +79,8 @@ struct ProfileRootView: View {
         self.showsCurrentObjective = showsCurrentObjective
         self.showsBilling = showsBilling
         self.overview = overview
+        self.progress = progress
+        self.openProgress = openProgress
         _selectedPersona = State(initialValue: nil)
         _personaEditor = State(initialValue: nil)
     }
@@ -95,8 +111,27 @@ struct ProfileRootView: View {
             guard let overview else { return }
             await overview.loadProfile()
         }
+        .task {
+            // Normally loaded with the session; only an idle model is asked.
+            if let progress, progress.state == .idle { await progress.load() }
+        }
         .sheet(item: $personaEditor) { editor in
             CoachPersonaPickerView(model: editor)
+        }
+        .overlay(alignment: .bottom) {
+            if showsSavedToast {
+                savedToast
+                    .padding(.bottom, BodyFlowSpacing.lg)
+                    .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 20)))
+            }
+        }
+        .bodyFlowResultFeedback({ $0 > 0 ? .success : nil }, trigger: savedPersonaCount)
+        .task(id: savedPersonaCount) {
+            guard savedPersonaCount > 0 else { return }
+            withAnimation(BodyFlowMotion.animation(.tap, reduceMotion: reduceMotion)) { showsSavedToast = true }
+            try? await Task.sleep(for: .milliseconds(1600))
+            guard !Task.isCancelled else { return }
+            withAnimation(BodyFlowMotion.animation(.content, reduceMotion: reduceMotion)) { showsSavedToast = false }
         }
         .onDisappear {
             loadController.invalidate()
@@ -106,6 +141,8 @@ struct ProfileRootView: View {
     private var loadedContent: some View {
         List {
             if let overview {
+                // The four-tab navigation's header and the entries that moved
+                // in from the former "Mais" menu.
                 Section {
                     ProfileHeaderCard(
                         presentation: ProfileHeaderPresentation(
@@ -129,62 +166,66 @@ struct ProfileRootView: View {
                     .bodyFlowListRow()
                 }
             } else {
+                // Who you are, with the journey summary.
                 Section {
-                    identityRow
-                        .frame(
-                            maxWidth: .infinity,
-                            minHeight: BodyFlowSpacing.minimumTapTarget,
-                            alignment: .leading
-                        )
-                } header: {
-                    Text(copy("profile.identity.section"))
-                        .foregroundStyle(BodyFlowColor.primaryText)
+                    identityHeader
+                        .padding(.top, BodyFlowSpacing.xs)
+                        .padding(.bottom, BodyFlowSpacing.xxs)
+                        .bodyFlowListBareRow()
+                }
+            }
+
+            if let summary = progressSummary {
+                Section {
+                    if let openProgress {
+                        Button(action: openProgress) {
+                            ProfileSummaryRow(summary: summary)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.bodyFlowRow)
+                        .accessibilityHint(Text(verbatim: "Abre o Progresso"))
+                        .accessibilityIdentifier("profile.progress-summary")
+                    } else {
+                        ProfileSummaryRow(summary: summary)
+                            .accessibilityIdentifier("profile.progress-summary")
+                    }
                 }
                 .bodyFlowListRow()
             }
 
+            // Flow's style: the three options in view, one tap to choose.
             Section {
-                Button {
-                    personaEditor = CoachPersonaEditorModel(
-                        userID: userID,
-                        repository: dependencies.coachPersona,
-                        telemetry: dependencies.telemetry,
-                        serverOptions: serverOptions ?? [],
-                        initialSelected: selectedPersona,
-                        initialPersisted: selectedPersona,
-                        initialOperationState: .idle,
-                        onPersistedPersonaChanged: {
-                            invalidationCenter.record(.coachPersonaChanged)
-                        }
-                    )
-                } label: {
-                    FeatureActionLabel(
-                        title: copy("profile.persona.title"),
-                        detail: personaDisplayName,
-                        systemImage: BodyFlowSymbol.flow.systemName,
-                        tint: overview == nil ? nil : .brandPrimary
-                    )
-                }
-                .buttonStyle(.bodyFlowRow)
-                .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
-                .accessibilityIdentifier("profile.coach-persona")
+                personaBlock
+                    .bodyFlowListBareRow()
+            }
 
-                if let localReminders {
-                    NavigationLink(value: AppRoute.localReminders) {
-                        FeatureActionLabel(
-                            title: copy("profile.reminders.title"),
-                            detail: LocalReminderPresentation.summary(
-                                localReminders.status,
-                                language: BodyFlowPresentationLanguage.resolve(locale)
-                            ),
-                            systemImage: BodyFlowSymbol.reminders.systemName,
-                            // The list row already draws its own chevron.
-                            showsDisclosureIndicator: false,
-                            tint: overview == nil ? nil : .blockVivid
+            Section {
+                if showsCurrentObjective {
+                    NavigationLink(value: AppRoute.currentObjective) {
+                        ProfileSettingLabel(
+                            title: copy("current-objective.title"),
+                            detail: copy("profile.current-objective.detail"),
+                            symbol: .protocolDocument,
+                            tint: BodyFlowColor.color(.brandPrimary)
                         )
                     }
                     .buttonStyle(.bodyFlowRow)
-                    .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
+                    .accessibilityIdentifier("profile.current-objective")
+                }
+
+                if let localReminders {
+                    NavigationLink(value: AppRoute.localReminders) {
+                        ProfileSettingLabel(
+                            title: copy("profile.reminders.title"),
+                            value: LocalReminderPresentation.summary(
+                                localReminders.status,
+                                language: BodyFlowPresentationLanguage.resolve(locale)
+                            ),
+                            symbol: .reminders,
+                            tint: BodyFlowColor.color(.accentCoral)
+                        )
+                    }
+                    .buttonStyle(.bodyFlowRow)
                     .accessibilityIdentifier("profile.reminders")
                 }
 
@@ -198,11 +239,12 @@ struct ProfileRootView: View {
                 // Demonstration-only rows: a real account has no local
                 // notification fixture or demo preferences destination.
                 if accountEmail == nil {
-                    FixtureMetricRow(
+                    ProfileSettingLabel(
                         title: copy("profile.fixture.notifications"),
-                        value: fixture.notifications
+                        value: fixture.notifications,
+                        symbol: .reminders,
+                        tint: BodyFlowColor.color(.accentCoral)
                     )
-                    .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
 
                     NavigationLink(
                         value: AppRoute.detail(
@@ -210,18 +252,28 @@ struct ProfileRootView: View {
                             id: "profile-preferences"
                         )
                     ) {
-                        FeatureActionLabel(
+                        ProfileSettingLabel(
                             title: copy("profile.preferences.action"),
                             detail: copy("profile.preferences.demo-detail"),
-                            systemImage: BodyFlowSymbol.preferences.systemName,
-                            showsDisclosureIndicator: false
+                            symbol: .preferences,
+                            tint: BodyFlowColor.secondaryText
                         )
                     }
                     .accessibilityIdentifier("profile.detail")
                 }
-            } header: {
-                Text(copy("profile.preferences.section"))
-                    .foregroundStyle(BodyFlowColor.primaryText)
+
+                if showsBilling {
+                    NavigationLink(value: AppRoute.billingPlans) {
+                        ProfileSettingLabel(
+                            title: copy("billing.title"),
+                            detail: copy("billing.profile-detail"),
+                            symbol: .subscription,
+                            tint: BodyFlowColor.color(.achievement)
+                        )
+                    }
+                    .buttonStyle(.bodyFlowRow)
+                    .accessibilityIdentifier("profile.billing")
+                }
             }
             .bodyFlowListRow()
 
@@ -230,48 +282,16 @@ struct ProfileRootView: View {
                     Button {
                         showTutorial()
                     } label: {
-                        FeatureActionLabel(
+                        ProfileSettingLabel(
                             title: copy("profile.tutorial.title"),
                             detail: copy("profile.tutorial.detail"),
-                            systemImage: BodyFlowSymbol.info.systemName,
-                            showsDisclosureIndicator: false
+                            symbol: .info,
+                            tint: BodyFlowDomain.hydration.fill,
+                            showsChevron: true
                         )
                     }
                     .buttonStyle(.bodyFlowRow)
-                    .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
                     .accessibilityIdentifier("profile.tutorial")
-                }
-                .bodyFlowListRow()
-            }
-
-            if showsBilling {
-                Section {
-                    NavigationLink(value: AppRoute.billingPlans) {
-                        FeatureActionLabel(title: copy("billing.title"), detail: copy("billing.profile-detail"),
-                            systemImage: BodyFlowSymbol.subscription.systemName, showsDisclosureIndicator: false,
-                            tint: overview == nil ? nil : .achievement)
-                    }
-                    .buttonStyle(.bodyFlowRow)
-                    .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
-                    .accessibilityIdentifier("profile.billing")
-                }
-                .bodyFlowListRow()
-            }
-
-            if showsCurrentObjective {
-                Section {
-                    NavigationLink(value: AppRoute.currentObjective) {
-                        FeatureActionLabel(
-                            title: copy("current-objective.title"),
-                            detail: copy("profile.current-objective.detail"),
-                            systemImage: BodyFlowSymbol.protocolDocument.systemName,
-                            showsDisclosureIndicator: false,
-                            tint: overview == nil ? nil : .progressVivid
-                        )
-                    }
-                    .buttonStyle(.bodyFlowRow)
-                    .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
-                    .accessibilityIdentifier("profile.current-objective")
                 }
                 .bodyFlowListRow()
             }
@@ -281,8 +301,12 @@ struct ProfileRootView: View {
                     Button(role: .destructive) {
                         isConfirmingSignOut = true
                     } label: {
-                        Text(copy("profile.account.sign-out"))
-                            .frame(maxWidth: .infinity)
+                        Label {
+                            Text(copy("profile.account.sign-out"))
+                        } icon: {
+                            Image(symbol: .signOut).accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(BodyFlowButtonStyle(role: .destructive))
                     .disabled(isSigningOut)
@@ -300,39 +324,204 @@ struct ProfileRootView: View {
                             }
                         }
                     }
+                    .bodyFlowListBareRow()
                 } header: {
                     Text(copy("profile.account.section"))
-                        .foregroundStyle(BodyFlowColor.primaryText)
+                        .font(.footnote)
+                        .foregroundStyle(BodyFlowColor.secondaryText)
                 }
-                .bodyFlowListRow()
+            }
+
+            Section {
+                Text(verbatim: BrandIdentity.productName)
+                    .font(BodyFlowTypography.caption)
+                    .foregroundStyle(BodyFlowColor.color(.textTertiary))
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, BodyFlowSpacing.md)
+                    .bodyFlowListBareRow()
+                    .accessibilityHidden(true)
             }
         }
+        .listSectionSpacing(BodyFlowSpacing.md)
         .bodyFlowList()
     }
 
-    /// Identity as one row: the person glyph inline with the title, the
-    /// provenance line under it. One structure for every Dynamic Type size
-    /// (the automated audit reads the title across sizes, and a layout
-    /// switch at the accessibility boundary registers as a font-size
-    /// discontinuity) and the same width the section had before, so the
-    /// persona row below stays within tap reach at AXXXL.
-    private var identityRow: some View {
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-            Label(verbatim: accountEmail ?? fixture.title, symbol: .person)
-                .font(BodyFlowTypography.headline)
-                .foregroundStyle(BodyFlowColor.primaryText)
+    /// The avatar with the official level, the name (or the signed-in
+    /// e-mail) and where the data comes from, centered.
+    private var identityHeader: some View {
+        VStack(spacing: BodyFlowSpacing.xxs) {
+            ProfileAvatar(
+                initials: ProfileIdentityPresentation.initials(for: identityTitle),
+                level: progressSummary?.levelText
+            )
+            .padding(.bottom, BodyFlowSpacing.sm - BodyFlowSpacing.xxs)
 
-            identityDisclosure
+            Text(verbatim: identityTitle)
+                .font(BodyFlowTypography.screenTitle)
+                .foregroundStyle(BodyFlowColor.primaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: BodyFlowSpacing.xs - 2) {
+                Circle()
+                    .fill(BodyFlowColor.color(accountEmail == nil ? .feedbackWarning : .feedbackPositive))
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                identityDisclosure
+            }
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var identityTitle: String {
+        accountEmail ?? fixture.title
     }
 
     private var identityDisclosure: some View {
         Text(copy(accountEmail == nil
             ? "profile.fixture.disclosure"
             : "profile.identity.account-disclosure"))
-            .font(BodyFlowTypography.callout)
+            .font(.footnote)
             .foregroundStyle(BodyFlowColor.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The title opens the full picker (the long explanation of each style
+    /// and its retry); the cards below choose with one tap. Without the
+    /// server's three options only the title shows, with the state.
+    private var personaBlock: some View {
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
+            Button {
+                openPersonaEditor()
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: BodyFlowSpacing.xs) {
+                    Text(copy("profile.persona.title"))
+                        .font(BodyFlowTypography.headline.weight(.bold))
+                        .foregroundStyle(BodyFlowColor.primaryText)
+                    Spacer(minLength: BodyFlowSpacing.xs)
+                    Text(verbatim: personaOptions == nil ? personaDisplayName : designCopy.personaHint)
+                        .font(.footnote)
+                        .foregroundStyle(BodyFlowColor.secondaryText)
+                        .multilineTextAlignment(.trailing)
+                    Image(symbol: .chevron)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BodyFlowColor.color(.textTertiary))
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: BodyFlowSpacing.minimumTapTarget)
+                .padding(.horizontal, BodyFlowSpacing.xxs)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.bodyFlowRow)
+            .accessibilityValue(personaDisplayName)
+            .accessibilityIdentifier("profile.coach-persona")
+
+            if let options = personaOptions {
+                HStack(alignment: .top, spacing: BodyFlowSpacing.xs) {
+                    ForEach(options) { option in
+                        ProfilePersonaCard(
+                            option: option,
+                            isSelected: option.persona == (inlinePersonaEditor?.selected ?? selectedPersona),
+                            isEnabled: inlinePersonaEditor == nil
+                        ) {
+                            choosePersona(option.persona)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                Group {
+                    if let inlinePersonaError {
+                        AuthFieldMessage(error: inlinePersonaError)
+                    } else if inlinePersonaEditor != nil {
+                        Text(verbatim: designCopy.personaSaving)
+                    } else if let name = selectedPersonaName(in: options) {
+                        Text(designCopy.personaChosen(name))
+                    } else {
+                        Text(verbatim: designCopy.personaChoose)
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(BodyFlowColor.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, BodyFlowSpacing.xxs)
+                // The grouped list still rounds this bare row's corners:
+                // keep the line clear of the bottom-leading curve.
+                .padding(.bottom, BodyFlowSpacing.sm)
+            }
+        }
+    }
+
+    private var savedToast: some View {
+        Label {
+            Text(verbatim: designCopy.personaSaved)
+        } icon: {
+            Image(symbol: .confirm).accessibilityHidden(true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(BodyFlowColor.color(.backgroundPrimary))
+        .padding(.horizontal, BodyFlowSpacing.md)
+        .padding(.vertical, BodyFlowSpacing.sm - 2)
+        .background(BodyFlowColor.primaryText, in: Capsule())
+        .accessibilityAddTraits(.isStaticText)
+    }
+
+    private var personaOptions: [CoachPersonaPickerOption]? {
+        guard hasLoadedPersona, let serverOptions else { return nil }
+        return CoachPersonaEditorModel.validatedPickerOptions(serverOptions)
+    }
+
+    private func selectedPersonaName(in options: [CoachPersonaPickerOption]) -> String? {
+        guard let selectedPersona else { return nil }
+        return options.first { $0.persona == selectedPersona }?.name
+    }
+
+    private var progressSummary: ProfileProgressSummary? {
+        guard let snapshot = progress?.state.presentation.value else { return nil }
+        return ProfileProgressSummary(snapshot: snapshot, language: language)
+    }
+
+    private var designCopy: ProfileDesignCopy {
+        ProfileDesignCopy(language: language)
+    }
+
+    private func makePersonaEditor() -> CoachPersonaEditorModel {
+        CoachPersonaEditorModel(
+            userID: userID,
+            repository: dependencies.coachPersona,
+            telemetry: dependencies.telemetry,
+            serverOptions: serverOptions ?? [],
+            initialSelected: selectedPersona,
+            initialPersisted: selectedPersona,
+            initialOperationState: .idle,
+            onPersistedPersonaChanged: {
+                invalidationCenter.record(.coachPersonaChanged)
+            }
+        )
+    }
+
+    private func openPersonaEditor() {
+        personaEditor = makePersonaEditor()
+    }
+
+    /// One tap saves the style, exactly as Save in the picker does.
+    private func choosePersona(_ persona: CoachPersona) {
+        guard inlinePersonaEditor == nil, persona != selectedPersona else { return }
+        let editor = makePersonaEditor()
+        editor.select(persona)
+        inlinePersonaError = nil
+        inlinePersonaEditor = editor
+        Task {
+            let saved = await editor.save()
+            if saved {
+                selectedPersona = persona
+                savedPersonaCount += 1
+            } else if case let .failed(error) = editor.operationState {
+                inlinePersonaError = error
+            }
+            inlinePersonaEditor = nil
+        }
     }
 
     private var personaDisplayName: String {

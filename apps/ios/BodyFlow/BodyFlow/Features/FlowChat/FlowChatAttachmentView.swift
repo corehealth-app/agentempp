@@ -48,18 +48,19 @@ struct FlowChatAttachmentView: View {
         .resizable()
         .scaledToFill()
         .frame(width: 218, height: 128)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: BodyFlowRadius.field, style: .continuous))
         .accessibilityLabel(
           sent ? (english ? "Photo sent" : "Foto enviada") : (english ? "Photo" : "Foto"))
     } else if preview?.kind == .audioNote {
       Label {
         Text(sent ? (english ? "Audio sent" : "Áudio enviado") : (english ? "Audio" : "Áudio"))
         if let duration = preview?.duration {
+          // The bubble's own foreground (white on the brand bubble), dimmed.
           Text(duration.formatted(.number.precision(.fractionLength(0))) + " s")
-            .foregroundStyle(BodyFlowColor.secondaryText)
+            .foregroundStyle(.secondary)
         }
       } icon: {
-        Image(systemName: "waveform").foregroundStyle(BodyFlowColor.accent)
+        Image(systemName: "waveform")
       }
     } else {
       Label(

@@ -67,6 +67,7 @@ function setup(
   content = JSON.stringify(decision),
   isDayClosed?: (ownerId: string, date: string) => Promise<boolean>,
   earlierMeals = false,
+  measurementProposals = false,
 ) {
   const complete = vi.fn<(_input: LLMCallParams) => Promise<LLMResult>>(async () => reply(content)),
     provider = { complete },
@@ -77,6 +78,8 @@ function setup(
       diagnostic,
       isDayClosed,
       earlierMeals,
+      undefined,
+      measurementProposals,
     )
   return { complete, provider, router, diagnostic }
 }
@@ -236,6 +239,40 @@ describe('neutral provider routing without performed or nutrition authority', ()
       reason: 'question',
     })
     expect(f.complete).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['bebi 500 ml de água', 'hydration_proposal'],
+    ['pesei 82,4 hoje', 'weight_proposal'],
+  ])('água e peso viram proposta sem IA quando o app os entende: %s', async (text, reason) => {
+    const f = setup(undefined, undefined, false, true)
+    expect(await f.router.route(source(text))).toEqual({
+      schema: 'conversation.intake-routing.v1',
+      kind: 'not_reported',
+      reason,
+    })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+  it('água falada também vira proposta', async () => {
+    const f = setup(undefined, undefined, false, true)
+    expect(
+      await f.router.route(mediaSource('audio_note', { text: 'Bebi 500 ml de água.' }, null, null)),
+    ).toMatchObject({ kind: 'not_reported', reason: 'hydration_proposal' })
+    expect(f.complete).not.toHaveBeenCalled()
+  })
+  it.each([
+    'bebi 500 ml de água',
+    'pesei 82,4 hoje',
+  ])('sem a capacidade, a frase segue o classificador de sempre: %s', async (text) => {
+    const f = setup(JSON.stringify({ ...decision, kind: 'not_reported', reason: 'conversation' }))
+    expect(await f.router.route(source(text))).toMatchObject({ reason: 'conversation' })
+    expect(f.complete).toHaveBeenCalledTimes(1)
+  })
+  it('frase de comida com água continua no classificador mesmo com a capacidade', async () => {
+    const f = setup(undefined, undefined, false, true)
+    expect(await f.router.route(source('comi 2 ovos e bebi 300 ml de água'))).toMatchObject({
+      kind: 'meal.report',
+    })
+    expect(f.complete).toHaveBeenCalledTimes(1)
   })
   it('handles the same standalone question when spoken', async () => {
     const f = setup()

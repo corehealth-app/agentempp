@@ -18,11 +18,19 @@ final class Prompt14ProgressUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2.450 XP"].exists)
         XCTAssertTrue(app.staticTexts["Nível 7"].exists)
         XCTAssertTrue(app.staticTexts["12 dias"].exists)
-        XCTAssertTrue(support.element("progress.medal.0", in: app).exists)
-        XCTAssertTrue(support.element("progress.medal.1", in: app).exists)
+        // Design 22/12: the server's repeated medal is shown once (the
+        // stored list is untouched); its single badge keeps the position of
+        // the first occurrence.
+        let medal = support.element("progress.medal.0", in: app)
+        XCTAssertTrue(medal.exists)
+        XCTAssertFalse(medal.label.isEmpty)
+        XCTAssertFalse(support.element("progress.medal.1", in: app).exists)
         XCTAssertEqual(
-            support.element("progress.medal.0", in: app).label,
-            support.element("progress.medal.1", in: app).label
+            app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier BEGINSWITH %@", "progress.medal.")
+            ).count,
+            1,
+            "A medal name repeated by the server is drawn once"
         )
         XCTAssertFalse(app.staticTexts["Próximo nível"].exists)
         support.captureEvidence(.progressGamification, of: app)
@@ -100,56 +108,76 @@ final class Prompt14ProgressUITests: XCTestCase {
         XCTAssertFalse(support.element("progress.summary", in: app).exists)
     }
 
-    /// Measurements and consistency share one card and the achievements
-    /// (streak restart, medals, missions) share another, while the official
-    /// summary keeps its own card. Every existing identifier keeps a real
-    /// container inside the group it belongs to.
+    /// Design 22/12: the level card (the official summary) leads, then the
+    /// streak card with its restart, the medals card and "Seus números"
+    /// with the measurements. There is no "Seu progresso" header and no
+    /// missions. Every existing identifier keeps a real container inside
+    /// the group it belongs to.
     @MainActor
     func testProgressGroupsMeasurementsAndAchievementsPreservingIdentifiers() {
         let support = Prompt14UITestSupport(testCase: self)
         let app = support.launch(scenario: .streakZero)
 
         support.openProgress(in: app)
-        XCTAssertTrue(app.staticTexts["Seu progresso"].waitForExistence(timeout: 5))
-
-        let body = support.element("progress.body", in: app)
-        XCTAssertTrue(body.waitForExistence(timeout: 5))
-        let measurements = support.element("progress.measurements", in: app)
-        let consistency = support.element("progress.consistency", in: app)
-        XCTAssertTrue(measurements.exists)
-        XCTAssertTrue(consistency.exists)
-        XCTAssertTrue(
-            body.frame.contains(measurements.frame),
-            "Measurements \(measurements.frame) must sit inside the body card \(body.frame)"
-        )
-        XCTAssertTrue(
-            body.frame.contains(consistency.frame),
-            "Consistency \(consistency.frame) must sit inside the body card \(body.frame)"
-        )
-        XCTAssertLessThanOrEqual(measurements.frame.maxY, consistency.frame.minY)
-
         let summary = support.element("progress.summary", in: app)
-        XCTAssertTrue(summary.exists)
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Seu nível"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Seu progresso"].exists, "The old header is gone")
+
+        let consistency = support.element("progress.consistency", in: app)
+        let restart = support.element("progress.streak.restart", in: app)
+        XCTAssertTrue(consistency.exists)
+        XCTAssertTrue(restart.exists)
         XCTAssertTrue(
-            body.frame.intersection(summary.frame).isNull,
+            consistency.frame.contains(restart.frame),
+            "The streak restart \(restart.frame) must sit inside the streak card \(consistency.frame)"
+        )
+        XCTAssertTrue(
+            summary.frame.intersection(consistency.frame).isNull,
             "The official summary keeps its own card"
         )
 
         let achievements = support.element("progress.achievements", in: app)
+        support.reveal(achievements, in: app)
         XCTAssertTrue(achievements.exists)
-        for identifier in [
-            "progress.streak.restart",
-            "progress.badges",
-            "progress.missions.unavailable",
-        ] {
-            let child = support.element(identifier, in: app)
-            XCTAssertTrue(child.exists, identifier)
+        // The medals list sits inside the medals card. At run time the
+        // inner `progress.badges` container is not exposed on its own (the
+        // card's `progress.achievements` covers it), so the list is found by
+        // its heading and its medals.
+        let heading = achievements.staticTexts["Medalhas conquistadas"]
+        XCTAssertTrue(heading.exists, "The medals heading belongs to the medals card")
+        let badges = support.element("progress.badges", in: app)
+        if badges.exists {
             XCTAssertTrue(
-                achievements.frame.contains(child.frame),
-                "\(identifier) \(child.frame) must sit inside the achievements card "
-                    + "\(achievements.frame)"
+                achievements.frame.contains(badges.frame),
+                "progress.badges \(badges.frame) must sit inside the medals card \(achievements.frame)"
             )
         }
+        let medals = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "progress.medal.")
+        )
+        for index in 0..<medals.count {
+            let medal = medals.element(boundBy: index)
+            XCTAssertTrue(achievements.frame.contains(medal.frame), "\(medal.identifier) must sit inside the medals card")
+        }
+        XCTAssertFalse(support.element("progress.missions.unavailable", in: app).exists,
+                       "Design 22/12: no missions")
+
+        let body = support.element("progress.body", in: app)
+        support.reveal(body, in: app)
+        XCTAssertTrue(body.waitForExistence(timeout: 5))
+        let measurements = support.element("progress.measurements", in: app)
+        XCTAssertTrue(measurements.exists)
+        XCTAssertTrue(
+            body.frame.contains(measurements.frame),
+            "Measurements \(measurements.frame) must sit inside \"Seus números\" \(body.frame)"
+        )
+        XCTAssertTrue(app.staticTexts["Seus números"].exists)
+        XCTAssertTrue(
+            body.frame.intersection(summary.frame).isNull,
+            "The official summary keeps its own card"
+        )
+        XCTAssertLessThanOrEqual(achievements.frame.maxY, body.frame.minY)
         XCTAssertTrue(support.element("progress.dates", in: app).exists)
     }
 
@@ -171,10 +199,9 @@ final class Prompt14ProgressUITests: XCTestCase {
         XCTAssertTrue(resume.exists)
         support.assertMinimumTapTarget(resume)
 
-        let missions = support.element("progress.missions.unavailable", in: app)
-        support.reveal(missions, in: app)
-        XCTAssertTrue(missions.waitForExistence(timeout: 5))
-        XCTAssertTrue(
+        // Design 22/12: no missions; still no ranking or cooperative copy.
+        XCTAssertFalse(support.element("progress.missions.unavailable", in: app).exists)
+        XCTAssertFalse(
             app.staticTexts["Missões diárias — Indisponível nesta versão."]
                 .exists
         )

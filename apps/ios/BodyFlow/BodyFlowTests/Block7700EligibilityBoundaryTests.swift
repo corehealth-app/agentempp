@@ -79,12 +79,13 @@ struct Block7700EligibilityBoundaryTests {
         let snapshot = try progress(value)
         let before = snapshot
         let presentation = ProgressPresentation(snapshot: snapshot)
+        // Each name is shown once (22/12), keeping its first position.
         let expected = value.showsBlock
-            ? ["Primeiro Bloco", "Primeira Semana", "badge-z", "Primeira Semana"]
-            : ["Primeira Semana", "badge-z", "Primeira Semana"]
+            ? ["Primeiro Bloco", "Primeira Semana", "badge-z"]
+            : ["Primeira Semana", "badge-z"]
         #expect(presentation.badges == expected)
         #expect(presentation.medalRows.map(\.text) == expected)
-        #expect(presentation.medalRows.map(\.id.offset) == (value.showsBlock ? [0, 1, 2, 3] : [1, 2, 3]))
+        #expect(presentation.medalRows.map(\.id.offset) == (value.showsBlock ? [0, 1, 2] : [1, 2]))
         #expect(presentation.xpText == "1.240 XP")
         #expect(presentation.levelText == "Nível 2")
         #expect(presentation.currentStreakText == "3 dias")

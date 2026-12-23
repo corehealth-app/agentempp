@@ -12,7 +12,7 @@ struct PlanDetailView: View {
     var body: some View {
         ZStack {
             BodyFlowColor.background.ignoresSafeArea()
-            PlanReadContent(model: model)
+            PlanReadContent(model: model, style: .detail)
         }
         .bodyFlowScreenChrome(
             title: PlanCopy.string(

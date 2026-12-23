@@ -8,6 +8,8 @@ struct FlowConversationComposerContent: View {
   let model: FlowConversationModel
   let capture: FlowConversationCaptureCapability?
   let captureAction: @MainActor (FlowConversationCapturePresentation.Choice) -> Void
+  /// Cada novo valor foca o campo (a conversa aberta pela home do Flow).
+  var focusRequest = 0
   var focusChanged: @MainActor (Bool) -> Void = { _ in }
   let discardAction: @MainActor (UUID, Bool) -> Void
   @FocusState private var composerFocused: Bool
@@ -17,11 +19,13 @@ struct FlowConversationComposerContent: View {
     Group {
       if let neutral = model.neutralIntake {
         FlowNeutralIntakeComposerContent(
-          model: neutral, capture: capture, captureAction: captureAction, focusChanged: focusChanged)
+          model: neutral, capture: capture, captureAction: captureAction,
+          focusRequest: focusRequest, focusChanged: focusChanged)
       } else {
         legacyContent.onChange(of: composerFocused, initial: true) { _, focused in
           focusChanged(focused)
         }
+        .onChange(of: focusRequest) { composerFocused = true }
       }
     }
     .onDisappear { focusChanged(false) }
@@ -65,58 +69,71 @@ struct FlowConversationComposerContent: View {
         }
         .accessibilityIdentifier("conversation.attachment")
       }
-      HStack(alignment: .bottom, spacing: BodyFlowSpacing.sm) {
-        if let capture, model.captureContext != nil {
-          Menu {
-            if capture.camera.isAvailable() {
-              Button(FlowCopy.takePhoto.text(english: english), systemImage: "camera") {
-                captureChoice(.camera)
+      // Design 22/12: one rounded field with the attachment inside and the
+      // round brand send button beside it.
+      HStack(alignment: .bottom, spacing: BodyFlowSpacing.xs) {
+        HStack(alignment: .bottom, spacing: BodyFlowSpacing.xxs) {
+          if let capture, model.captureContext != nil {
+            Menu {
+              if capture.camera.isAvailable() {
+                Button(FlowCopy.takePhoto.text(english: english), systemImage: "camera") {
+                  captureChoice(.camera)
+                }
               }
+              Button(FlowCopy.photoLibrary.text(english: english), systemImage: "photo") {
+                captureChoice(.gallery)
+              }
+              Button(FlowCopy.recordAudio.text(english: english), systemImage: "mic") {
+                captureChoice(.recording)
+              }
+              Button(FlowCopy.chooseAudio.text(english: english), systemImage: "waveform") {
+                captureChoice(.audioFile)
+              }
+            } label: {
+              Image(systemName: "camera")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(attachEnabled ? BodyFlowColor.accent : BodyFlowColor.color(.disabledText))
+                .frame(width: 40, height: 46)
             }
-            Button(FlowCopy.photoLibrary.text(english: english), systemImage: "photo") {
-              captureChoice(.gallery)
-            }
-            Button(FlowCopy.recordAudio.text(english: english), systemImage: "mic") {
-              captureChoice(.recording)
-            }
-            Button(FlowCopy.chooseAudio.text(english: english), systemImage: "waveform") {
-              captureChoice(.audioFile)
-            }
-          } label: {
-            Image(systemName: "plus").frame(width: 44, height: 44)
+            .disabled(!attachEnabled)
+            .accessibilityLabel(FlowCopy.attachPhotoOrAudio.text(english: english))
+            .accessibilityIdentifier("conversation.attach")
           }
-          .disabled(model.isWorking || model.isComposerLocked || model.terminalQuestion != nil)
-          .accessibilityLabel(FlowCopy.attachPhotoOrAudio.text(english: english))
-          .accessibilityIdentifier("conversation.attach")
+          if model.isComposerLocked {
+            Text(
+              model.composer.isEmpty
+                ? (FlowCopy.attachmentWithoutCaption.text(english: english)) : model.composer
+            )
+            .font(.subheadline)
+            .padding(.vertical, BodyFlowSpacing.sm)
+            .padding(.leading, hasAttachMenu ? 0 : BodyFlowSpacing.sm)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .accessibilityIdentifier("conversation.composer.locked")
+          } else {
+            TextField(
+              FlowCopy.tellFlowWhatYouAte.text(english: english),
+              text: $model.composer, axis: .vertical
+            )
+            .lineLimit(1...6)
+            .focused($composerFocused)
+            .font(.subheadline)
+            .padding(.vertical, BodyFlowSpacing.sm)
+            .padding(.leading, hasAttachMenu ? 0 : BodyFlowSpacing.sm)
+            .frame(minHeight: 46)
+            .accessibilityIdentifier("conversation.composer")
+          }
         }
-        if model.isComposerLocked {
-          Text(
-            model.composer.isEmpty
-              ? (FlowCopy.attachmentWithoutCaption.text(english: english)) : model.composer
-          )
-          .font(BodyFlowTypography.body)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityIdentifier("conversation.composer.locked")
-        } else {
-          TextField(
-            FlowCopy.tellFlowWhatYouAte.text(english: english),
-            text: $model.composer, axis: .vertical
-          )
-          .lineLimit(1...6)
-          .focused($composerFocused)
-          .font(BodyFlowTypography.body)
-          .accessibilityIdentifier("conversation.composer")
-        }
+        .padding(.leading, BodyFlowSpacing.xxs)
+        .padding(.trailing, BodyFlowSpacing.sm)
+        .frame(minHeight: 48)
+        .background { FlowComposerFieldBackground() }
         Button {
           composerFocused = false
           Task { await model.submit() }
         } label: {
           Image(systemName: "paperplane.fill")
-            .frame(
-              width: BodyFlowSpacing.minimumTapTarget,
-              height: BodyFlowSpacing.minimumTapTarget)
         }
-        .buttonStyle(BodyFlowButtonStyle(role: .primary))
+        .buttonStyle(FlowComposerRoundButtonStyle())
         .disabled(!model.canSubmit)
         .accessibilityLabel(
           model.isComposerLocked
@@ -147,7 +164,12 @@ struct FlowConversationComposerContent: View {
         .accessibilityIdentifier("conversation.meal-selector")
       }
     }
-    .padding(BodyFlowSpacing.md)
+    .padding(.horizontal, BodyFlowSpacing.sm)
+    .padding(.vertical, BodyFlowSpacing.xs + 2)
+  }
+  private var hasAttachMenu: Bool { capture != nil && model.captureContext != nil }
+  private var attachEnabled: Bool {
+    !model.isWorking && !model.isComposerLocked && model.terminalQuestion == nil
   }
   private func captureChoice(_ choice: FlowConversationCapturePresentation.Choice) {
     composerFocused = false

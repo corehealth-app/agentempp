@@ -119,8 +119,9 @@ struct FlowConversationRuntimeCompositionTests {
         let userID = "90000000-0000-4000-8000-000000000001"
         let owner = Prompt14SessionOwner(userID: userID, dependencies: dependencies)
         let shell = AppShellView(userID: userID, dependencies: dependencies, sessionOwner: owner)
-        #expect(
-          shell.navigationLayout == (variant == "qualified" ? .conversationalPreview : .legacy))
+        // Design de 22/12: as 5 abas valem para todas as contas, com o Flow no
+        // centro; a conversa real abre pela home do Flow, não pelo layout de 4 abas.
+        #expect(shell.navigationLayout == .legacy)
         #expect((owner.flowConversation != nil) == (variant == "qualified"))
         #expect((owner.trainingExecution != nil) == (variant == "qualified"))
         owner.invalidateSynchronously()

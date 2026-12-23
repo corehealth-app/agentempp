@@ -8,6 +8,10 @@ struct FlowConversationView: View {
   let model: FlowConversationModel
   var capture: FlowConversationCaptureCapability? = nil
   var mealReminder: FlowMealReminderModel? = nil
+  /// A ação tocada na home do Flow; aplicada uma vez por abertura.
+  var initialAction: FlowHomeAction? = nil
+  @State private var initialActionApplied = false
+  @State private var composerFocusRequest = 0
   @State private var capturePresentation: FlowConversationCapturePresentation?
   @Environment(\.locale) private var locale
   @Environment(\.scenePhase) private var scenePhase
@@ -28,6 +32,10 @@ struct FlowConversationView: View {
   @State private var expandedReplyForm: UUID?
   /// The day summary the app already reads, when the screen provides it.
   @Environment(TodayViewModel.self) private var todayModel: TodayViewModel?
+  /// A vitória do registro que acabou de ser confirmado (uma por confirmação).
+  @State private var victory: RegistrationVictory?
+  @State private var victoryLedger = RegistrationVictoryLedger()
+  private let victorySeenStore = RegistrationVictorySeenStore()
   private var language: SupportedAppLanguage { BodyFlowPresentationLanguage.resolve(locale) }
   private var english: Bool { language == .englishUnitedStates }
 
@@ -43,7 +51,6 @@ struct FlowConversationView: View {
             Divider()
           }
           transcript
-          Divider()
           FlowComposerViewport(
             viewportHeight: geometry.size.height, keyboardClearance: keyboardClearance
           ) {
@@ -102,6 +109,7 @@ struct FlowConversationView: View {
             } else {
               FlowConversationComposerContent(
                 model: model, capture: capture, captureAction: openCapture,
+                focusRequest: composerFocusRequest,
                 focusChanged: { focused in
                   composerFocused = focused
                   if !focused { transcriptPositioning.finishPreservingDraftPosition() }
@@ -120,6 +128,12 @@ struct FlowConversationView: View {
     .background(BodyFlowColor.color(.backgroundPrimary))
     .navigationTitle("Flow")
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      // Design 22/12: o avatar do Flow, o nome e o ponto de disponível.
+      ToolbarItem(placement: .principal) {
+        FlowConversationHeader(reachable: isReachable, english: english)
+      }
+    }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("screen.flow-conversation")
     .environment(model.pendingComments)
@@ -139,6 +153,16 @@ struct FlowConversationView: View {
       await model.resumeConversationView()
       guard !Task.isCancelled else { return }
       isOpeningConversation = false
+      armVictories()
+      await applyInitialAction()
+    }
+    .onChange(of: victoryCandidates.map(\.id), initial: true) { admitVictories() }
+    .task(id: victory?.id) {
+      // Breve: some sozinha; com VoiceOver fica até o "Continuar".
+      guard victory != nil else { return }
+      try? await Task.sleep(for: .seconds(7))
+      guard !Task.isCancelled, !UIAccessibility.isVoiceOverRunning else { return }
+      dismissVictory()
     }
     .task(id: mealReminder?.id) { await mealReminder?.refresh() }
     .onChange(of: mealReminder?.id, initial: true) { _, id in
@@ -317,6 +341,16 @@ struct FlowConversationView: View {
           }
         }
       }
+      .overlay(alignment: .top) {
+        if let victory {
+          RegistrationVictoryView(victory: victory, dismiss: dismissVictory)
+            .id(victory.id)
+            .padding(.horizontal, BodyFlowSpacing.md)
+            .padding(.top, BodyFlowSpacing.xs)
+            .transition(
+              reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
+        }
+      }
       .overlay(alignment: .bottomTrailing) {
         if transcriptPositioning.hasNewMessage {
           Button {
@@ -375,10 +409,21 @@ struct FlowConversationView: View {
   private var transcriptScrollView: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
-        Text(FlowCopy.assistantCaption.text(english: english))
-          .font(BodyFlowTypography.caption)
-          .foregroundStyle(BodyFlowColor.secondaryText)
-          .frame(maxWidth: .infinity)
+        Label {
+          Text(
+            english
+              ? "Flow guides you based on your data, but does not replace a medical evaluation."
+              : "O Flow orienta com base nos seus dados, mas não substitui avaliação médica.")
+        } icon: {
+          Image(symbol: .info)
+        }
+        .font(.caption2)
+        .foregroundStyle(BodyFlowColor.color(.textTertiary))
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 300)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("conversation.notice")
         // The opening skeleton is swapped out, never kept alive off screen
         // inside the list.
         if showsOpeningSkeleton {
@@ -625,6 +670,111 @@ struct FlowConversationView: View {
       activeSendID: model.neutralIntake?.respondingIntakeID, opening: showsOpeningSkeleton,
       isVisible: isTranscriptVisible, acceptedIdentity: model.acceptedIdentity,
       authoritySuspensionRevision: model.authoritySuspensionRevision)
+  }
+
+  // MARK: Vitória do registro
+
+  /// A conversa alcança o Flow (o ponto verde do cabeçalho).
+  private var isReachable: Bool {
+    if model.failure == .offline || model.failure == .unavailable { return false }
+    if model.neutralIntake?.failure == .offline { return false }
+    return true
+  }
+
+  /// As confirmações desta conversa que podem comemorar: só as publicadas
+  /// agora pelo controlador (refeição, treino) e os cartões de água e peso
+  /// salvos. O histórico nunca entra aqui.
+  private var victoryCandidates: [RegistrationVictory] {
+    var result = model.savedRows.map {
+      RegistrationVictory.meal(commandID: $0.id, mealType: $0.receipt.mealType, english: english)
+    }
+    if let linked = model.unpublishedLinkedMeal {
+      result.append(.meal(commandID: linked.id, mealType: nil, english: english))
+    }
+    if let neutral = model.neutralIntake {
+      for row in neutral.savedRows {
+        switch row.acknowledgement {
+        case .meal(let saved):
+          result.append(
+            .meal(commandID: row.childID, mealType: saved.receipt.mealType, english: english))
+        case .workout(let saved):
+          result.append(
+            .workout(
+              commandID: row.childID, workoutType: saved.activity.workoutType,
+              durationMin: saved.activity.durationMin, estimatedKcal: saved.activity.estimatedKcal,
+              language: language))
+        }
+      }
+      for row in neutral.terminalRows {
+        if case .saved(let value) = neutral.measurementState(intakeID: row.id) {
+          result.append(.measurement(intakeID: row.id, value: value, english: english))
+        }
+      }
+    }
+    return result
+  }
+
+  /// A conversa abriu e retomou o que tinha: o que está na tela não comemora.
+  private func armVictories() {
+    let current = victoryCandidates
+    var ledger = RegistrationVictoryLedger(seen: victorySeenStore.load().union(victoryLedger.seen))
+    ledger.arm(current: current)
+    victoryLedger = ledger
+    victorySeenStore.record(current.map(\.id))
+  }
+
+  private func admitVictories() {
+    let candidates = victoryCandidates
+    guard let fresh = victoryLedger.admit(candidates) else { return }
+    victorySeenStore.record(candidates.map(\.id))
+    withAnimation(BodyFlowMotion.animation(.navigation, reduceMotion: reduceMotion)) {
+      victory = fresh
+    }
+  }
+
+  private func dismissVictory() {
+    withAnimation(BodyFlowMotion.animation(.content, reduceMotion: reduceMotion)) {
+      victory = nil
+    }
+  }
+
+  /// Começa a conversa na ação da home, uma vez por abertura (voltar de uma
+  /// folha ou de outra aba não repete). Nada é enviado: a pessoa revisa e envia.
+  private func applyInitialAction() async {
+    guard let initialAction, !initialActionApplied else { return }
+    initialActionApplied = true
+    // A tela acabou de entrar; o foco e as folhas esperam a transição.
+    try? await Task.sleep(for: .milliseconds(350))
+    guard !Task.isCancelled else { return }
+    let captureContext = model.neutralIntake?.captureContext ?? model.captureContext
+    switch initialAction.opening {
+    case .none:
+      return
+    case .photoCapture:
+      if let capture, captureContext != nil {
+        openCapture(capture.camera.isAvailable() ? .camera : .gallery)
+        return
+      }
+    case .voiceCapture:
+      if capture != nil, captureContext != nil {
+        openCapture(.recording)
+        return
+      }
+    case .focusComposer:
+      break
+    }
+    if let neutral = model.neutralIntake {
+      if let text = FlowHomeAction.composerText(
+        current: neutral.composer, applying: initialAction.composerPrefill(english: english))
+      {
+        neutral.composer = text
+      }
+    } else if let text = FlowHomeAction.composerText(
+      current: model.composer, applying: initialAction.composerPrefill(english: english))
+    {
+      model.composer = text
+    }
+    composerFocusRequest &+= 1
   }
 
   private func openCapture(_ choice: FlowConversationCapturePresentation.Choice) {

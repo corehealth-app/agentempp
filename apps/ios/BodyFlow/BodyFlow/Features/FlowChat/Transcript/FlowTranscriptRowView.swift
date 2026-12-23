@@ -73,8 +73,8 @@ struct FlowTranscriptRowView: View {
     case .linkedMeal:
       if let row = model.unpublishedLinkedMeal {
         VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-          Text(FlowCopy.mealRecorded.text(english: english))
-            .font(BodyFlowTypography.headline)
+          FlowRegistrationStatusLabel(
+            title: FlowCopy.mealRecorded.text(english: english), tone: .saved(.energy))
           linkedCard(row)
         }
       }
@@ -386,7 +386,7 @@ struct FlowTranscriptRowView: View {
         .padding(BodyFlowSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-          BodyFlowColor.color(.backgroundSecondary),
+          BodyFlowColor.color(.surfaceElevated),
           in: RoundedRectangle(cornerRadius: BodyFlowRadius.card, style: .continuous)
         )
         .accessibilityElement(children: .contain)
@@ -411,7 +411,7 @@ struct FlowTranscriptRowView: View {
         .padding(BodyFlowSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-          BodyFlowColor.color(.backgroundSecondary),
+          BodyFlowColor.color(.surfaceElevated),
           in: RoundedRectangle(cornerRadius: BodyFlowRadius.card, style: .continuous)
         )
         .accessibilityElement(children: .contain)
@@ -443,12 +443,13 @@ struct FlowTranscriptRowView: View {
           source(value.originalCommand.source)
           VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
             if state.status == .notRecorded {
-              Text(FlowCopy.mealNotRecorded.text(english: english)).font(
-                BodyFlowTypography.headline)
+              FlowRegistrationStatusLabel(
+                title: FlowCopy.mealNotRecorded.text(english: english), tone: .attention)
               Text(questionText(state.reason))
               Text(FlowCopy.savedCannotAnswerYet.text(english: english))
             } else {
-              Text(FlowCopy.awaitingConfirmation.text(english: english))
+              FlowRegistrationStatusLabel(
+                title: FlowCopy.awaitingConfirmation.text(english: english), tone: .waiting)
               if model.hasLocalUnresolved(commandID: value.originalCommand.commandID) {
                 Button(FlowCopy.checkIfRecorded.text(english: english)) {
                   Task { await model.reconcile(commandID: value.originalCommand.commandID) }
@@ -507,6 +508,7 @@ struct FlowTranscriptRowView: View {
         }
       }
     }
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("conversation.original-source")
   }
   private func pendingText(_ row: FlowConversationPendingRow) -> String {

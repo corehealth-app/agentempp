@@ -24,7 +24,7 @@ struct ProgressRootView: View {
                 BodyFlowFeatureSkeleton(kind: .progress)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
+                    VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
                         if let journeyEntries {
                             // A failed weight read keeps its retry, inside
                             // the weight card: the weight is drawn once.
@@ -32,52 +32,28 @@ struct ProgressRootView: View {
                                             isLoading: journeyWeightPending,
                                             weightRetry: journeyWeightFailed ? retry : nil)
                         }
-                        if let clinicalFull { ClinicalFullEntryCard(model:clinicalFull) }
-                        if let journeySocial { JourneySocialEntryCard(coordinator: journeySocial) }
                         if journeyEntries == nil, model.state.presentation.value == nil,
                            let weightState = model.profileWeight.state {
                             ProfileWeightCard(state: weightState, language: language, retryAction: retry)
                         }
-                        if journeyEntries == nil, let snapshot = model.state.presentation.value {
-                            ProgressHighlights(
-                                presentation: ProgressPresentation(snapshot: snapshot, language: language)
-                            )
-                        }
-                        // The charts sit beside the snapshot: a day with
-                        // records has trends even before any gamification.
-                        ProgressTrendsSection(
-                            model: model.trends,
-                            showsBlock7700: model.state.presentation.value?.blockPresentationPolicy.showsBlock ?? false,
-                            showsWeight: journeyEntries == nil
-                        )
                         FeatureReadStateView(state: model.state, retryAction: retry) { snapshot in
                             let presentation = ProgressPresentation(snapshot: snapshot, language: language)
-                            VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
-                                ProgressContentView(
-                                    presentation: presentation,
-                                    selectedTab: $selectedTab,
-                                    profileWeightState: model.profileWeight.state,
-                                    retryProfileWeight: retry,
-                                    // Journey's overview already shows these.
-                                    omitted: journeyEntries == nil
-                                        ? [] : ProgressContentOmission.covered(by: journeyPresentation)
-                                )
-                                // Journey draws the block in its overview.
-                                if presentation.blockPolicy.showsBlock, journeyEntries == nil {
-                                    NavigationLink(value: AppRoute.progress(.block7700)) {
-                                        BodyFlowCard(surface: .card) {
-                                            FeatureActionLabel(
-                                                title: copy("progress.block.title"),
-                                                detail: copy("progress.block.action.detail"),
-                                                systemImage: BodyFlowSymbol.block.systemName
-                                            )
-                                        }
-                                    }
-                                    .buttonStyle(.bodyFlowRow)
-                                    .accessibilityIdentifier("progress.block.detail")
-                                    .bodyFlowZoomSource(.progress(.block7700))
-                                }
-                            }
+                            ProgressContentView(
+                                presentation: presentation,
+                                selectedTab: $selectedTab,
+                                profileWeightState: model.profileWeight.state,
+                                retryProfileWeight: retry,
+                                // Journey's overview already shows these.
+                                omitted: journeyEntries == nil
+                                    ? [] : ProgressContentOmission.covered(by: journeyPresentation),
+                                supplementary: AnyView(supplementary(showsBlock: presentation.blockPolicy.showsBlock))
+                            )
+                        }
+                        // The charts and entry cards do not depend on the
+                        // snapshot: a day with records has trends even before
+                        // any gamification, so they stay when it is missing.
+                        if model.state.presentation.value == nil {
+                            supplementary(showsBlock: false)
                         }
                     }
                     .padding(BodyFlowSpacing.md)
@@ -92,6 +68,34 @@ struct ProgressRootView: View {
         .task(id: selectedTab) {
             guard selectedTab == .progress else { return }
             await model.load()
+        }
+    }
+
+    /// Entry cards, the charts (Thiago's "Ver gráficos e medidas") and the
+    /// block detail link, after the patient's numbers.
+    @ViewBuilder
+    private func supplementary(showsBlock: Bool) -> some View {
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+            if let clinicalFull { ClinicalFullEntryCard(model: clinicalFull) }
+            if let journeySocial { JourneySocialEntryCard(coordinator: journeySocial) }
+            // Journey's overview draws the weight once; the charts skip it there.
+            ProgressTrendsSection(
+                model: model.trends, showsBlock7700: showsBlock, showsWeight: journeyEntries == nil)
+            // Journey draws the block in its overview.
+            if showsBlock, journeyEntries == nil {
+                NavigationLink(value: AppRoute.progress(.block7700)) {
+                    BodyFlowCard(surface: .card) {
+                        FeatureActionLabel(
+                            title: copy("progress.block.title"),
+                            detail: copy("progress.block.action.detail"),
+                            systemImage: BodyFlowSymbol.block.systemName
+                        )
+                    }
+                }
+                .buttonStyle(.bodyFlowRow)
+                .accessibilityIdentifier("progress.block.detail")
+                .bodyFlowZoomSource(.progress(.block7700))
+            }
         }
     }
 

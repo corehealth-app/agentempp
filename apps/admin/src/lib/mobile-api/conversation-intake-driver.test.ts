@@ -436,6 +436,45 @@ describe('durable neutral intake orchestration over genuine typed service bounda
     expect(h.domains.meal.read).toHaveBeenCalledOnce()
     expect(h.domains.meal.submit).toHaveBeenCalledOnce()
   })
+  it('água: devolve a proposta da resposta fixa no envio e na leitura, sem gravar nada', async () => {
+    const h = setup('Bebi 500 ml de água.')
+    h.route.mockResolvedValue({
+      schema: 'conversation.intake-routing.v1',
+      kind: 'not_reported',
+      reason: 'hydration_proposal',
+    })
+    const response = {
+      schema: 'conversation.turn-reply.v1',
+      text: 'Entendi: 500 ml de água. Confira e salve.',
+    } as const
+    let recorded: typeof response | null = null
+    const replyPort = {
+      read: vi.fn(async () => recorded),
+      answer: vi.fn(async (_source, reason, checkScope) => {
+        expect(reason).toBe('hydration_proposal')
+        await checkScope()
+        recorded = response
+        return response
+      }),
+    } satisfies NonNullable<ConversationIntakeDriverPorts['turnReplies']>
+    const driver = createConversationIntakeDriver({ ...h.ports, turnReplies: replyPort })
+    const measurement = {
+      schema: 'conversation.measurement-proposal.v1',
+      kind: 'hydration',
+      amount_ml: 500,
+      idempotency_key: `cmeasure1:${h.command.intakeId}`,
+    }
+    expect(await driver.submit(h.command, h.epoch, 'legacy', 'legacy', true)).toMatchObject({
+      status: 'not_recorded',
+      reason: 'hydration_proposal',
+      turn_reply: response,
+      measurement,
+    })
+    expect(await driver.read(h.lookup, 'legacy', 'legacy', true)).toMatchObject({ measurement })
+    expect(await driver.read(h.lookup)).not.toHaveProperty('measurement')
+    expect(h.domains.meal.submit).not.toHaveBeenCalled()
+    expect(h.domains.workout.submit).not.toHaveBeenCalled()
+  })
   it('stores and reads a opted-in conversation answer without selecting a registration writer', async () => {
     const h = setup('Como foi meu dia?')
     h.route.mockResolvedValue({

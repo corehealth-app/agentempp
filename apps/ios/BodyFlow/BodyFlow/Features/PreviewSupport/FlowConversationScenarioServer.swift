@@ -30,7 +30,11 @@ actor FlowConversationScenarioServer {
   static let clarificationQuestion = "O que você já consumiu ou realizou?"
   static let conversationAnswer = "Posso ajudar a conferir o que você registrou hoje."
 
-  private enum Outcome { case savedMeal, conversation, clarification, pending }
+  private enum Outcome: Equatable {
+    case savedMeal, conversation, clarification, pending
+    /// A water (ml) or weight (hundredths of kg) proposal; nothing saved.
+    case measurement(hydrationML: Int?, weightHundredths: Int?)
+  }
   private struct Meal {
     let commandID: String
     let commandAdmitted: String
@@ -63,6 +67,12 @@ actor FlowConversationScenarioServer {
   private var offline = false
   private var lostFirstPost = false
   private(set) var requestLog: [String] = []
+  /// Idempotency keys of the native water/weight saves, in arrival order.
+  private(set) var measurementKeys: [String] = []
+  private var failingMeasurementSaves = false
+
+  /// While true, every water/weight save fails as with no connection.
+  func setMeasurementSavesFailing(_ value: Bool) { failingMeasurementSaves = value }
 
   init(
     scenario: FlowConversationScenario, authUserID: String, delay: Duration? = nil,
@@ -104,6 +114,8 @@ actor FlowConversationScenarioServer {
           "observed_at": Self.stamp(now), "items": [Any](), "has_more": false,
           "next_cursor": NSNull(),
         ], request)
+    case ("POST", "/api/mobile/v1/routine/hydration"), ("POST", "/api/mobile/v1/weight"):
+      return try measurementSave(request, path: path, now: now)
     case ("POST", Self.base + "/intakes"):
       // The person's own send never reaches the offline scenario's server.
       if scenario == .semInternet {
@@ -189,6 +201,7 @@ actor FlowConversationScenarioServer {
       case .pergunta: outcome = .clarification
       case .pendente: outcome = .pending
       case .conversa: outcome = .conversation
+      case .medida: outcome = Self.measurement(text) ?? .conversation
       default:
         outcome =
           text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
@@ -284,6 +297,29 @@ actor FlowConversationScenarioServer {
         "schema": "conversation.turn-reply.v1", "text": Self.conversationAnswer,
       ]
       return ok(packet, request)
+    case .measurement(let ml, let hundredths):
+      var packet = hashes
+      packet["schema"] = "conversation.intake-result.v1"
+      packet["status"] = "not_recorded"
+      packet["intake"] = binding
+      packet["reason"] = ml != nil ? "hydration_proposal" : "weight_proposal"
+      packet["turn_reply"] = [
+        "schema": "conversation.turn-reply.v1",
+        "text": Self.measurementReply(hydrationML: ml, weightHundredths: hundredths),
+      ]
+      var proposal: [String: Any] = [
+        "schema": "conversation.measurement-proposal.v1",
+        "idempotency_key": "cmeasure1:" + intake.id,
+      ]
+      if let ml {
+        proposal["kind"] = "hydration"
+        proposal["amount_ml"] = ml
+      } else if let hundredths {
+        proposal["kind"] = "weight"
+        proposal["weight_kg"] = Double(hundredths) / 100
+      }
+      packet["measurement"] = proposal
+      return ok(packet, request)
     case .clarification:
       var packet = hashes
       packet["schema"] = "conversation.intake-result.v1"
@@ -302,6 +338,56 @@ actor FlowConversationScenarioServer {
           ], "reason": "routing_pending",
         ], request, status: 202)
     }
+  }
+
+  // MARK: Measurements
+
+  /// A whole water or weight phrase, read as loosely as a stand-in may:
+  /// the first number, and "kg"/"pes" for weight, "ml"/"l"/"água" for water.
+  private static func measurement(_ text: String) -> Outcome? {
+    let lower = text.lowercased()
+    guard let range = lower.range(of: "[0-9]+(?:[.,][0-9]{1,2})?", options: .regularExpression),
+      let number = Double(lower[range].replacingOccurrences(of: ",", with: "."))
+    else { return nil }
+    if lower.contains("pes") || lower.contains("kg") {
+      return .measurement(hydrationML: nil, weightHundredths: Int((number * 100).rounded()))
+    }
+    if lower.contains("ml") || lower.contains("água") || lower.contains("agua") {
+      let liters = lower.range(of: "[0-9] ?(l|litro)", options: .regularExpression) != nil
+      return .measurement(hydrationML: Int((liters ? number * 1000 : number).rounded()), weightHundredths: nil)
+    }
+    return nil
+  }
+
+  private static func measurementReply(hydrationML: Int?, weightHundredths: Int?) -> String {
+    if let hydrationML { return "Entendi: \(hydrationML) ml de água. Confira e salve." }
+    let value = FlowMeasurementProposal.Value.weight(hundredthsKG: weightHundredths ?? 0)
+    return "Entendi: peso de \(value.fieldText(english: false)) kg. Confira e salve."
+  }
+
+  /// The forms' routes: a receipt for the save, keyed like the real ones.
+  private func measurementSave(_ request: URLRequest, path: String, now: Date) throws -> Reply {
+    if failingMeasurementSaves { throw URLError(.notConnectedToInternet) }
+    guard let key = request.value(forHTTPHeaderField: "Idempotency-Key"),
+      let body = request.httpBody,
+      let input = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+    else { return missing() }
+    let replay = measurementKeys.contains(key)
+    if !replay { measurementKeys.append(key) }
+    if path.hasSuffix("/hydration") {
+      let ml = input["amount_ml"] as? Int ?? 0
+      return ok(
+        [
+          "hydration_log_id": "4a7e0000-0000-4000-8000-\(String(format: "%012d", measurementKeys.count))",
+          "inserted": !replay, "water_consumed_ml": ml,
+        ], request)
+    }
+    return ok(
+      [
+        "applied": true, "reason": replay ? "same_measurement" : "applied",
+        "weight_kg": input["value"] as? Double ?? 0,
+        "measured_at": input["measured_at"] as? String ?? Self.stamp(now),
+      ], request)
   }
 
   // MARK: Meal
@@ -440,6 +526,15 @@ actor FlowConversationScenarioServer {
         "status": "not_recorded", "reason": "question", "feedback": NSNull(),
         "turn_reply": [
           "schema": "conversation.turn-reply.v1", "text": Self.conversationAnswer,
+        ],
+      ]
+    case .measurement(let ml, let hundredths):
+      outcome = [
+        "status": "not_recorded", "feedback": NSNull(),
+        "reason": ml != nil ? "hydration_proposal" : "weight_proposal",
+        "turn_reply": [
+          "schema": "conversation.turn-reply.v1",
+          "text": Self.measurementReply(hydrationML: ml, weightHundredths: hundredths),
         ],
       ]
     case .clarification:

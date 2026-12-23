@@ -216,7 +216,8 @@ struct FlowConversationJournalV3Presentation {
             if entry.question == nil
               && !(entry.status == .notRecorded && entry.reason == "ambiguous")
             {
-              Text(verbatim: text.title).font(BodyFlowTypography.headline)
+              FlowRegistrationStatusLabel(
+                title: text.title, tone: FlowRegistrationTone.journal(entry))
                 .accessibilityIdentifier("conversation.journal3.status")
             }
             ForEach(Array(text.lines.enumerated()), id: \.offset) { _, line in

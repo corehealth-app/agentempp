@@ -49,11 +49,13 @@ struct ConfirmedMealTutorialTests {
         for phrase in (language == .portugueseBrazil ? ["treino", "desfazer", "todas as refeições"] : ["workout", "undo", "every meal"]) {
             #expect(!copy.localizedCaseInsensitiveContains(phrase))
         }
-        // The proposal review/confirmation explanation remains the existing one.
+        // The registration step still explains what happens after recording.
         let register = try #require(text.first { $0.area == .register })
         #expect(register.lineKeys.contains("tutorial.register.review"))
         let review = try AppLocalization.string("tutorial.register.review", for: language)
-        #expect(review.localizedCaseInsensitiveContains(language == .portugueseBrazil ? "proposta" : "proposal"))
-        #expect(review.localizedCaseInsensitiveContains(language == .portugueseBrazil ? "confirmar" : "confirm"))
+        // Design 22/12: the conversation records right away and lets the
+        // person adjust afterwards; the copy must say so.
+        #expect(review.localizedCaseInsensitiveContains(language == .portugueseBrazil ? "registrad" : "recorded"))
+        #expect(review.localizedCaseInsensitiveContains(language == .portugueseBrazil ? "ajustar" : "adjust"))
     }
 }

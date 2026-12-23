@@ -42,6 +42,15 @@ struct FlowNeutralIntakeTerminalRow: Identifiable, Sendable {
   var id: UUID { input.intakeID }
 }
 
+/// Where a Flow measurement proposal stands. Only `saved` follows a 2xx from
+/// the native route; a proposal is never shown as saved before that.
+enum FlowMeasurementSaveState: Equatable, Sendable {
+  case ready
+  case saving(FlowMeasurementProposal.Value)
+  case saved(FlowMeasurementProposal.Value)
+  case failed(FlowMeasurementProposal.Value)
+}
+
 /// The visible neutral composer owns its literal prepared intent. Existing
 /// meal reports remain in FlowConversationModel and its original controller.
 @MainActor @Observable
@@ -85,6 +94,11 @@ final class FlowNeutralIntakeModel {
   private var records: [FlowNeutralIntakeSavedRow] = []
   private var terminalRecords: [FlowNeutralIntakeTerminalRow] = []
   private var visibleTurnReplies: Set<UUID> = []
+  private let measurementRecorder: FlowMeasurementRecorder?
+  private var measurementStates: [UUID: FlowMeasurementSaveState] = [:]
+  /// Attempts by idempotency key, so a retry replays the identical request.
+  private var measurementAttempts: [String: FlowMeasurementAttempt] = [:]
+  @ObservationIgnored private var measurementGeneration: UInt64 = 0
   private var states: [UUID: FlowNeutralIntakeResponseSnapshot] = [:]
   private var continuationIDs: Set<UUID> = []
   private var delivered: Set<UUID> = []
@@ -138,9 +152,11 @@ final class FlowNeutralIntakeModel {
     originalSession: ConversationNeutralIntakeOutboxSession?,
     originalFileWorker: any ConversationOriginalFileWorking,
     onWorkSettled: @escaping @MainActor () async -> Void,
+    measurementRecorder: FlowMeasurementRecorder?,
     onFactualEffect: @escaping @MainActor () -> Void
   ) {
     self.controller = controller
+    self.measurementRecorder = measurementRecorder
     self.parentIdentity = parentIdentity
     self.parentIsCurrent = parentIsCurrent
     self.mediaService = mediaService
@@ -159,6 +175,7 @@ final class FlowNeutralIntakeModel {
     mediaService: ConversationMealMediaService? = nil, mediaStaging: MediaStagingStore? = nil,
     originalFileWorker: any ConversationOriginalFileWorking = ConversationOriginalFileWorker(),
     onWorkSettled: @escaping @MainActor () async -> Void = {},
+    measurementRecorder: FlowMeasurementRecorder? = nil,
     onFactualEffect: @escaping @MainActor () -> Void
   ) async throws -> FlowNeutralIntakeModel {
     guard (mediaService == nil) == (mediaStaging == nil) else {
@@ -200,6 +217,7 @@ final class FlowNeutralIntakeModel {
       mediaService: mediaService, mediaStaging: mediaStaging, originalSession: originals,
       originalFileWorker: originalFileWorker,
       onWorkSettled: onWorkSettled,
+      measurementRecorder: measurementRecorder,
       onFactualEffect: onFactualEffect)
     do {
       try await controller.publishSnapshot(model.publisher(model.operationID))
@@ -368,6 +386,78 @@ final class FlowNeutralIntakeModel {
     guard turnReply(intakeID: intakeID) != nil else { return nil }
     return terminalRecords.first { $0.id == intakeID }?.response.turnCorrection
   }
+  /// The server's water/weight proposal under a visible fixed turn reply of
+  /// this scope. Absent without a native recorder (no card can save).
+  func measurementProposal(intakeID: UUID) -> FlowMeasurementProposal? {
+    guard measurementRecorder != nil, turnReply(intakeID: intakeID) != nil,
+      let row = terminalRecords.first(where: { $0.id == intakeID }),
+      row.identity == context?.identity, row.response.status == .notRecorded
+    else { return nil }
+    return row.response.measurement
+  }
+  func measurementState(intakeID: UUID) -> FlowMeasurementSaveState {
+    measurementStates[intakeID] ?? .ready
+  }
+  /// Whether the native route accepts this value (its own limits).
+  func canSaveMeasurement(_ value: FlowMeasurementProposal.Value) -> Bool {
+    FlowMeasurementAttempt.isSavable(value)
+  }
+  /// Saves the proposal (or the person's adjusted value) through the native
+  /// route. The proposal's key is used for its own value and
+  /// `<key>:<value>` for an adjusted one; a retry replays the same attempt.
+  func saveMeasurement(intakeID: UUID, value: FlowMeasurementProposal.Value) async {
+    guard let recorder = measurementRecorder, let proposal = measurementProposal(intakeID: intakeID),
+      value.sameKind(as: proposal.value),
+      let row = terminalRecords.first(where: { $0.id == intakeID }),
+      let admittedAt = row.response.intake?.admittedAt,
+      let instant = ConversationProtocolInstant(admittedAt)
+    else { return }
+    switch measurementState(intakeID: intakeID) {
+    case .saving, .saved: return
+    case .ready: break
+    // The failed request may have been saved by the server anyway: only that
+    // same value is retried, never a new value under another key.
+    case .failed(let failed): guard failed == value else { return }
+    }
+    let key = proposal.attemptKey(for: value)
+    let attempt: FlowMeasurementAttempt
+    if let kept = measurementAttempts[key] {
+      attempt = kept
+    } else {
+      // When the person said it, so a replay carries the very same body.
+      let occurredAt = Date(
+        timeIntervalSince1970: TimeInterval(instant.seconds) + TimeInterval(instant.nanos) / 1e9)
+      guard let made = try? FlowMeasurementAttempt.make(
+        value, key: key, occurredAt: occurredAt, createdAt: .now)
+      else { return }
+      measurementAttempts[key] = made
+      attempt = made
+    }
+    let generation = measurementGeneration
+    measurementStates[intakeID] = .saving(value)
+    let outcome: Bool
+    do {
+      try await attempt.record(with: recorder)
+      outcome = true
+    } catch {
+      outcome = false
+    }
+    guard generation == measurementGeneration, !closed,
+      measurementStates[intakeID] == .saving(value)
+    else { return }
+    if outcome {
+      measurementStates[intakeID] = .saved(value)
+      // The same refresh a verified conversation ACK triggers (Today, History).
+      if isVisible { onFactualEffect() }
+    } else {
+      measurementStates[intakeID] = .failed(value)
+    }
+  }
+  private func clearMeasurements() {
+    measurementGeneration &+= 1
+    measurementStates.removeAll()
+    measurementAttempts.removeAll()
+  }
   /// Genuine terminal selection only; journal display fields cannot recover this hash.
   func mealQuestionChild(intakeID: UUID) -> FlowNeutralIntakeChild? {
     guard isVisible, let row = terminalRecords.first(where: { $0.id == intakeID }),
@@ -485,6 +575,7 @@ final class FlowNeutralIntakeModel {
     entries.removeAll()
     records.removeAll()
     terminalRecords.removeAll()
+    clearMeasurements()
     states.removeAll()
     continuationIDs.removeAll()
     delivered.removeAll()
@@ -793,6 +884,7 @@ final class FlowNeutralIntakeModel {
     draft = ""
     records.removeAll()
     terminalRecords.removeAll()
+    clearMeasurements()
     entries.removeAll()
     failedMediaAnalysisIDs.removeAll()
     states.removeAll()
@@ -911,6 +1003,7 @@ final class FlowNeutralIntakeModel {
         clearCapture()
         records.removeAll()
         terminalRecords.removeAll()
+        clearMeasurements()
         visibleTurnReplies.removeAll()
         entries.removeAll()
         failedMediaAnalysisIDs.removeAll()
@@ -976,7 +1069,9 @@ final class FlowNeutralIntakeModel {
       terminalRecords.append(.init(input: input, response: response, identity: current.identity))
       if response.turnReply != nil { visibleTurnReplies.insert(input.intakeID) }
       if terminalRecords.count > 50 {
-        visibleTurnReplies.remove(terminalRecords.removeFirst().id)
+        let evicted = terminalRecords.removeFirst().id
+        visibleTurnReplies.remove(evicted)
+        measurementStates.removeValue(forKey: evicted)
       }
       entries.removeAll { $0.input.intakeID == input.intakeID }
       queuedIDs.remove(input.intakeID)

@@ -831,6 +831,8 @@ final class FlowConversationModel {
             guard let model, model.deferredConversationRefresh else { return }
             await model.refreshConversation()
           },
+          // Water/weight proposals save through the forms' own routes, on this session.
+          measurementRecorder: .scoped(transport: transport, lifecycle: lifecycle, lease: lease),
           onFactualEffect: { [weak model] in
             guard let model, model.hasCurrentScope else { return }
             model.savedEffectRevision &+= 1

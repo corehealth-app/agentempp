@@ -41,8 +41,10 @@ final class GuidedTutorialUITests: XCTestCase {
             XCTAssertFalse(support.element("sheet.fechar", app: app).exists)
             app.buttons["tab.perfil"].tap()
             let entry = support.element("profile.current-objective", app: app)
-            for _ in 0..<12 where !entry.isHittable { app.swipeUp() }
+            // Design 22/12: the entry now sits near the top of Profile; look
+            // for it before scrolling, so the list is not scrolled past it.
             XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            for _ in 0..<12 where !entry.isHittable { app.swipeUp() }
             XCTAssertTrue(entry.isHittable)
             support.assertTarget(entry)
             XCTAssertFalse(support.element("screen.current-objective", app: app).exists)

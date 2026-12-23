@@ -43,6 +43,14 @@ struct FlowConversationScenarioTests {
         FlowConversationScenarioLaunch(
           arguments: arguments.filter { $0 != AppNavigationLayout.previewArgument }, mode: .demo
         ).scenario == nil)
+      // The five tabs opened on the Flow home also host the fixture
+      // conversation, in the demonstration only.
+      let flowHome = arguments.filter { $0 != AppNavigationLayout.previewArgument }
+        + [FlowConversationScenarioLaunch.flowHomeArgument]
+      #expect(FlowConversationScenarioLaunch(arguments: flowHome, mode: .demo).scenario == scenario)
+      #expect(
+        FlowConversationScenarioLaunch(arguments: flowHome, mode: .releaseUnavailable).scenario
+          == nil)
     }
   }
 

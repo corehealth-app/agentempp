@@ -15,7 +15,7 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
     var title: String {
         switch self {
         case .today: "Hoje"
-        case .register: "Registrar"
+        case .register: "Flow"
         case .plan: "Plano"
         case .progress: "Progresso"
         case .profile: "Perfil"

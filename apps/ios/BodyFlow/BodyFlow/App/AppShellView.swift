@@ -81,9 +81,11 @@ struct AppShellView: View {
         // Debug's generic launch resolver otherwise still describes a demo.
         let shellMode: AppRuntimeMode = dependencies.flowConversationSessions != nil
             ? .releaseUnavailable : launch.mode
+        // Design de 22/12: as 5 abas valem para todas as contas, com o Flow no
+        // centro. O layout de 4 abas continua no código (e nos testes que travam
+        // `resolve`), mas a conversa real não o liga mais.
         let layout = AppNavigationLayout.current(runtimeMode: shellMode,
-            presentsRealAccountIdentity: dependencies.presentsRealAccountIdentity,
-            realConversationCandidate: dependencies.flowConversationSessions != nil)
+            presentsRealAccountIdentity: dependencies.presentsRealAccountIdentity)
         self.navigationLayout = layout
         _router = State(initialValue: AppRouter(layout: layout))
         #if DEBUG
@@ -93,6 +95,10 @@ struct AppShellView: View {
             fixtureRouter.navigate(to: .progress(.block7700), in: .progress)
             _router = State(initialValue: fixtureRouter)
             _selectedTab = State(initialValue: .progress)
+        }
+        // QA (capturas): abre direto na home do Flow, a aba do meio.
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-flow-home") {
+            _selectedTab = State(initialValue: .register)
         }
         #endif
         let invalidationCenter = FeatureInvalidationCenter()
@@ -144,7 +150,8 @@ struct AppShellView: View {
         _flowChatModel = State(
             initialValue: FlowChatModel(
                 userID: userID,
-                provider: layout == .conversationalPreview
+                // A conta com conversa real nunca escreve pelo chat antigo.
+                provider: layout == .conversationalPreview || dependencies.flowConversationSessions != nil
                     ? ReadOnlyFlowChatRepository(source: dependencies.flowChat) : dependencies.flowChat,
                 keyProvider: dependencies.idempotencyKeyProvider
             )
@@ -263,7 +270,8 @@ struct AppShellView: View {
             }
         }
         .onChange(of: activeConversationModel?.savedEffectRevision) { _, revision in
-            guard navigationLayout == .conversationalPreview, revision != nil, revision != 0,
+            guard navigationLayout == .conversationalPreview || hasRealConversation,
+                  revision != nil, revision != 0,
                   !sessionOwner.isInvalidated, let conversationModel = activeConversationModel,
                   conversationModel.acceptedIdentity?.authUserID == UUID(uuidString: sessionOwner.userID) else { return }
             // A verified factual ACK invalidates the official readers. Their
@@ -474,7 +482,8 @@ struct AppShellView: View {
     /// The first eligible entry offers the tour once; it never covers a
     /// sheet or a reminder being opened, and never moves the user's tab.
     private func offerTutorialIfEligible(afterRoutingReminder routedReminder: Bool) {
-        guard navigationLayout == .legacy, !sessionOwner.isInvalidated, tutorialPresentation == nil else { return }
+        guard navigationLayout == .legacy, !hasRealConversation, !sessionOwner.isInvalidated,
+              tutorialPresentation == nil else { return }
         let capability = dependencies.guidedTutorial
         guard GuidedTutorialOffer.shouldOffer(
             status: capability.store.status(ownerKey: tutorialOwnerKey),
@@ -539,7 +548,7 @@ struct AppShellView: View {
     /// session, and never over a running tour or a sheet.
     private func offerContextualTip(_ target: GuidedTourTarget) {
         let capability = dependencies.guidedTutorial
-        guard navigationLayout == .legacy, capability.offersOnFirstEntry, !prefersTextTour,
+        guard navigationLayout == .legacy, !hasRealConversation, capability.offersOnFirstEntry, !prefersTextTour,
               tour == nil, tutorialPresentation == nil, router.presentedSheet == nil,
               tipsShownThisSession < GuidedTourContent.tipsPerSession,
               !capability.store.hasShownTip(target, ownerKey: tutorialOwnerKey),
@@ -729,6 +738,30 @@ struct AppShellView: View {
         }
     }
 
+    /// Conta com a conversa nova do Flow: o chat antigo fica só leitura e a
+    /// conversa abre pela aba do meio.
+    private var hasRealConversation: Bool { dependencies.flowConversationSessions != nil }
+
+    /// A conversa aberta pela home do Flow: a real quando a conta a tem; sem
+    /// ela (demonstração e contas fora da avaliação), o chat de sempre.
+    @ViewBuilder
+    private func flowConversationDestination(_ action: FlowHomeAction) -> some View {
+        // The conversation's "Hoje" strip reads the same day summary the shell
+        // already holds (as in the four-tab layout); nothing is read for it.
+        Group {
+            if let conversationModel {
+                FlowConversationView(model: conversationModel, capture: conversationCapture, initialAction: action)
+            } else if let coordinator = sessionOwner.flowConversation {
+                FlowConversationRootView(coordinator: coordinator, mealReminder: flowMealReminder,
+                                         initialAction: action)
+            } else {
+                FlowChatView(model: flowChatModel, allowsSending: navigationLayout == .legacy && !hasRealConversation,
+                             initialAction: action)
+            }
+        }
+        .environment(todayViewModel)
+    }
+
     private var activeConversationModel: FlowConversationModel? {
         conversationModel ?? sessionOwner.flowConversation?.model
     }
@@ -780,7 +813,7 @@ struct AppShellView: View {
     }
 
     private var legacyProfileTutorialAction: (@MainActor () -> Void)? {
-        guard navigationLayout == .legacy else { return nil }
+        guard navigationLayout == .legacy, !hasRealConversation else { return nil }
         return { presentTutorialFromProfile() }
     }
 
@@ -815,9 +848,16 @@ struct AppShellView: View {
                 )
             )
         case .register:
-            RegisterRootView(
-                state: dependencies.isRegistrationAvailable ? .loaded : .unavailable,
-                presentsLocalDemonstration: !dependencies.presentsRealAccountIdentity
+            // Design de 22/12: a aba do meio é a home do Flow. Cada ação abre
+            // a conversa já começada (`AppRoute.flowConversation`).
+            // `RegisterRootView` continua no projeto (prévias e testes).
+            FlowHomeView(
+                today: todayViewModel,
+                invalidationCenter: invalidationCenter,
+                selectedTab: logicalSelection,
+                // Empilhada pelo menu "Mais" do layout de 4 abas: abre a
+                // conversa na pilha visível e mantém o voltar.
+                secondaryHost: isSecondary && navigationLayout == .conversationalPreview ? selectedTab : nil
             )
         case .plan:
             PlanRootView(
@@ -842,6 +882,8 @@ struct AppShellView: View {
                 showTutorial: legacyProfileTutorialAction,
                 showsCurrentObjective: currentObjectiveModel != nil,
                 showsBilling: dependencies.billingSessionSource != nil,
+                progress: progressViewModel,
+                openProgress: { logicalSelection.wrappedValue = .progress },
                 signOut: signOutWithReminderCleanup,
                 overview: navigationLayout == .conversationalPreview ? profileOverview : nil
             )
@@ -944,7 +986,9 @@ struct AppShellView: View {
                 invalidationCenter: invalidationCenter
             )
         case .flowChat:
-            FlowChatView(model: flowChatModel, allowsSending: navigationLayout == .legacy)
+            FlowChatView(model: flowChatModel, allowsSending: navigationLayout == .legacy && !hasRealConversation)
+        case let .flowConversation(action):
+            flowConversationDestination(action)
         case let .planDraft(route):
             if let capability = dependencies.planDrafts {
                 PlanDraftReviewView(model: PlanDraftReviewModel(

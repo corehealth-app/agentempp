@@ -191,9 +191,12 @@ final class BodyFlowUITests: XCTestCase {
             if index > 0 { XCTAssertLessThan(tabs[index - 1].frame.midX, tabs[index].frame.midX) }
         }
         XCTAssertEqual(tabs[2].frame.midX, app.frame.midX, accuracy: 12)
+        XCTAssertEqual(tabs[2].label, "Flow")
         tabs[2].tap()
         XCTAssertTrue(element("screen.registrar", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(waitForSelected(tabs[2]))
+        // Design 22/12: the centre action opens the Flow home, never a sheet.
+        XCTAssertTrue(element("flow.home.field", in: app).waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["sheet.fechar"].exists)
         capture("final-polish-approved-tabs", app: app)
     }
@@ -225,22 +228,25 @@ final class BodyFlowUITests: XCTestCase {
 
     @MainActor
     func testRegistrationSheetExplainsNothingWasSaved() {
-        let app = launchApp()
-        app.performeTabBar.buttons["tab.registrar"].tap()
-
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 3))
-        meal.tap()
+        // Design 22/12: the centre tab is the Flow home; the meal sheet
+        // opens from a pending meal of Today, which needs the loaded day.
+        let app = launchApp(arguments: ["--ui-testing", Prompt13UITestScenario.loaded.rawValue])
+        XCTAssertTrue(app.openMealRegistrationFromToday())
 
         let sheet = element("sheet.registrar.refeicao", in: app)
         XCTAssertTrue(sheet.waitForExistence(timeout: 3))
-        XCTAssertTrue(waitForHorizontallySettled(sheet, in: app))
+        // Opened from Today, the sheet's identifier resolves to a zero-size
+        // element (frame (201, 658, 0, 0) on iPhone 17 Pro), so the settled
+        // check is made on the sheet's first real control.
+        let firstChoice = app.buttons["registration.meal.source.text"]
+        XCTAssertTrue(firstChoice.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForHorizontallySettled(firstChoice, in: app, timeout: 6),
+                      "first choice \(firstChoice.frame) window \(app.windows.firstMatch.frame)")
         XCTAssertTrue(waitForVisualStability())
-        XCTAssertTrue(
-            app.staticTexts[
-                "Demonstração local. Disponibilidade não implica sincronização em Release."
-            ].waitForExistence(timeout: 3)
-        )
+        // Design 22/12: "Demonstração local. Disponibilidade não implica
+        // sincronização em Release." belonged to the old Registrar root
+        // (RegisterRootView), which no longer has a path in the app. The
+        // sheet's own notice below still says nothing leaves the phone.
         XCTAssertTrue(
             app.staticTexts[
                 "Demonstração local; sem permissão de mídia ou upload."

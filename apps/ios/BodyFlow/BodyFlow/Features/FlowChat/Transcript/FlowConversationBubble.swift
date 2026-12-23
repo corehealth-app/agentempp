@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// One bubble style for the whole conversation (Entrega 3): the person's
-/// words in the brand color on the right, the Flow's in the soft surface on
-/// the left with its avatar. The same shape and spacing as the first chat,
-/// so the conversation reads as one thread.
+/// One bubble style for the whole conversation (Entrega 3), drawn as the
+/// design of 22/12 (`flow-proposta`, the same look as `FlowChatBubble`): the
+/// person's words in the brand color on the right, the Flow's on the elevated
+/// surface on the left with its avatar; the corner that points at the author
+/// is tight. The same shape and spacing everywhere, so the conversation reads
+/// as one thread.
 struct FlowConversationBubble<Content: View>: View {
   var outgoing = false
   /// The Flow's avatar beside the bubble. A run of Flow bubbles shows it
@@ -11,17 +13,19 @@ struct FlowConversationBubble<Content: View>: View {
   var showsAvatar = true
   @ViewBuilder let content: () -> Content
   @Environment(\.dynamicTypeSize) private var dynamicType
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
 
-  static var avatarDiameter: CGFloat { 24 }
+  static var avatarDiameter: CGFloat { 26 }
 
   var body: some View {
-    let inset: CGFloat = dynamicType.isAccessibilitySize ? 0 : BodyFlowSpacing.xl + BodyFlowSpacing.lg
+    let accessible = dynamicType.isAccessibilitySize
     HStack(alignment: .bottom, spacing: BodyFlowSpacing.xs) {
       if outgoing {
-        Spacer(minLength: inset)
-      } else if !dynamicType.isAccessibilitySize {
+        Spacer(minLength: accessible ? 0 : BodyFlowSpacing.xl)
+      } else if !accessible {
         if showsAvatar {
-          FlowAvatar(diameter: Self.avatarDiameter)
+          FlowHomeAvatar(diameter: Self.avatarDiameter)
         } else {
           Color.clear.frame(width: Self.avatarDiameter, height: 1)
         }
@@ -30,12 +34,23 @@ struct FlowConversationBubble<Content: View>: View {
         .font(BodyFlowTypography.body)
         .foregroundStyle(BodyFlowColor.color(outgoing ? .onPrimary : .textPrimary))
         .tint(BodyFlowColor.color(outgoing ? .onPrimary : .brandPrimary))
-        .padding(.horizontal, BodyFlowSpacing.md)
-        .padding(.vertical, BodyFlowSpacing.sm)
-        .background(
-          BodyFlowColor.color(outgoing ? .brandPrimary : .backgroundSecondary),
-          in: FlowBubbleShape.shape(tailOnTrailing: outgoing))
-      if !outgoing { Spacer(minLength: inset) }
+        .padding(.horizontal, BodyFlowSpacing.sm)
+        .padding(.vertical, BodyFlowSpacing.xs + 2)
+        .background {
+          FlowBubbleShape.shape(tailOnTrailing: outgoing)
+            .fill(BodyFlowColor.color(outgoing ? .brandPrimary : .surfaceElevated))
+            .shadow(
+              color: .black.opacity(
+                !outgoing && colorScheme == .light ? BodyFlowElevation.heroOpacity : 0),
+              radius: BodyFlowElevation.heroBlur, y: BodyFlowElevation.heroY)
+        }
+        .overlay {
+          if contrast == .increased && !outgoing {
+            FlowBubbleShape.shape(tailOnTrailing: false)
+              .strokeBorder(BodyFlowColor.color(.controlBoundary), lineWidth: 1)
+          }
+        }
+      if !outgoing { Spacer(minLength: accessible ? 0 : BodyFlowSpacing.md) }
     }
     .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
   }

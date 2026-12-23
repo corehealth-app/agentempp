@@ -383,7 +383,7 @@ final class Prompt14AccessibilityUITests: XCTestCase {
                 XCTAssertTrue(item.waitForExistence(timeout: 5))
             }
             assertSingleActiveBrand(in: app)
-            XCTAssertEqual(brand.label, language == "en" ? "Register" : "Registrar")
+            XCTAssertEqual(brand.label, "Flow", "Design 22/12: the centre tab is Flow in both languages")
             XCTAssertTrue(window.frame.contains(brand.frame))
             XCTAssertTrue(brand.isHittable)
             XCTAssertGreaterThanOrEqual(brand.frame.width, 44)
@@ -442,7 +442,7 @@ final class Prompt14AccessibilityUITests: XCTestCase {
             }
 
             assertSingleActiveBrand(in: app)
-            XCTAssertEqual(brand.label, "Registrar")
+            XCTAssertEqual(brand.label, "Flow")
             XCTAssertEqual(tabBar.buttons.count, 5)
             XCTAssertLessThanOrEqual(tabBar.frame.height, 96)
             for identifier in tabIdentifiers {
@@ -475,7 +475,7 @@ final class Prompt14AccessibilityUITests: XCTestCase {
                 }
                 // At most half a point for frame rounding, not another font step.
                 XCTAssertEqual(brandHeight, cappedBrandHeight, accuracy: 0.5,
-                               "Registrar must keep its XXXL cap at \(category.rawValue)")
+                               "The Flow tab must keep its XXXL cap at \(category.rawValue)")
                 XCTAssertEqual(tabBar.frame.height, cappedBarHeight, accuracy: 0.5,
                                "The whole navigation bar must keep its XXXL cap")
             }

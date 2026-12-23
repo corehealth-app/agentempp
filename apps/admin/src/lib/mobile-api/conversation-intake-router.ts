@@ -24,6 +24,10 @@ import {
   verifiedEarlierMealReason,
 } from './conversation-intake-contracts'
 import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
+import {
+  conversationMeasurementReason,
+  parseConversationMeasurement,
+} from './conversation-measurement-grammar'
 import { workoutText } from './conversation-workout-contracts'
 import { flowFastKeyEnabled } from './flow-fast-keys'
 import { MobileApiError, readJsonBody } from './http'
@@ -531,6 +535,9 @@ export function createOpenRouterConversationIntakeRouter(
   isDayClosed?: (ownerId: string, date: string) => Promise<boolean>,
   earlierMeals = false,
   textMealShortcut = flowFastKeyEnabled('textMealRoute'),
+  /** Água e peso viram proposta (cartão com Salvar) só para o app que os
+   * entende e com a chave do servidor ligada. */
+  measurementProposals = false,
 ) {
   if (typeof apiKey !== 'string' || !apiKey.trim()) return unavailable()
   const provider = injected ?? new OpenRouterLLM({ apiKey, appName: 'Performe AI Mobile' }),
@@ -683,6 +690,23 @@ export function createOpenRouterConversationIntakeRouter(
             kind: 'not_reported',
             reason: 'question',
           })
+        }
+        // Água e peso antes do atalho de refeição: "bebi 500 ml" nunca vira refeição.
+        if (
+          measurementProposals &&
+          payload.sources.length === 1 &&
+          (statement?.unit === 'command_text' || statement?.unit === 'media_transcript') &&
+          statement.text !== undefined
+        ) {
+          // Frase inteira de água ou peso: nada é gravado aqui. A decisão é
+          // "não é registro" com o motivo da proposta; a pessoa salva no cartão.
+          const measurement = parseConversationMeasurement(statement.text)
+          if (measurement)
+            return intakeSnapshot({
+              schema: 'conversation.intake-routing.v1',
+              kind: 'not_reported',
+              reason: conversationMeasurementReason(measurement),
+            })
         }
         if (
           textMealShortcut &&

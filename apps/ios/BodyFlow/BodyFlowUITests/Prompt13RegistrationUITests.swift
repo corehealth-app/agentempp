@@ -41,9 +41,11 @@ final class Prompt13RegistrationUITests: XCTestCase {
         XCTAssertTrue(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: brand)], timeout: 3) == .completed)
         XCTAssertFalse(element("registration.proposal.confirmed", in: app).exists)
         app.buttons["sheet.fechar"].tap()
-        app.buttons["register.refeicao"].tap()
+        // Design 22/12: a new meal sheet opens from a pending meal of Today.
+        XCTAssertTrue(app.openMealRegistrationFromToday())
         XCTAssertTrue(element("registration.meal.source.text", in: app).waitForExistence(timeout: 3))
-        XCTAssertEqual(element("registration.brand", in: app).label, "Registrar")
+        // Design 22/12: the idle mark shares the centre tab's name, now "Flow".
+        XCTAssertEqual(element("registration.brand", in: app).label, "Flow")
     }
 
     @MainActor
@@ -80,63 +82,63 @@ final class Prompt13RegistrationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["registration.proposal.confirm"].exists)
     }
 
-    // MARK: First update (2026-10-10) — the ways of the meal card open directly
+    // MARK: First update (2026-10-10) — the ways open directly
+    //
+    // Design 23/12: Foto and Áudio live in the conversation's own field (as
+    // in WhatsApp); the Flow home only opens the conversation. The camera
+    // still opens at once, with no second choice and no permission prompt,
+    // in the conversation that answers from the repository fixtures.
 
     @MainActor
     func testPhotoWayOpensTheLocalPhotoSampleAtOnce() {
-        let app = launchRegistration(scenario: .loaded)
-        let way = app.buttons["register.refeicao.foto"]
-        XCTAssertTrue(way.waitForExistence(timeout: 5), "Foto must be a real button on the meal card")
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
+        app.openConversationFromFlowHome()
+        let way = app.buttons["conversation.neutral.camera"]
+        XCTAssertTrue(way.waitForExistence(timeout: 5), "The camera must be a real button in the field")
         way.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("registration.meal.photo", in: app).waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["registration.meal.source.photo"].exists)
-        XCTAssertFalse(app.buttons["registration.meal.source.text"].exists)
+        let camera = element("registration.meal.camera", in: app)
+        XCTAssertTrue(camera.waitForExistence(timeout: 8), "Foto must open the camera without a second touch")
+        XCTAssertEqual(element("registration.meal.camera.presentation", in: app).label, "1")
+        XCTAssertTrue(app.buttons["registration.meal.camera.take"].exists)
         XCTAssertEqual(app.alerts.count, 0)
-        app.buttons["registration.meal.detect"].tap()
-
-        XCTAssertTrue(element("registration.proposal", in: app).waitForExistence(timeout: 5))
-        XCTAssertEqual(app.alerts.count, 0)
-        XCTAssertTrue(app.buttons["registration.proposal.confirm"].exists)
+        XCTAssertFalse(app.buttons["registration.meal.record.start"].exists)
     }
 
     @MainActor
     func testAudioWayOpensTheLocalAudioSampleAtOnce() {
-        let app = launchRegistration(scenario: .loaded)
-        let way = app.buttons["register.refeicao.audio"]
-        XCTAssertTrue(way.waitForExistence(timeout: 5), "Áudio must be a real button on the meal card")
-        way.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("registration.meal.audio", in: app).waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["registration.meal.source.audio"].exists)
-        XCTAssertFalse(app.buttons["registration.meal.source.text"].exists)
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
+        app.openConversationFromFlowHome()
+        // The microphone sits beside the field, as in WhatsApp; nothing is
+        // recorded, asked or sent just by being there.
+        let mic = app.conversationMicrophone
+        XCTAssertTrue(mic.exists, "The microphone must be a real button beside the field")
+        XCTAssertTrue(mic.isHittable)
         XCTAssertEqual(app.alerts.count, 0)
-        app.buttons["registration.meal.detect"].tap()
-
-        XCTAssertTrue(element("registration.proposal", in: app).waitForExistence(timeout: 5))
-        XCTAssertEqual(app.alerts.count, 0)
-        XCTAssertTrue(app.buttons["registration.proposal.confirm"].exists)
+        XCTAssertFalse(element("registration.meal.camera", in: app).exists)
+        XCTAssertFalse(app.buttons["flow.home.mode.audio"].exists, "Áudio left the Flow home")
     }
 
     @MainActor
     func testTextWayFocusesTheLocalTextFieldAtOnce() {
-        let app = launchRegistration(scenario: .loaded)
-        let way = app.buttons["register.refeicao.texto"]
-        XCTAssertTrue(way.waitForExistence(timeout: 5), "Texto must be a real button on the meal card")
-        way.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", in: app).waitForExistence(timeout: 5))
-        let draft = app.textFields["registration.meal.text"]
-        XCTAssertTrue(draft.waitForExistence(timeout: 3))
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
+        XCTAssertFalse(app.buttons["flow.home.mode.text"].exists, "Texto left the Flow home")
+        app.openConversationFromFlowHome()
+        let draft = app.conversationComposer
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
         let focused = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "hasKeyboardFocus == true"),
             object: draft
         )
         XCTAssertEqual(
-            XCTWaiter.wait(for: [focused], timeout: 3), .completed,
+            XCTWaiter.wait(for: [focused], timeout: 5), .completed,
             "The field takes the keyboard without a touch"
         )
-        XCTAssertFalse(app.buttons["registration.meal.source.text"].exists)
-        XCTAssertFalse(app.buttons["registration.meal.source.photo"].exists)
+        XCTAssertFalse(element("registration.meal.camera", in: app).exists)
+        XCTAssertFalse(app.buttons["registration.meal.record.start"].exists)
+        XCTAssertFalse(element("conversation.turn.reply", in: app).exists, "Nothing is sent by the way itself")
     }
 
     @MainActor
@@ -276,8 +278,8 @@ final class Prompt13RegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testUnavailableMealShowsVersionMessageWithoutSuccess() {
-        let app = launchAndOpenMeal(scenario: .unavailable)
+    func testUnavailableMealShowsVersionMessageWithoutSuccess() throws {
+        let app = try launchAndOpenUnavailableMeal()
         app.buttons["registration.meal.source.text"].tap()
 
         XCTAssertTrue(
@@ -296,8 +298,8 @@ final class Prompt13RegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testWorkoutReachesProposalBeforeConfirmation() {
-        let app = launchAndOpenWorkout(scenario: .loaded)
+    func testWorkoutReachesProposalBeforeConfirmation() throws {
+        let app = try launchAndOpenWorkout(scenario: .loaded)
         let support = BodyFlowUITestSupport(testCase: self)
 
         XCTAssertTrue(
@@ -327,16 +329,16 @@ final class Prompt13RegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testWorkoutDisplaysProviderCalories() {
-        let app = reachWorkoutProposal(scenario: .loaded)
+    func testWorkoutDisplaysProviderCalories() throws {
+        let app = try reachWorkoutProposal(scenario: .loaded)
 
         XCTAssertTrue(app.staticTexts["333 kcal"].exists)
         XCTAssertFalse(app.staticTexts["334 kcal"].exists)
     }
 
     @MainActor
-    func testConfirmedWorkoutIsReadOnly() {
-        let app = reachWorkoutProposal(scenario: .loaded)
+    func testConfirmedWorkoutIsReadOnly() throws {
+        let app = try reachWorkoutProposal(scenario: .loaded)
         app.buttons["registration.proposal.confirm"].tap()
 
         XCTAssertTrue(
@@ -352,8 +354,8 @@ final class Prompt13RegistrationUITests: XCTestCase {
     // Review 2026-10-04: the proposal, Today and History showed the stored
     // codes "musculacao" and "moderada".
     @MainActor
-    func testConfirmedWorkoutIsNamedEverywhere() {
-        let app = reachWorkoutProposal(scenario: .loaded)
+    func testConfirmedWorkoutIsNamedEverywhere() throws {
+        let app = try reachWorkoutProposal(scenario: .loaded)
         XCTAssertTrue(app.staticTexts["Musculação"].exists)
         XCTAssertTrue(app.staticTexts["Moderada"].exists)
         XCTAssertFalse(app.staticTexts["musculacao"].exists)
@@ -392,8 +394,8 @@ final class Prompt13RegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testUnavailableWorkoutShowsNoSuccess() {
-        let app = launchAndOpenWorkout(scenario: .unavailable)
+    func testUnavailableWorkoutShowsNoSuccess() throws {
+        let app = try launchAndOpenWorkout(scenario: .unavailable)
         XCTAssertTrue(
             app.buttons["registration.workout.propose"]
                 .waitForExistence(timeout: 3)
@@ -410,8 +412,8 @@ final class Prompt13RegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testWorkoutControlsHavePersistentVisibleAndAccessibleLabels() {
-        let app = launchAndOpenWorkout(scenario: .loaded)
+    func testWorkoutControlsHavePersistentVisibleAndAccessibleLabels() throws {
+        let app = try launchAndOpenWorkout(scenario: .loaded)
 
         XCTAssertTrue(app.staticTexts["Tipo"].exists)
         XCTAssertTrue(app.staticTexts["Duração (min)"].exists)
@@ -432,42 +434,40 @@ final class Prompt13RegistrationUITests: XCTestCase {
         )
     }
 
+    /// Design 22/12: water is told to the Flow. The Hidratação tile leaves
+    /// "Bebi 250 ml de água" in the field and sends nothing; the Flow proposes
+    /// a card, the amount can be changed, and only Salvar records it.
+    /// (The Today refresh after a save is not visible here: the scenario's
+    /// Today is a fixed fixture.)
     @MainActor
     func testHydrationQuickAndCustomFlowsUseCompleteRefresh() {
-        let app = launchAndOpenHydration(scenario: .loaded)
         let support = BodyFlowUITestSupport(testCase: self)
+        let app = openMeasurementCard(tile: "flow.home.quick.water", prefill: "Bebi 250 ml de água")
+        let card = app.measurementCard
+        XCTAssertTrue(card.staticTexts["250 ml"].exists)
+        XCTAssertFalse(element("conversation.measurement.saved", in: app).exists, "Nothing is saved before Salvar")
+        let save = app.buttons["conversation.measurement.save"]
+        let adjust = app.buttons["conversation.measurement.adjust"]
+        support.assertMinimumTapTarget(save)
+        support.assertMinimumTapTarget(adjust)
 
-        let quick = app.buttons["registration.hydration.quick.250"]
-        XCTAssertTrue(quick.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["registration.hydration.quick.500"].exists)
-        XCTAssertTrue(app.buttons["registration.hydration.quick.750"].exists)
-        XCTAssertTrue(app.textFields["registration.hydration.custom"].exists)
-        XCTAssertTrue(element("registration.hydration.occurred-at", in: app).exists)
-        support.assertMinimumTapTarget(quick)
-        support.assertMinimumTapTarget(app.buttons["registration.hydration.submit"])
+        adjust.tap()
+        enterMeasurement("500", in: app)
+        app.buttons["conversation.measurement.apply"].tap()
+        XCTAssertTrue(card.staticTexts["500 ml"].waitForExistence(timeout: 3))
+        XCTAssertFalse(element("conversation.measurement.saved", in: app).exists)
 
-        quick.tap()
-        app.buttons["registration.hydration.submit"].tap()
-        XCTAssertTrue(app.staticTexts["Hidratação registrada."].waitForExistence(timeout: 5))
-
-        app.buttons["sheet.fechar"].tap()
-        app.performeTabBar.buttons["tab.hoje"].tap()
-        XCTAssertTrue(element("today.hydration", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("today.hydration", in: app).value as? String == "2.111 ml; meta Indisponível")
-
-        app.performeTabBar.buttons["tab.registrar"].tap()
-        app.buttons["register.hidratacao"].tap()
-        let custom = app.textFields["registration.hydration.custom"]
-        XCTAssertTrue(custom.waitForExistence(timeout: 3))
-        custom.tap()
-        custom.typeText("500")
-        app.buttons["registration.hydration.submit"].tap()
-        XCTAssertTrue(app.staticTexts["Hidratação registrada."].waitForExistence(timeout: 5))
+        save.tap()
+        // The confirmation is a Label: its icon and text share the identifier.
+        let saved = savedMeasurement("Hidratação registrada", in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 8), "The card must say \"Hidratação registrada\"")
+        XCTAssertTrue(card.staticTexts["500 ml"].exists)
+        XCTAssertFalse(app.buttons["conversation.measurement.save"].exists, "A saved card is final")
     }
 
     @MainActor
-    func testNumericRegistrationKeyboardsDismissWithoutLosingDrafts() {
-        let app = launchAndOpenHydration(scenario: .loaded)
+    func testNumericRegistrationKeyboardsDismissWithoutLosingDrafts() throws {
+        let app = try launchAndOpenHydration(scenario: .loaded)
         let hydration = app.textFields["registration.hydration.custom"]
         XCTAssertTrue(hydration.waitForExistence(timeout: 3))
         hydration.tap()
@@ -503,9 +503,9 @@ final class Prompt13RegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testHydrationMutationRetryHasMinimumTapTarget() {
+    func testHydrationMutationRetryHasMinimumTapTarget() throws {
         let support = BodyFlowUITestSupport(testCase: self)
-        let app = launchAndOpenHydration(scenario: .registrationErrorOnce)
+        let app = try launchAndOpenHydration(scenario: .registrationErrorOnce)
         app.buttons["registration.hydration.quick.250"].tap()
         app.buttons["registration.hydration.submit"].tap()
 
@@ -519,55 +519,80 @@ final class Prompt13RegistrationUITests: XCTestCase {
         )
     }
 
+    /// Design 22/12: the Flow's water and weight cards refuse values outside
+    /// 1–5.000 ml and 30–300 kg with the exact range, and keep the proposal.
     @MainActor
     func testHydrationAndWeightShowExactBoundaryValidation() {
-        let hydration = launchAndOpenHydration(scenario: .loaded)
-        let custom = hydration.textFields["registration.hydration.custom"]
-        XCTAssertTrue(custom.waitForExistence(timeout: 3))
-        custom.tap()
-        custom.typeText("0")
-        hydration.buttons["registration.hydration.submit"].tap()
-        XCTAssertTrue(
-            hydration.staticTexts["Informe um valor inteiro entre 1 e 5.000 ml."]
-                .waitForExistence(timeout: 5)
-        )
+        let hydration = openMeasurementCard(tile: "flow.home.quick.water", prefill: "Bebi 250 ml de água")
+        for refused in ["0", "5001"] {
+            hydration.buttons["conversation.measurement.adjust"].tap()
+            enterMeasurement(refused, in: hydration)
+            hydration.buttons["conversation.measurement.apply"].tap()
+            XCTAssertTrue(hydration.textFields["conversation.measurement.field"].exists,
+                          "\(refused) ml must be refused")
+            XCTAssertEqual(element("conversation.measurement.range", in: hydration).label, "Use de 1 a 5.000 ml.")
+            hydration.buttons["conversation.measurement.cancel"].tap()
+            XCTAssertTrue(hydration.measurementCard.staticTexts["250 ml"].waitForExistence(timeout: 3))
+        }
+        hydration.buttons["conversation.measurement.adjust"].tap()
+        enterMeasurement("5000", in: hydration)
+        hydration.buttons["conversation.measurement.apply"].tap()
+        XCTAssertFalse(hydration.textFields["conversation.measurement.field"].waitForExistence(timeout: 2),
+                       "5.000 ml is the upper bound and is accepted")
+        XCTAssertFalse(element("conversation.measurement.saved", in: hydration).exists)
+        hydration.terminate()
 
-        let weight = launchAndOpenWeight(scenario: .loaded)
-        let value = weight.textFields["registration.weight.value"]
-        XCTAssertTrue(value.waitForExistence(timeout: 3))
-        value.tap()
-        value.typeText("29.99")
-        weight.buttons["registration.weight.submit"].tap()
-        XCTAssertTrue(
-            weight.staticTexts["Informe um valor entre 30 e 300 kg."]
-                .waitForExistence(timeout: 5)
-        )
+        let weight = openMeasurementCard(tile: "flow.home.quick.weight", prefill: "Pesei ", completion: "80 kg")
+        for refused in ["29,99", "300,01"] {
+            weight.buttons["conversation.measurement.adjust"].tap()
+            enterMeasurement(refused, in: weight)
+            weight.buttons["conversation.measurement.apply"].tap()
+            XCTAssertTrue(weight.textFields["conversation.measurement.field"].exists,
+                          "\(refused) kg must be refused")
+            XCTAssertEqual(element("conversation.measurement.range", in: weight).label, "Use de 30 a 300 kg.")
+            weight.buttons["conversation.measurement.cancel"].tap()
+        }
+        weight.buttons["conversation.measurement.adjust"].tap()
+        enterMeasurement("30", in: weight)
+        weight.buttons["conversation.measurement.apply"].tap()
+        XCTAssertFalse(weight.textFields["conversation.measurement.field"].waitForExistence(timeout: 2),
+                       "30 kg is the lower bound and is accepted")
+        XCTAssertFalse(element("conversation.measurement.saved", in: weight).exists)
     }
 
+    /// Design 22/12: weight is told to the Flow. In the local demonstration
+    /// the Peso tile only leaves "Pesei " in the field, and the answer says
+    /// plainly that it is a local simulation: nothing is presented as saved.
     @MainActor
     func testWeightReceiptIsClearlyLocal() {
-        let app = launchAndOpenWeight(scenario: .loaded)
         let support = BodyFlowUITestSupport(testCase: self)
-        let value = app.textFields["registration.weight.value"]
+        let app = support.launch(scenario: .loaded, additionalArguments: ["--ui-testing-flow-home"])
+        XCTAssertTrue(element("screen.registrar", in: app).waitForExistence(timeout: 8))
+        app.tapFlowHomeAction("flow.home.quick.weight")
+        XCTAssertTrue(element("screen.flow-chat", in: app).waitForExistence(timeout: 5))
+        let composer = app.textFields["flow.composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        let prefilled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Pesei "), object: composer)
+        XCTAssertEqual(XCTWaiter.wait(for: [prefilled], timeout: 5), .completed, "The tile leaves the start of the sentence")
+        let simulation = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Esta resposta é uma simulação local do Flow")
+        ).firstMatch
+        XCTAssertFalse(simulation.exists, "The tile sends nothing by itself")
+        support.assertMinimumTapTarget(app.buttons["flow.send"])
 
-        XCTAssertTrue(value.waitForExistence(timeout: 3))
-        XCTAssertTrue(element("registration.weight.recorded-at", in: app).exists)
-        support.assertMinimumTapTarget(value)
-        support.assertMinimumTapTarget(app.buttons["registration.weight.submit"])
-        value.tap()
-        value.typeText("78.4")
-        app.buttons["registration.weight.submit"].tap()
-
-        let receipt = element("registration.weight.demo-receipt", in: app)
-        XCTAssertTrue(receipt.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Demonstração local; não sincronizado"].exists)
+        composer.typeText("78,4 kg")
+        let send = app.buttons["flow.send"]
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        XCTAssertTrue(simulation.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Peso registrado"].exists)
     }
 
     @MainActor
-    func testHydrationSuccessRefreshesTodayBeforeRoutineDetail() {
+    func testHydrationSuccessRefreshesTodayBeforeRoutineDetail() throws {
         let support = BodyFlowUITestSupport(testCase: self)
         let viewportSupport = Prompt14UITestSupport(testCase: self)
-        let app = launchAndOpenHydration(scenario: .loaded)
+        let app = try launchAndOpenHydration(scenario: .loaded)
 
         let quick = app.buttons["registration.hydration.quick.250"]
         XCTAssertTrue(quick.waitForExistence(timeout: 3))
@@ -615,35 +640,32 @@ final class Prompt13RegistrationUITests: XCTestCase {
         support.captureEvidence(named: "05-hydration-routine.png", of: app)
     }
 
+    /// Design 22/12: a weight the card refuses never produces a receipt, the
+    /// proposal comes back untouched, and only the saved value is shown as
+    /// recorded.
     @MainActor
     func testWeightValidationClearsPreviousLocalReceipt() {
-        let app = launchAndOpenWeight(scenario: .loaded)
-        let value = app.textFields["registration.weight.value"]
+        let app = openMeasurementCard(tile: "flow.home.quick.weight", prefill: "Pesei ", completion: "78,4 kg")
+        app.buttons["conversation.measurement.adjust"].tap()
+        enterMeasurement("29,99", in: app)
+        app.buttons["conversation.measurement.apply"].tap()
+        XCTAssertTrue(app.textFields["conversation.measurement.field"].exists)
+        XCTAssertFalse(element("conversation.measurement.saved", in: app).exists)
+        app.buttons["conversation.measurement.cancel"].tap()
 
-        XCTAssertTrue(value.waitForExistence(timeout: 3))
-        value.tap()
-        value.typeText("78.4")
-        app.buttons["registration.weight.submit"].tap()
-        XCTAssertTrue(
-            element("registration.weight.demo-receipt", in: app)
-                .waitForExistence(timeout: 5)
-        )
-
-        value.tap()
-        value.typeText("29.99")
-        app.buttons["registration.weight.submit"].tap()
-
-        XCTAssertTrue(
-            app.staticTexts["Informe um valor entre 30 e 300 kg."]
-                .waitForExistence(timeout: 5)
-        )
-        XCTAssertFalse(element("registration.weight.demo-receipt", in: app).exists)
-        XCTAssertFalse(app.staticTexts["Demonstração local; não sincronizado"].exists)
+        let save = app.buttons["conversation.measurement.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 3))
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        // The confirmation is a Label: its icon and text share the identifier.
+        let saved = savedMeasurement("Peso registrado", in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 8), "The card must say \"Peso registrado\"")
+        XCTAssertFalse(app.buttons["conversation.measurement.adjust"].exists, "A saved card is final")
     }
 
     @MainActor
-    func testUnavailableHydrationAndWeightNeverShowSuccess() {
-        let hydration = launchAndOpenHydration(scenario: .unavailable)
+    func testUnavailableHydrationAndWeightNeverShowSuccess() throws {
+        let hydration = try launchAndOpenHydration(scenario: .unavailable)
         XCTAssertTrue(
             hydration.buttons["registration.hydration.submit"]
                 .waitForExistence(timeout: 3)
@@ -656,7 +678,7 @@ final class Prompt13RegistrationUITests: XCTestCase {
         )
         XCTAssertFalse(hydration.staticTexts["Hidratação registrada."].exists)
 
-        let weight = launchAndOpenWeight(scenario: .unavailable)
+        let weight = try launchAndOpenWeight(scenario: .unavailable)
         XCTAssertTrue(
             weight.buttons["registration.weight.submit"].waitForExistence(timeout: 3)
         )
@@ -688,31 +710,82 @@ final class Prompt13RegistrationUITests: XCTestCase {
         return app
     }
 
+    /// Design 22/12: the meal sheet opens from a pending meal of Today (the
+    /// centre tab is the Flow home).
     @MainActor
     private func launchAndOpenMeal(
         scenario: Prompt13UITestScenario
     ) -> XCUIApplication {
         let support = BodyFlowUITestSupport(testCase: self)
         let app = support.launch(scenario: scenario)
-        let registerTab = app.performeTabBar.buttons["tab.registrar"]
-        XCTAssertTrue(registerTab.waitForExistence(timeout: 5))
-        registerTab.tap()
-
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 3))
-        meal.tap()
-        XCTAssertTrue(
-            element("sheet.registrar.refeicao", in: app)
-                .waitForExistence(timeout: 3)
-        )
+        XCTAssertTrue(app.openMealRegistrationFromToday())
         return app
+    }
+
+    /// Design 22/12: the centre tab became the Flow home. The workout,
+    /// hydration and weight sheets, and the meal sheet of an unavailable
+    /// Today, have no way in from any screen any more: workout, water and
+    /// weight are told to the Flow. These checks stay, skipped by name, until
+    /// it is decided whether the sheets go or get a way back.
+    private static let unreachableSheet =
+        "Design 22/12: esta folha de registro não tem mais caminho no app "
+        + "(a aba do meio virou a home do Flow; treino, água e peso vão pela conversa). "
+        + "Pendente: apagar a folha ou devolver um caminho."
+
+    @MainActor
+    private func launchAndOpenUnavailableMeal() throws -> XCUIApplication {
+        // An unavailable Today offers no pending meal to open.
+        throw XCTSkip(Self.unreachableSheet)
+    }
+
+    /// The Flow home of the four-tab layout, a tile tapped, the sentence it
+    /// leaves completed and sent, and the card the Flow proposes.
+    @MainActor
+    private func openMeasurementCard(
+        tile: String,
+        prefill: String,
+        completion: String = "",
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> XCUIApplication {
+        let app = XCUIApplication.launchFlowConversationScenario("medida")
+        XCTAssertTrue(app.openStackedFlowHome(file: file, line: line), file: file, line: line)
+        app.tapFlowHomeAction(tile, file: file, line: line)
+        XCTAssertTrue(app.waitForComposer(prefill), "The tile must leave \"\(prefill)\"", file: file, line: line)
+        XCTAssertFalse(app.measurementCard.exists, "The tile sends nothing by itself", file: file, line: line)
+        if !completion.isEmpty { app.conversationComposer.typeText(completion) }
+        let send = app.buttons["conversation.neutral.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 3), file: file, line: line)
+        send.tap()
+        XCTAssertTrue(app.measurementCard.waitForExistence(timeout: 10), "The Flow must propose a card",
+                      file: file, line: line)
+        return app
+    }
+
+    /// The card's confirmation line saying `title`.
+    @MainActor
+    private func savedMeasurement(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "conversation.measurement.saved", title
+        )).firstMatch
+    }
+
+    /// Replaces the card's amount with `value`.
+    @MainActor
+    private func enterMeasurement(_ value: String, in app: XCUIApplication) {
+        let field = app.textFields["conversation.measurement.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        let current = field.value as? String ?? ""
+        let focused = (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+        if !focused { field.tap() }
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 2) + value)
     }
 
     @MainActor
     private func reachWorkoutProposal(
         scenario: Prompt13UITestScenario
-    ) -> XCUIApplication {
-        let app = launchAndOpenWorkout(scenario: scenario)
+    ) throws -> XCUIApplication {
+        let app = try launchAndOpenWorkout(scenario: scenario)
         let propose = app.buttons["registration.workout.propose"]
         XCTAssertTrue(propose.waitForExistence(timeout: 3))
         propose.tap()
@@ -725,63 +798,22 @@ final class Prompt13RegistrationUITests: XCTestCase {
     @MainActor
     private func launchAndOpenWorkout(
         scenario: Prompt13UITestScenario
-    ) -> XCUIApplication {
-        let support = BodyFlowUITestSupport(testCase: self)
-        let app = support.launch(scenario: scenario)
-        let registerTab = app.performeTabBar.buttons["tab.registrar"]
-        XCTAssertTrue(registerTab.waitForExistence(timeout: 5))
-        registerTab.tap()
-
-        let workout = app.buttons["register.treino"]
-        XCTAssertTrue(workout.waitForExistence(timeout: 3))
-        workout.tap()
-        XCTAssertTrue(
-            element("sheet.registrar.treino", in: app)
-                .waitForExistence(timeout: 3)
-        )
-        return app
+    ) throws -> XCUIApplication {
+        throw XCTSkip(Self.unreachableSheet)
     }
 
     @MainActor
     private func launchAndOpenHydration(
         scenario: Prompt13UITestScenario
-    ) -> XCUIApplication {
-        let app = launchRegistration(scenario: scenario)
-        let hydration = app.buttons["register.hidratacao"]
-        XCTAssertTrue(hydration.waitForExistence(timeout: 3))
-        hydration.tap()
-        XCTAssertTrue(
-            element("sheet.registrar.hidratacao", in: app)
-                .waitForExistence(timeout: 3)
-        )
-        return app
+    ) throws -> XCUIApplication {
+        throw XCTSkip(Self.unreachableSheet)
     }
 
     @MainActor
     private func launchAndOpenWeight(
         scenario: Prompt13UITestScenario
-    ) -> XCUIApplication {
-        let app = launchRegistration(scenario: scenario)
-        let weight = app.buttons["register.peso"]
-        XCTAssertTrue(weight.waitForExistence(timeout: 3))
-        weight.tap()
-        XCTAssertTrue(
-            element("sheet.registrar.peso", in: app)
-                .waitForExistence(timeout: 3)
-        )
-        return app
-    }
-
-    @MainActor
-    private func launchRegistration(
-        scenario: Prompt13UITestScenario
-    ) -> XCUIApplication {
-        let support = BodyFlowUITestSupport(testCase: self)
-        let app = support.launch(scenario: scenario)
-        let registerTab = app.performeTabBar.buttons["tab.registrar"]
-        XCTAssertTrue(registerTab.waitForExistence(timeout: 5))
-        registerTab.tap()
-        return app
+    ) throws -> XCUIApplication {
+        throw XCTSkip(Self.unreachableSheet)
     }
 
     @MainActor

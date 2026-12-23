@@ -41,6 +41,7 @@ enum FlowCopy: CaseIterable, Sendable {
   case audioAttached, photoAttached, attachmentNotSent, discardKeptAttachment
   case checkMessage, discardUnsentShort, meal, noMealHint, mealOptional, mealNotSelected
   case messageSaved, messageLockedExplanation, attachmentWithoutCaption, tellFlowWhatYouAte
+  case tellFlowWhatYouDid
   case continueWithMessage, sendMeal, attachToFlow, attachToMeal, captureExplanation
   // Neutral transcript
   case earlierMessagesToReview, someMessagesKept, offlineMessageKept
@@ -290,6 +291,7 @@ enum FlowCopy: CaseIterable, Sendable {
       )
     case .attachmentWithoutCaption: ("Anexo sem legenda", "Attachment without a caption")
     case .tellFlowWhatYouAte: ("Conte ao Flow o que você comeu…", "Tell Flow what you ate…")
+    case .tellFlowWhatYouDid: ("Conte ao Flow o que você fez…", "Tell Flow what you did…")
     case .continueWithMessage: ("Continuar com a mensagem", "Continue with the message")
     case .sendMeal: ("Enviar refeição", "Send meal")
     case .attachToFlow: ("Anexar ao Flow", "Attach to Flow")

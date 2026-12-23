@@ -170,15 +170,27 @@ struct ProgressPresentationTests {
         #expect(presentation.longestStreakText == "9.223.372.036.854.775.807 dias")
     }
 
-    @Test("duplicate medals retain positional identity")
-    func duplicateMedalsRemainSeparate() {
-        let presentation = ProgressPresentation(
-            snapshot: snapshot(badges: ["Constância", "Constância"])
-        )
-        let rows = presentation.medalRows
+    @Test("a repeated medal name is shown once, in the server's order")
+    func repeatedMedalNamesShowOnce() {
+        let twice = ProgressPresentation(snapshot: snapshot(badges: ["Constância", "Constância"]))
+        #expect(twice.medalRows.map(\.text) == ["Constância"])
+        #expect(twice.badges == ["Constância"])
 
-        #expect(rows.map(\.text) == ["Constância", "Constância"])
-        #expect(Set(rows.map(\.id)).count == 2)
+        let mixed = snapshot(badges: ["Foco", "Primeira Semana", "Foco", "Mês de Ferro", "Primeira Semana"])
+        let presentation = ProgressPresentation(snapshot: mixed)
+        #expect(presentation.medalRows.map(\.text) == ["Foco", "Primeira Semana", "Mês de Ferro"])
+        // Each row keeps the position of the name's first occurrence.
+        #expect(presentation.medalRows.map(\.id.offset) == [0, 1, 3])
+        #expect(Set(presentation.medalRows.map(\.id)).count == 3)
+        // Display only: the stored list keeps every entry.
+        #expect(mixed.badgesEarned == ["Foco", "Primeira Semana", "Foco", "Mês de Ferro", "Primeira Semana"])
+    }
+
+    @Test("names that become equal once the method name is hidden are shown once")
+    func cleanedDuplicatesShowOnce() {
+        let presentation = ProgressPresentation(snapshot: snapshot(badges: ["Elite MPP", "Elite"]))
+        #expect(presentation.medalRows.map(\.text) == ["Elite"])
+        #expect(presentation.medalRows.map(\.id.offset) == [0])
     }
 
     @Test("empty earned medals section remains visible")
@@ -236,11 +248,16 @@ struct ProgressPresentationTests {
         #expect(presentation.streakRestartDestination == nil)
     }
 
-    @Test("daily missions remain bounded unavailable")
-    func dailyMissionsRemainUnavailable() {
-        let presentation = ProgressPresentation(snapshot: BodyFlowTestFixtures.progressSnapshot)
-
-        #expect(presentation.missionsUnavailableText == "Missões diárias — Indisponível nesta versão.")
+    @Test("streak figure splits the official count into number and unit")
+    func streakFigureParts() {
+        let many = ProgressPresentation(snapshot: snapshot(currentStreak: 12))
+        #expect(many.currentStreakNumberText == "12")
+        #expect(many.currentStreakUnitText == "dias")
+        #expect("\(many.currentStreakNumberText) \(many.currentStreakUnitText)" == many.currentStreakText)
+        let one = ProgressPresentation(snapshot: snapshot(currentStreak: 1), language: .englishUnitedStates)
+        #expect("\(one.currentStreakNumberText) \(one.currentStreakUnitText)" == "1 day")
+        #expect(many.levelNumberText == "13")
+        #expect(many.levelText == "Nível 13")
     }
 
     @Test("presentation exposes only official gamification sections")
@@ -248,16 +265,15 @@ struct ProgressPresentationTests {
         let nonzero = ProgressPresentation(snapshot: BodyFlowTestFixtures.progressSnapshot)
         let zero = ProgressPresentation(snapshot: snapshot(currentStreak: 0))
 
+        // No missions (Eduardo, 22/12): the server sends none.
         #expect(nonzero.gamificationSections.map(\.kind) == [
             .officialSummary,
             .earnedMedals,
-            .missionsUnavailable,
         ])
         #expect(zero.gamificationSections.map(\.kind) == [
             .officialSummary,
             .streakRestart,
             .earnedMedals,
-            .missionsUnavailable,
         ])
     }
 

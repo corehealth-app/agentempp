@@ -484,6 +484,8 @@ it.each([
     'Entendi. Essa mensagem não gerou um registro.',
   ],
   ['greeting_only', 'Oi.', 'Oi! Como posso ajudar?'],
+  ['hydration_proposal', 'Bebi 500 ml de água.', 'Entendi: 500 ml de água. Confira e salve.'],
+  ['weight_proposal', 'pesei 82,4 hoje', 'Entendi: peso de 82,4 kg. Confira e salve.'],
   [
     // Roberto, 16/07/2026 11:05 (P10-001): a correção não soma ao dia.
     'correction_request',

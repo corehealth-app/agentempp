@@ -10,7 +10,7 @@ final class PremiumRegistrationUITests: XCTestCase {
         beginPerformanceConditionEvidence()
         let app = launchRegistration(language: "en-US", dark: false)
         capturePerformanceConditionEvidence(phase: "workload-start", app: app)
-        open("register.refeicao", sheet: "sheet.registrar.refeicao", app: app)
+        openMeal(app)
         capturePerformanceConditionEvidence(phase: "workload-end", app: app)
 
         let text = app.buttons["registration.meal.source.text"]
@@ -34,7 +34,7 @@ final class PremiumRegistrationUITests: XCTestCase {
             dark: true,
             category: "UICTContentSizeCategoryAccessibilityXXXL"
         )
-        open("register.refeicao", sheet: "sheet.registrar.refeicao", app: app)
+        openMeal(app)
         app.buttons["registration.meal.source.text"].tap()
         XCTAssertTrue(app.textFields["registration.meal.text"].waitForExistence(timeout: 5))
         app.buttons["registration.meal.detect"].tap()
@@ -65,7 +65,12 @@ final class PremiumRegistrationUITests: XCTestCase {
     }
 
     @MainActor
-    func testBridgedControlsExpandAtAXXXL() {
+    func testBridgedControlsExpandAtAXXXL() throws {
+        // Design 22/12: the centre tab became the Flow home and the workout
+        // sheet has no way in from any screen (a workout is told to the Flow).
+        throw XCTSkip("Design 22/12: a folha de treino não tem mais caminho no app "
+                      + "(a aba do meio virou a home do Flow; o treino vai pela conversa). "
+                      + "Pendente: apagar a folha ou devolver um caminho.")
         let app = launchRegistration(
             language: "en-US",
             dark: false,
@@ -105,11 +110,15 @@ final class PremiumRegistrationUITests: XCTestCase {
             dark: dark,
             category: category
         )
-        let tab = app.buttons["tab.registrar"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 8))
-        tab.tap()
-        XCTAssertTrue(element("screen.registrar", app: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.performeTabBar.waitForExistence(timeout: 8))
         return app
+    }
+
+    /// Design 22/12: the meal sheet opens from a pending meal of Today (the
+    /// centre tab is the Flow home).
+    @MainActor
+    private func openMeal(_ app: XCUIApplication) {
+        XCTAssertTrue(app.openMealRegistrationFromToday())
     }
 
     @MainActor

@@ -101,6 +101,72 @@ describe('genuine neutral intake authenticated HTTP routes', () => {
     expect(response.headers.get('Vary')).toBe(`Authorization, ${CONVERSATION_MEAL_DATES_HEADER}`)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
   })
+  it('só entrega a proposta de água ao app que pediu, no envio e na leitura', async () => {
+    const proposal = {
+      schema: 'conversation.intake-result.v1',
+      status: 'not_recorded',
+      reason: 'hydration_proposal',
+      turn_reply: {
+        schema: 'conversation.turn-reply.v1',
+        text: 'Entendi: 500 ml de água. Confira e salve.',
+      },
+      measurement: {
+        schema: 'conversation.measurement-proposal.v1',
+        kind: 'hydration',
+        amount_ml: 500,
+      },
+    }
+    const params = { params: Promise.resolve({ intakeId: bound.intakeId }) }
+    try {
+      vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+      const h = fixture()
+      h.submit.mockResolvedValue(proposal)
+      h.read.mockResolvedValue(proposal)
+      const turnsOnly = { 'X-Conversation-Turns': '1' }
+      const both = { ...turnsOnly, 'X-Conversation-Measurements': '1' }
+      const replay = await (await h.routes.POST(request('POST', bound.input, turnsOnly))).json()
+      expect(replay.data).not.toHaveProperty('measurement')
+      expect(replay.data.turn_reply).toEqual(proposal.turn_reply)
+      const oldRead = await (
+        await h.routes.GET(request('GET', bound.input, turnsOnly), params)
+      ).json()
+      expect(oldRead.data).not.toHaveProperty('measurement')
+      const newRead = await h.routes.GET(request('GET', bound.input, both), params)
+      expect(newRead.headers.get('X-Conversation-Measurements')).toBe('1')
+      expect((await newRead.json()).data.measurement).toEqual(proposal.measurement)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+  it('liga água e peso só com respostas da conversa, o cabeçalho do app e a chave', async () => {
+    try {
+      vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'true')
+      const both = { 'X-Conversation-Turns': '1', 'X-Conversation-Measurements': '1' }
+      vi.stubEnv('MOBILE_CONVERSATION_MEASUREMENT_PROPOSALS_ENABLED', 'false')
+      const off = fixture()
+      const refused = await off.routes.POST(request('POST', bound.input, both))
+      expect(refused.headers.get('X-Conversation-Measurements')).toBeNull()
+      expect(off.service).toHaveBeenCalledWith(off.db, candidateAuth, identity, true)
+
+      vi.stubEnv('MOBILE_CONVERSATION_MEASUREMENT_PROPOSALS_ENABLED', 'true')
+      const withoutTurns = fixture()
+      await withoutTurns.routes.POST(
+        request('POST', bound.input, { 'X-Conversation-Measurements': '1' }),
+      )
+      expect(withoutTurns.service).toHaveBeenCalledWith(withoutTurns.db, candidateAuth, identity)
+
+      const on = fixture()
+      const selected = await on.routes.POST(request('POST', bound.input, both))
+      expect(on.service).toHaveBeenCalledWith(on.db, candidateAuth, identity, true, false, true)
+      expect(on.submit).toHaveBeenCalledWith(bound, 'legacy', 'legacy', true)
+      expect(selected.headers.get('X-Conversation-Measurements')).toBe('1')
+      expect(selected.headers.get('Vary')).toBe(
+        'Authorization, X-Conversation-Turns, X-Conversation-Turn-Drafts, X-Conversation-Turn-Corrections, X-Conversation-Measurements',
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
   it('requires the enabled server capability and exact request before selecting turn replies', async () => {
     try {
       vi.stubEnv('MOBILE_CONVERSATION_TURN_REPLIES_ENABLED', 'false')

@@ -235,13 +235,14 @@ final class Prompt13AccessibilityUITests: XCTestCase {
         let support = BodyFlowUITestSupport(testCase: self)
         let app = support.launch(scenario: .registrationErrorOnce)
 
-        let register = app.performeTabBar.buttons["tab.registrar"]
-        XCTAssertTrue(register.waitForExistence(timeout: 5))
-        register.tap()
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 3))
+        // Design 22/12: the meal sheet opens from a pending meal of Today
+        // (the centre tab is the Flow home); that entry keeps the target.
+        XCTAssertTrue(app.performeTabBar.waitForExistence(timeout: 5))
+        let meal = app.todayPendingMealSlot
+        XCTAssertTrue(meal.waitForExistence(timeout: 5))
+        for _ in 0..<10 where !meal.isHittable { app.scrollViews.firstMatch.swipeUp() }
         support.assertMinimumTapTarget(meal)
-        meal.tap()
+        XCTAssertTrue(app.openMealRegistrationFromToday())
 
         let textSource = app.buttons["registration.meal.source.text"]
         XCTAssertTrue(textSource.waitForExistence(timeout: 3))

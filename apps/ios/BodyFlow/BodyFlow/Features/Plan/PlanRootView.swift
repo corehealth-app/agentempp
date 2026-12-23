@@ -7,13 +7,19 @@ struct PlanRootView: View {
     var drafts: PlanDraftsModel? = nil
     var supportsImport = false
     @Environment(\.locale) private var locale
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         ZStack {
             BodyFlowColor.background.ignoresSafeArea()
             PlanReadContent(
-                model: model, showsDetailLink: true,
-                drafts: drafts, supportsImport: supportsImport
+                model: model, style: .overview, showsDetailLink: true,
+                drafts: drafts, supportsImport: supportsImport,
+                askFlow: {
+                    // A dúvida vai para a conversa do Flow, já com o campo aberto.
+                    selectedTab = .register
+                    router.navigate(to: .flowConversation(.text), in: .register)
+                }
             )
         }
         .accessibilityElement(children: .contain)
@@ -40,13 +46,21 @@ struct PlanRootView: View {
     }
 }
 
+/// How a loaded plan is drawn. The Plan tab and its detail follow the
+/// design of 22/12; the training screens and the conversational layout keep
+/// the label/value cards of `PlanContentView`.
+enum PlanReadStyle: Equatable, Sendable { case cards, overview, detail }
+
 @MainActor
 struct PlanReadContent: View {
     let model: PlanViewModel
     var scope: PlanContentScope = .all
+    var style: PlanReadStyle = .cards
     var showsDetailLink = false
     var drafts: PlanDraftsModel? = nil
     var supportsImport = false
+    /// "Tirar uma dúvida com o Flow": só na aba Plano, que sabe trocar de aba.
+    var askFlow: (() -> Void)? = nil
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -88,21 +102,42 @@ struct PlanReadContent: View {
                     ScreenStateView(state: .empty, retryAction: retry, isEmbedded: true)
                         .frame(minHeight: availableHeight)
                 } else {
-                    PlanContentView(presentation: plan, scope: scope)
+                    switch style {
+                    case .cards:
+                        PlanContentView(presentation: plan, scope: scope)
+                    case .overview:
+                        PlanOverviewContent(presentation: overview(snapshot))
+                    case .detail:
+                        PlanDetailContent(presentation: overview(snapshot))
+                    }
                 }
 
                 if showsDetailLink {
                     NavigationLink(value: AppRoute.plan(.detail)) {
                         BodyFlowCard {
                             FeatureActionLabel(
-                                title: copy("plan.detail.action.title"),
-                                detail: copy("plan.detail.action.detail"),
-                                systemImage: "list.clipboard"
+                                title: overviewCopy.detailLinkTitle,
+                                detail: overviewCopy.detailLinkDetail,
+                                systemImage: BodyFlowSymbol.planDetails.systemName
                             )
                         }
                     }
                     .buttonStyle(.bodyFlowRow)
                     .accessibilityIdentifier("plan.detail")
+                }
+
+                if let askFlow {
+                    Button(action: askFlow) {
+                        BodyFlowCard {
+                            FeatureActionLabel(
+                                title: overviewCopy.askFlowTitle,
+                                detail: overviewCopy.askFlowDetail,
+                                systemImage: BodyFlowSymbol.flow.systemName
+                            )
+                        }
+                    }
+                    .buttonStyle(.bodyFlowRow)
+                    .accessibilityIdentifier("plan.ask-flow")
                 }
             }
             .padding(BodyFlowSpacing.md)
@@ -113,11 +148,15 @@ struct PlanReadContent: View {
         Task { await model.retry() }
     }
 
-    private var language: SupportedAppLanguage {
-        BodyFlowPresentationLanguage.resolve(locale)
+    private func overview(_ snapshot: PlanSnapshot) -> PlanOverviewPresentation {
+        PlanOverviewPresentation(snapshot: snapshot, language: language)
     }
 
-    private func copy(_ key: String.LocalizationValue) -> String {
-        PlanCopy.string(key, language: language)
+    private var overviewCopy: PlanOverviewCopy {
+        PlanOverviewCopy(language: language)
+    }
+
+    private var language: SupportedAppLanguage {
+        BodyFlowPresentationLanguage.resolve(locale)
     }
 }

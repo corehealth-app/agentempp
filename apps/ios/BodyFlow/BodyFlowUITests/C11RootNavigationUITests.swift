@@ -816,9 +816,11 @@ final class C11RootNavigationUITests: XCTestCase {
         guard planDetail.exists else { capture(app, name: "c11-root-foreground-plan-detail-not-mounted"); return }
         let detailScrolls = app.scrollViews
         guard detailScrolls.count == 1 else { XCTFail("SETUP_NOT_RED: one active actual Plan detail ScrollView required"); return }
-        let noteMatches = app.staticTexts.matching(NSPredicate(
+        // Design 22/12: the plan's note is one element "plan.training.notes"
+        // labelled "Recado do seu plano, <note>".
+        let noteMatches = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == %@ AND label == %@",
-            "plan.training", "Observações, Plano sintético para demonstração"))
+            "plan.training.notes", "Recado do seu plano, Plano sintético para demonstração"))
         let note = noteMatches.firstMatch
         for _ in 0..<6 {
             if note.exists && note.isHittable && app.frame.contains(note.frame) && !note.frame.intersects(status.frame) { break }
@@ -1210,8 +1212,10 @@ final class C11RootNavigationUITests: XCTestCase {
         }
         let detailScrolls = app.scrollViews
         guard detailScrolls.count == 1 else { XCTFail("SETUP_NOT_VERIFIED: one actual Plan detail ScrollView required"); return }
-        let notes = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@",
-            "plan.training", "Observações, Plano sintético para demonstração"))
+        // Design 22/12: the plan's note is one element "plan.training.notes"
+        // labelled "Recado do seu plano, <note>".
+        let notes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@",
+            "plan.training.notes", "Recado do seu plano, Plano sintético para demonstração"))
         let note = notes.firstMatch
         for _ in 0..<6 {
             if note.exists && note.isHittable && app.frame.contains(note.frame) && !note.frame.intersects(status.frame) { break }

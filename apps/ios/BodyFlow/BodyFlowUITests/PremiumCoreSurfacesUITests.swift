@@ -17,7 +17,7 @@ final class PremiumCoreSurfacesUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts.matching(identifier: "brand.product-name").count, 0)
         XCTAssertEqual(app.buttons.matching(identifier: "tab.registrar").count, 1)
 
-        let expectedLabels = ["Today", "Register", "Plan", "Progress", "Profile"]
+        let expectedLabels = ["Today", "Flow", "Plan", "Progress", "Profile"]
         let tabIDs = ["tab.hoje", "tab.registrar", "tab.plano", "tab.progresso", "tab.perfil"]
         for (id, label) in zip(tabIDs, expectedLabels) {
             let tab = app.buttons[id]
@@ -131,17 +131,18 @@ final class PremiumCoreSurfacesUITests: XCTestCase {
         XCTAssertTrue(planTab.waitForExistence(timeout: 8))
         planTab.tap()
 
+        // Design 22/12: the Plan tab leads with the plan card ("Your
+        // training plan"), the week, the plan's note and the nutrition card;
+        // the labelled fields ("Type", "Your nutrition", validity) moved to
+        // the plan's detail.
         XCTAssertTrue(element("plan.training", app: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Training plan"].exists)
+        XCTAssertTrue(staticText(equalTo: "Your training plan", in: app).exists)
         XCTAssertFalse(app.staticTexts["Active"].exists)
 
-        let type = app.staticTexts["Training type"]
-        for _ in 0..<4 where !type.exists { app.swipeUp() }
-        XCTAssertTrue(type.exists)
-
-        let nutrition = app.staticTexts["Nutrition prescription"]
-        for _ in 0..<6 where !nutrition.exists { app.swipeUp() }
-        XCTAssertTrue(nutrition.exists)
+        let nutritionCard = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "plan.nutrition.")).firstMatch
+        for _ in 0..<6 where !nutritionCard.exists { app.swipeUp() }
+        XCTAssertTrue(nutritionCard.exists)
 
         let detail = element("plan.detail", app: app)
         for _ in 0..<6 where !detail.isHittable { app.swipeUp() }
@@ -149,19 +150,22 @@ final class PremiumCoreSurfacesUITests: XCTestCase {
         support.assertTarget(detail)
         detail.tap()
         XCTAssertTrue(element("screen.plan.detail", app: app).waitForExistence(timeout: 5))
-        let generated = app.staticTexts["Generated on"]
-        for _ in 0..<5 where !generated.exists { app.swipeUp() }
-        XCTAssertTrue(generated.exists)
+        for label in ["Your training", "Type", "Your nutrition", "Valid through"] {
+            let text = app.staticTexts[label]
+            for _ in 0..<6 where !text.exists { app.swipeUp() }
+            XCTAssertTrue(text.exists, "The plan's detail must show \(label)")
+        }
         support.capture("s5-plan-en-dark-axxxl", app: app)
     }
 
     @MainActor
     func testPlanThemeAndLocaleMatrix() {
         let cases = [
-            (language: "pt-BR", dark: false, heading: "Plano de treino", name: "pt-light"),
-            (language: "pt-BR", dark: true, heading: "Plano de treino", name: "pt-dark"),
-            (language: "en-US", dark: false, heading: "Training plan", name: "en-light"),
-            (language: "en-US", dark: true, heading: "Training plan", name: "en-dark"),
+            // Design 22/12: the plan card's heading.
+            (language: "pt-BR", dark: false, heading: "Seu plano de treino", name: "pt-light"),
+            (language: "pt-BR", dark: true, heading: "Seu plano de treino", name: "pt-dark"),
+            (language: "en-US", dark: false, heading: "Your training plan", name: "en-light"),
+            (language: "en-US", dark: true, heading: "Your training plan", name: "en-dark"),
         ]
         defer { XCUIDevice.shared.appearance = .light }
 
@@ -175,7 +179,7 @@ final class PremiumCoreSurfacesUITests: XCTestCase {
             let tab = app.buttons["tab.plano"]
             XCTAssertTrue(tab.waitForExistence(timeout: 8))
             tab.tap()
-            XCTAssertTrue(app.staticTexts[testCase.heading].waitForExistence(timeout: 5))
+            XCTAssertTrue(staticText(equalTo: testCase.heading, in: app).waitForExistence(timeout: 5))
             support.capture("s5-plan-\(testCase.name)", app: app)
             app.terminate()
         }
@@ -240,10 +244,10 @@ final class PremiumCoreSurfacesUITests: XCTestCase {
     @MainActor
     func testProgressThemeAndLocaleMatrix() {
         let cases = [
-            (language: "pt-BR", dark: false, heading: "Seu progresso", name: "pt-light"),
-            (language: "pt-BR", dark: true, heading: "Seu progresso", name: "pt-dark"),
-            (language: "en-US", dark: false, heading: "Your progress", name: "en-light"),
-            (language: "en-US", dark: true, heading: "Your progress", name: "en-dark"),
+            (language: "pt-BR", dark: false, heading: "Seu nível", name: "pt-light"),
+            (language: "pt-BR", dark: true, heading: "Seu nível", name: "pt-dark"),
+            (language: "en-US", dark: false, heading: "Your level", name: "en-light"),
+            (language: "en-US", dark: true, heading: "Your level", name: "en-dark"),
         ]
         defer { XCUIDevice.shared.appearance = .light }
 
@@ -271,5 +275,11 @@ final class PremiumCoreSurfacesUITests: XCTestCase {
     @MainActor
     private func element(_ id: String, app: XCUIApplication) -> XCUIElement {
         support.element(id, app: app)
+    }
+
+    /// The plan card's heading is drawn in capitals; matched without case.
+    @MainActor
+    private func staticText(equalTo text: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", text)).firstMatch
     }
 }

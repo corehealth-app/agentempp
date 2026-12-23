@@ -391,6 +391,145 @@ enum ConversationTurnReplySelection {
   }
 }
 
+/// What the Flow understood from "bebi 500 ml de água" or "pesei 82,4 hoje".
+/// A proposal, never a record: the server saved nothing. The person saves it
+/// through the same native routes the forms use.
+struct FlowMeasurementProposal: Sendable, Equatable {
+  enum Value: Sendable, Hashable {
+    /// Whole milliliters, 1...5000.
+    case hydration(milliliters: Int)
+    /// Hundredths of a kilogram (82,4 kg = 8240), 20...400 kg.
+    case weight(hundredthsKG: Int)
+
+    static let hydrationRange = 1...5_000
+    static let weightHundredthsRange = 2_000...40_000
+
+    var isInProposalRange: Bool {
+      switch self {
+      case .hydration(let ml): Self.hydrationRange.contains(ml)
+      case .weight(let hundredths): Self.weightHundredthsRange.contains(hundredths)
+      }
+    }
+
+    func sameKind(as other: Value) -> Bool {
+      switch (self, other) {
+      case (.hydration, .hydration), (.weight, .weight): true
+      default: false
+      }
+    }
+
+    /// Stable suffix for an adjusted attempt key: `750ml`, `82.6kg`.
+    var keySuffix: String {
+      switch self {
+      case .hydration(let ml): "\(ml)ml"
+      case .weight(let hundredths): Self.decimal(hundredths, separator: ".") + "kg"
+      }
+    }
+
+    /// pt-BR (`82,4 kg`) or en-US (`82.4 kg`) display, trailing zeros removed.
+    func display(english: Bool) -> String {
+      switch self {
+      case .hydration(let ml): "\(ml) ml"
+      case .weight(let hundredths): Self.decimal(hundredths, separator: english ? "." : ",") + " kg"
+      }
+    }
+
+    /// The editable number alone (`500`, `82,4`).
+    func fieldText(english: Bool) -> String {
+      switch self {
+      case .hydration(let ml): String(ml)
+      case .weight(let hundredths): Self.decimal(hundredths, separator: english ? "." : ",")
+      }
+    }
+
+    /// Parses what the person typed for this kind. Accepts `,` or `.` as the
+    /// decimal separator for weight (at most 2 places); water is whole ml.
+    func parsing(_ input: String) -> Value? {
+      let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+      switch self {
+      case .hydration:
+        guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }), text.count <= 5,
+          let ml = Int(text)
+        else { return nil }
+        let value = Value.hydration(milliliters: ml)
+        return value.isInProposalRange ? value : nil
+      case .weight:
+        let normalized = text.replacingOccurrences(of: ",", with: ".")
+        guard normalized.range(of: "^[0-9]{2,3}(\\.[0-9]{1,2})?$", options: .regularExpression) != nil
+        else { return nil }
+        let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
+        guard let whole = Int(parts[0]) else { return nil }
+        var hundredths = whole * 100
+        if parts.count == 2 {
+          let fraction = parts[1].count == 1 ? parts[1] + "0" : parts[1]
+          guard let cents = Int(fraction) else { return nil }
+          hundredths += cents
+        }
+        let value = Value.weight(hundredthsKG: hundredths)
+        return value.isInProposalRange ? value : nil
+      }
+    }
+
+    private static func decimal(_ hundredths: Int, separator: String) -> String {
+      let whole = hundredths / 100, cents = hundredths % 100
+      if cents == 0 { return String(whole) }
+      if cents % 10 == 0 { return "\(whole)\(separator)\(cents / 10)" }
+      return "\(whole)\(separator)" + String(format: "%02d", cents)
+    }
+  }
+
+  static let schema = "conversation.measurement-proposal.v1"
+  static let hydrationReason = "hydration_proposal"
+  static let weightReason = "weight_proposal"
+
+  let value: Value
+  /// `cmeasure1:<intake_id>`, the key of a save with the proposed value.
+  let idempotencyKey: String
+
+  init(value: Value, idempotencyKey: String) {
+    self.value = value
+    self.idempotencyKey = idempotencyKey
+  }
+
+  /// Exact keys, schema, range, reason/kind agreement and the intake's own key.
+  init(_ raw: ConversationMealEditJSON, reason: String, intakeID: UUID) throws {
+    guard case .object(let fields) = raw, let kind = try fields["kind"]?.string() else {
+      throw FlowNeutralIntakeInvalid.value
+    }
+    let o: [String: ConversationMealEditJSON]
+    switch kind {
+    case "hydration":
+      try neutralRequire(reason == Self.hydrationReason)
+      o = try raw.object(["schema", "kind", "amount_ml", "idempotency_key"])
+      guard case .number(let ml) = try o.required("amount_ml"), ml.rounded() == ml,
+        ml >= 1, ml <= 5_000
+      else { throw FlowNeutralIntakeInvalid.value }
+      value = .hydration(milliliters: Int(ml))
+    case "weight":
+      try neutralRequire(reason == Self.weightReason)
+      o = try raw.object(["schema", "kind", "weight_kg", "idempotency_key"])
+      guard case .number(let kg) = try o.required("weight_kg"), kg >= 20, kg <= 400 else {
+        throw FlowNeutralIntakeInvalid.value
+      }
+      let decimal = try editDecimal(kg)
+      try neutralRequire(decimal.exponent >= -2)
+      let hundredths = NSDecimalNumber(decimal: decimal * 100).intValue
+      try neutralRequire(Decimal(hundredths) == decimal * 100)
+      value = .weight(hundredthsKG: hundredths)
+    default: throw FlowNeutralIntakeInvalid.value
+    }
+    try neutralRequire(o.required("schema").string() == Self.schema && value.isInProposalRange)
+    idempotencyKey = try o.required("idempotency_key").string()
+    try neutralRequire(idempotencyKey == "cmeasure1:" + intakeID.uuidString.lowercased())
+  }
+
+  /// The proposal's own key for its value; an adjusted value gets its own key,
+  /// so a retry never duplicates and a different value never collides.
+  func attemptKey(for value: Value) -> String {
+    value == self.value ? idempotencyKey : idempotencyKey + ":" + value.keySuffix
+  }
+}
+
 struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
   enum Status: String, Sendable {
     case selected, pending, held, absent
@@ -433,13 +572,16 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
   let sourceHash: String?
   let decisionHash: String?
   let turnReply: String?
+  /// Proposal only: nothing was saved. The person saves it through the
+  /// native hydration or weight route.
+  let measurement: FlowMeasurementProposal?
   init(from decoder: any Decoder) throws {
     let raw = try ConversationMealEditJSON(from: decoder)
     let root = try neutralObject(
       raw, required: ["schema", "status"],
       optional: [
         "intake", "lookup", "selection", "result", "reason", "question", "source_hash",
-        "decision_hash", "turn_reply",
+        "decision_hash", "turn_reply", "measurement",
       ])
     let schema = try root.required("schema").string()
     let mediaRequired = schema == "conversation.intake-result.v2"
@@ -455,6 +597,8 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
     } else {
       turnReply = nil
     }
+    // A measurement proposal only ever rides a fixed not-recorded turn reply.
+    try neutralRequire(root["measurement"] == nil || (status == .notRecorded && turnReply != nil))
     try neutralRequire(!mediaRequired || status == .selected)
     switch status {
     case .selected:
@@ -496,6 +640,7 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
       question = nil
       sourceHash = nil
       decisionHash = nil
+      measurement = nil
     case .pending, .held:
       _ = try raw.object(["schema", "status", "lookup", "intake", "reason"])
       let id = try Lookup(root.required("lookup"))
@@ -515,6 +660,7 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
       question = nil
       sourceHash = nil
       decisionHash = nil
+      measurement = nil
     case .absent:
       _ = try raw.object(["schema", "status", "lookup"])
       lookup = try Lookup(root.required("lookup"))
@@ -525,16 +671,23 @@ struct FlowNeutralIntakeResponseSnapshot: Decodable, Sendable {
       question = nil
       sourceHash = nil
       decisionHash = nil
+      measurement = nil
     case .notRecorded, .clarificationRequired:
       let keys: Set<String> = ["schema", "status", "intake", "source_hash", "decision_hash", "reason"]
+      let measured = root["measurement"] != nil
       _ = try raw.object(
         status == .clarificationRequired ? keys.union(["question"]) :
-          turnReply != nil ? keys.union(["turn_reply"]) : keys)
-      intake = try FlowNeutralIntakeBinding(root.required("intake"))
+          turnReply != nil ? keys.union(measured ? ["turn_reply", "measurement"] : ["turn_reply"]) : keys)
+      let binding = try FlowNeutralIntakeBinding(root.required("intake"))
+      intake = binding
       lookup = nil
       sourceHash = try root.required("source_hash").hash()
       decisionHash = try root.required("decision_hash").hash()
-      reason = try neutralReason(root.required("reason"))
+      let decided = try neutralReason(root.required("reason"))
+      reason = decided
+      measurement = try root["measurement"].map {
+        try FlowMeasurementProposal($0, reason: decided, intakeID: binding.intakeID)
+      }
       if status == .clarificationRequired {
         let q = try root.required("question").object(["field", "text"])
         let field = try q.required("field").string()

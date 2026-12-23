@@ -6,7 +6,7 @@ struct AppTabTests {
     @Test("tabs keep product order, symbols, and stable identifiers")
     func stableContract() {
         #expect(AppTab.allCases.map(\.title) == [
-            "Hoje", "Registrar", "Plano", "Progresso", "Perfil",
+            "Hoje", "Flow", "Plano", "Progresso", "Perfil",
         ])
         #expect(AppTab.allCases.map(\.systemImage) == [
             "house", "plus.circle", "list.clipboard",
@@ -27,7 +27,7 @@ struct AppTabTests {
         #expect(AppTab.allCases.map {
             $0.title(for: .englishUnitedStates)
         } == [
-            "Today", "Register", "Plan", "Progress", "Profile",
+            "Today", "Flow", "Plan", "Progress", "Profile",
         ])
         #expect(AppTab.allCases.map(\.rawValue) == [
             "today", "register", "plan", "progress", "profile",

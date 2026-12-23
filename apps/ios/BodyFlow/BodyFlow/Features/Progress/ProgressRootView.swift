@@ -19,47 +19,25 @@ struct ProgressRootView: View {
                 BodyFlowFeatureSkeleton(kind: .progress)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
-                        if let clinicalFull { ClinicalFullEntryCard(model:clinicalFull) }
-                        if let journeySocial { JourneySocialEntryCard(coordinator: journeySocial) }
+                    VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
                         if model.state.presentation.value == nil, let weightState = model.profileWeight.state {
                             ProfileWeightCard(state: weightState, language: language, retryAction: retry)
                         }
-                        if let snapshot = model.state.presentation.value {
-                            ProgressHighlights(
-                                presentation: ProgressPresentation(snapshot: snapshot, language: language)
-                            )
-                        }
-                        // The charts sit beside the snapshot: a day with
-                        // records has trends even before any gamification.
-                        ProgressTrendsSection(
-                            model: model.trends,
-                            showsBlock7700: model.state.presentation.value?.blockPresentationPolicy.showsBlock ?? false
-                        )
                         FeatureReadStateView(state: model.state, retryAction: retry) { snapshot in
                             let presentation = ProgressPresentation(snapshot: snapshot, language: language)
-                            VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
-                                ProgressContentView(
-                                    presentation: presentation,
-                                    selectedTab: $selectedTab,
-                                    profileWeightState: model.profileWeight.state,
-                                    retryProfileWeight: retry
-                                )
-                                if presentation.blockPolicy.showsBlock {
-                                    NavigationLink(value: AppRoute.progress(.block7700)) {
-                                        BodyFlowCard(surface: .card) {
-                                            FeatureActionLabel(
-                                                title: copy("progress.block.title"),
-                                                detail: copy("progress.block.action.detail"),
-                                                systemImage: BodyFlowSymbol.block.systemName
-                                            )
-                                        }
-                                    }
-                                    .buttonStyle(.bodyFlowRow)
-                                    .accessibilityIdentifier("progress.block.detail")
-                                    .bodyFlowZoomSource(.progress(.block7700))
-                                }
-                            }
+                            ProgressContentView(
+                                presentation: presentation,
+                                selectedTab: $selectedTab,
+                                profileWeightState: model.profileWeight.state,
+                                retryProfileWeight: retry,
+                                supplementary: AnyView(supplementary(showsBlock: presentation.blockPolicy.showsBlock))
+                            )
+                        }
+                        // The charts and entry cards do not depend on the
+                        // snapshot: a day with records has trends even before
+                        // any gamification, so they stay when it is missing.
+                        if model.state.presentation.value == nil {
+                            supplementary(showsBlock: false)
                         }
                     }
                     .padding(BodyFlowSpacing.md)
@@ -74,6 +52,31 @@ struct ProgressRootView: View {
         .task(id: selectedTab) {
             guard selectedTab == .progress else { return }
             await model.load()
+        }
+    }
+
+    /// Entry cards, the charts (Thiago's "Ver gráficos e medidas") and the
+    /// block detail link, after the patient's numbers.
+    @ViewBuilder
+    private func supplementary(showsBlock: Bool) -> some View {
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+            if let clinicalFull { ClinicalFullEntryCard(model: clinicalFull) }
+            if let journeySocial { JourneySocialEntryCard(coordinator: journeySocial) }
+            ProgressTrendsSection(model: model.trends, showsBlock7700: showsBlock)
+            if showsBlock {
+                NavigationLink(value: AppRoute.progress(.block7700)) {
+                    BodyFlowCard(surface: .card) {
+                        FeatureActionLabel(
+                            title: copy("progress.block.title"),
+                            detail: copy("progress.block.action.detail"),
+                            systemImage: BodyFlowSymbol.block.systemName
+                        )
+                    }
+                }
+                .buttonStyle(.bodyFlowRow)
+                .accessibilityIdentifier("progress.block.detail")
+                .bodyFlowZoomSource(.progress(.block7700))
+            }
         }
     }
 

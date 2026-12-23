@@ -23,6 +23,8 @@ enum MobileConversationRequestHeaders: Sendable {
   case mealEdit(epoch: UUID, ownerID: UUID, inputHash: String)
   case mealEditReconciliation(epoch: UUID, ownerID: UUID, inputHash: String)
 
+  static let measurementsHeader = "X-Conversation-Measurements"
+
   var supportsMealPlacement: Bool {
     switch self {
     case .mealGroup, .mealEdit, .mealEditReconciliation: true
@@ -230,6 +232,8 @@ enum MobileConversationRequestHeaders: Sendable {
       request.setValue(ticket.ownerID.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Owner")
       request.setValue(ticket.epoch.uuidString.lowercased(), forHTTPHeaderField: "X-Conversation-Epoch")
       request.setValue("1", forHTTPHeaderField: "X-Conversation-Meal-Dates")
+      // Water and weight phrases come back as a proposal the person saves.
+      request.setValue("1", forHTTPHeaderField: Self.measurementsHeader)
       if case .intakeReconciliation = self { request.setValue(ticket.input.inputHash, forHTTPHeaderField: "X-Conversation-Input-Hash") }
     case .session: break
     case .mealParentQuestion(let child):

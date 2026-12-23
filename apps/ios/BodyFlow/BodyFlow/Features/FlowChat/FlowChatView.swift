@@ -5,6 +5,10 @@ import UIKit
 struct FlowChatView: View {
     let model: FlowChatModel
     var allowsSending = true
+    /// A ação tocada na home do Flow. Este chat não tem foto nem áudio: a
+    /// ação deixa o texto inicial (água, peso, treino) e foca o campo.
+    var initialAction: FlowHomeAction? = nil
+    @State private var initialActionApplied = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.bodyFlowReduceMotion) private var appReduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -82,6 +86,7 @@ struct FlowChatView: View {
             await model.load()
             lastAnnouncedMessageID = model.messages.last?.state == .completed ? model.messages.last?.id : nil
             hasLoadedHistory = true
+            await applyInitialAction()
         }
         .onDisappear {
             initiatedSend = false
@@ -450,6 +455,20 @@ struct FlowChatView: View {
             .accessibilityLabel("flow.send")
             .accessibilityIdentifier("flow.send")
         }
+    }
+
+    /// Uma vez por abertura; voltar de outra tela não repete.
+    private func applyInitialAction() async {
+        guard allowsSending, let initialAction, initialAction != .resume, !initialActionApplied else { return }
+        initialActionApplied = true
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        let english = BodyFlowPresentationLanguage.resolve(locale) == .englishUnitedStates
+        if let text = FlowHomeAction.composerText(
+            current: model.composer, applying: initialAction.composerPrefill(english: english)) {
+            model.composer = text
+        }
+        composerFocused = true
     }
 
     private func send() {

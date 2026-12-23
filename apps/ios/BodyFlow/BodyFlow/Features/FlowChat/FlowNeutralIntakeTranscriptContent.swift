@@ -5,6 +5,8 @@ struct FlowNeutralIntakeComposerContent: View {
   let model: FlowNeutralIntakeModel
   var capture: FlowConversationCaptureCapability? = nil
   var captureAction: @MainActor (FlowConversationCapturePresentation.Choice) -> Void = { _ in }
+  /// Cada novo valor foca o campo (a conversa aberta pela home do Flow).
+  var focusRequest = 0
   var focusChanged: @MainActor (Bool) -> Void = { _ in }
   @Environment(\.locale) private var locale
   @FocusState private var focused: Bool
@@ -70,59 +72,80 @@ struct FlowNeutralIntakeComposerContent: View {
         .onDisappear { attachmentPreview = nil }
         .accessibilityIdentifier("conversation.neutral.attachment")
       }
+      // Design 22/12: one rounded field with the attachment inside, and the
+      // round brand button beside it (hold the microphone to record; with
+      // text, it becomes Send).
       HStack(alignment: .bottom, spacing: BodyFlowSpacing.xs) {
-        if let capture {
-          Menu {
-            if model.captureContext != nil {
-              if capture.camera.isAvailable() {
-                Button(english ? "Take photo" : "Tirar foto", systemImage: "camera") {
-                  choose(.camera)
+        HStack(alignment: .bottom, spacing: BodyFlowSpacing.xxs) {
+          if let capture {
+            Menu {
+              if model.captureContext != nil {
+                if capture.camera.isAvailable() {
+                  Button(english ? "Take photo" : "Tirar foto", systemImage: "camera") {
+                    choose(.camera)
+                  }
+                }
+                Button(english ? "Photo library" : "Galeria", systemImage: "photo") { choose(.gallery) }
+                Button(english ? "Choose audio" : "Selecionar áudio", systemImage: "waveform") {
+                  choose(.audioFile)
                 }
               }
-              Button(english ? "Photo library" : "Galeria", systemImage: "photo") { choose(.gallery) }
-              Button(english ? "Choose audio" : "Selecionar áudio", systemImage: "waveform") {
-                choose(.audioFile)
-              }
+            } label: {
+              Image(systemName: "camera")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(attachEnabled ? BodyFlowColor.accent : BodyFlowColor.color(.disabledText))
+                .frame(width: 40, height: 46)
             }
-          } label: {
-            Image(systemName: "plus").frame(width: 44, height: 44)
+            .disabled(!attachEnabled)
+            .accessibilityLabel(attachmentMenuLabel)
+            .accessibilityIdentifier("conversation.neutral.attach")
           }
-          .disabled(
-            model.captureContext == nil || model.isWorking || model.isComposerLocked
-              || recordingCaption != nil)
-          .accessibilityLabel(attachmentMenuLabel)
-          .accessibilityIdentifier("conversation.neutral.attach")
-        }
-        if let recordingCaption {
-          HStack {
-            Label(recordingCaption, systemImage: "waveform")
-              .monospacedDigit()
-              .foregroundStyle(BodyFlowColor.accent)
-            Spacer(minLength: 0)
-            Text(english ? "Swipe left to cancel" : "Deslize para cancelar")
-              .font(BodyFlowTypography.caption)
+          if let recordingCaption {
+            HStack(spacing: BodyFlowSpacing.xs) {
+              Circle().fill(BodyFlowColor.color(.feedbackDestructive))
+                .frame(width: 9, height: 9).accessibilityHidden(true)
+              Label(recordingCaption, systemImage: "waveform")
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(BodyFlowColor.color(.feedbackDestructive))
+              Spacer(minLength: 0)
+              Text(english ? "Swipe left to cancel" : "Deslize para cancelar")
+                .font(BodyFlowTypography.caption)
+                .foregroundStyle(BodyFlowColor.secondaryText)
+            }
+            .padding(.leading, capture == nil ? BodyFlowSpacing.sm : 0)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .accessibilityIdentifier("conversation.neutral.voice-recording")
+          } else if model.isComposerLocked {
+            Text(verbatim: model.composer)
+              .font(.subheadline)
+              .padding(.vertical, BodyFlowSpacing.sm)
+              .padding(.leading, capture == nil ? BodyFlowSpacing.sm : 0)
+              .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+          } else {
+            TextField(
+              english ? "Tell Flow what you did…" : "Conte ao Flow o que você fez…",
+              text: $model.composer, axis: .vertical
+            )
+            .font(.subheadline)
+            .lineLimit(1...5).focused($focused)
+            .padding(.vertical, BodyFlowSpacing.sm)
+            .padding(.leading, capture == nil ? BodyFlowSpacing.sm : 0)
+            .frame(minHeight: 46)
+            .accessibilityLabel(english ? "Message to Flow" : "Mensagem ao Flow")
+            .accessibilityIdentifier(
+              "conversation.neutral.composer")
           }
-          .frame(maxWidth: .infinity, minHeight: 44)
-          .accessibilityIdentifier("conversation.neutral.voice-recording")
-        } else if model.isComposerLocked {
-          Text(verbatim: model.composer).frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-          TextField(
-            english ? "Message to Flow" : "Mensagem ao Flow", text: $model.composer,
-            axis: .vertical
-          )
-          .lineLimit(1...5).focused($focused)
-          .padding(BodyFlowSpacing.sm)
-          .frame(minHeight: 44)
-          .background(BodyFlowColor.background, in: RoundedRectangle(cornerRadius: 16))
-          .accessibilityLabel(english ? "Message to Flow" : "Mensagem ao Flow")
-          .accessibilityIdentifier(
-            "conversation.neutral.composer")
         }
+        .padding(.leading, BodyFlowSpacing.xxs)
+        .padding(.trailing, BodyFlowSpacing.sm)
+        .frame(minHeight: 48)
+        .background { FlowComposerFieldBackground(recording: recordingCaption != nil) }
         if let capture, !hasMessage || recordingCaption != nil {
           FlowChatVoiceButton(
             model: model, stager: capture.stager, english: english,
-            recordingCaption: $recordingCaption, dismissKeyboard: { focused = false })
+            recordingCaption: $recordingCaption, prominent: true,
+            dismissKeyboard: { focused = false })
         } else {
           Button {
             focused = false
@@ -130,7 +153,7 @@ struct FlowNeutralIntakeComposerContent: View {
           } label: {
             Image(systemName: "paperplane.fill")
           }
-          .buttonStyle(BodyFlowButtonStyle(role: .primary, isCompact: true)).disabled(!model.canSubmit)
+          .buttonStyle(FlowComposerRoundButtonStyle()).disabled(!model.canSubmit)
           .accessibilityLabel(english ? "Send message" : "Enviar mensagem")
           .accessibilityIdentifier("conversation.neutral.send")
         }
@@ -141,10 +164,16 @@ struct FlowNeutralIntakeComposerContent: View {
         Text(mealName(hint)).font(BodyFlowTypography.caption)
           .foregroundStyle(BodyFlowColor.accent)
       }
-    }.padding(BodyFlowSpacing.md)
+    }.padding(.horizontal, BodyFlowSpacing.sm)
+      .padding(.vertical, BodyFlowSpacing.xs + 2)
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("conversation.neutral.composer-content")
       .onChange(of: focused, initial: true) { _, value in focusChanged(value) }
+      .onChange(of: focusRequest) { focused = true }
+  }
+  private var attachEnabled: Bool {
+    model.captureContext != nil && !model.isWorking && !model.isComposerLocked
+      && recordingCaption == nil
   }
   private var attachmentMenuLabel: String {
     if model.captureContext != nil { return english ? "Attach photo or audio" : "Anexar foto ou áudio" }
@@ -230,6 +259,10 @@ struct FlowNeutralIntakeTranscriptContent: View {
               FlowChatBubble {
                 Text(FlowChatPresentation.turnReplyText(reply))
                   .accessibilityIdentifier("conversation.turn.reply")
+              }
+              if let proposal = model.measurementProposal(intakeID: row.id) {
+                FlowMeasurementProposalCard(
+                  model: model, intakeID: row.id, proposal: proposal, english: english)
               }
             } else if row.response.turnReply == nil {
               Text(status(row.response)).accessibilityIdentifier("conversation.neutral.closed")
@@ -572,16 +605,17 @@ struct FlowNeutralIntakeSavedContent: View {
       if !compact, case .text(let text) = row.input.source { Text(verbatim: text) }
       switch row.acknowledgement {
       case .meal(let saved):
-        Label(
-          english ? "Meal recorded" : "Refeição registrada", systemImage: "checkmark.circle.fill"
-        ).font(BodyFlowTypography.headline)
+        FlowRegistrationStatusLabel(
+          title: english ? "Meal recorded" : "Refeição registrada", tone: .saved(.energy))
         Text(verbatim: saved.receipt.localDate)
+          .font(BodyFlowTypography.callout).foregroundStyle(BodyFlowColor.secondaryText)
       case .workout(let saved):
-        Label(
-          english ? "Activity recorded" : "Atividade registrada",
-          systemImage: "checkmark.circle.fill"
-        ).font(BodyFlowTypography.headline)
-        Text(verbatim: saved.activity.workoutType)
+        FlowRegistrationStatusLabel(
+          title: english ? "Activity recorded" : "Atividade registrada", tone: .saved(.exercise))
+        // The stored type as a name ("musculacao" reads "Musculação").
+        Text(verbatim: RegistrationCopy.workoutTypeTitle(
+          stored: saved.activity.workoutType,
+          language: english ? .englishUnitedStates : .portugueseBrazil))
         Text("\(saved.activity.durationMin) min")
         // This is a factual estimate on the receipt, independent of guidance
         // and the food budget. A missing estimate has no numerical value.
@@ -595,9 +629,12 @@ struct FlowNeutralIntakeSavedContent: View {
       if let feedback = row.feedback {
         ConversationFeedbackPresentationView(feedback: feedback)
       }
-    }.padding(BodyFlowSpacing.md)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(BodyFlowColor.color(.backgroundSecondary), in: RoundedRectangle(cornerRadius: 20))
+    }.padding(compact ? 0 : BodyFlowSpacing.md)
+      .frame(maxWidth: compact ? nil : .infinity, alignment: .leading)
+      // Inside the Flow bubble the bubble is the card; alone it has its own.
+      .background(
+        compact ? Color.clear : BodyFlowColor.color(.backgroundSecondary),
+        in: RoundedRectangle(cornerRadius: BodyFlowRadius.card, style: .continuous))
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("conversation.neutral.saved.\(row.id.uuidString.lowercased())")
   }

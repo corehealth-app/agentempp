@@ -34,8 +34,12 @@ final class ConversationalNavigationUITests: XCTestCase {
         openMore("navigation.registrations", app)
         XCTAssertTrue(element("screen.registrar", app).waitForExistence(timeout: 8))
         XCTAssertTrue(tabBar(app).buttons["tab.hoje"].isSelected, "Meal/mixed Register must remain on Flow origin")
-        for id in ["register.refeicao", "register.treino", "register.peso", "register.hidratacao"] {
-            XCTAssertTrue(app.buttons[id].exists)
+        // Design 22/12: the old Register root became the Flow home; its real
+        // ways in (write, photo, audio and the quick workout/weight/water)
+        // replace the four registration commands.
+        for id in ["flow.home.field", "flow.home.mode.photo", "flow.home.mode.audio", "flow.home.mode.text",
+                   "flow.home.quick.workout", "flow.home.quick.weight", "flow.home.quick.water"] {
+            XCTAssertTrue(app.buttons[id].exists, "Missing \(id)")
         }
         back(app)
         openMore("navigation.overview", app)
@@ -97,7 +101,7 @@ final class ConversationalNavigationUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 15))
         XCTAssertEqual(bar.buttons.count, 5)
         XCTAssertEqual(["tab.hoje", "tab.plano", "tab.registrar", "tab.progresso", "tab.perfil"].map { bar.buttons[$0].label },
-            ["Hoje", "Plano", "Registrar", "Progresso", "Perfil"])
+            ["Hoje", "Plano", "Flow", "Progresso", "Perfil"])
         XCTAssertTrue(element("screen.hoje", app).waitForExistence(timeout: 8))
         XCTAssertFalse(element("flow.read-only", app).exists)
     }

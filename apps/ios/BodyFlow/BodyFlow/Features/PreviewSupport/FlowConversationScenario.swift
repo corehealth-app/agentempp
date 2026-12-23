@@ -31,6 +31,9 @@ enum FlowConversationScenario: String, CaseIterable, Sendable {
   case entregaIncerta = "entrega-incerta"
   /// Photo or audio: the upload succeeds and the report stays in analysis.
   case foto
+  /// "bebi 500 ml de água" / "pesei 82,4": the Flow proposes, nothing is
+  /// saved until Salvar, which answers from the stand-in native routes.
+  case medida
 
   static let argumentPrefix = "--ui-testing-flow-conversation="
   static let delayPrefix = "--ui-testing-flow-conversation-delay="

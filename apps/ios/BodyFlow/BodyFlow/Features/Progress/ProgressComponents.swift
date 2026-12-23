@@ -55,7 +55,6 @@ enum ProgressGamificationSectionKind: Hashable, Sendable {
     case officialSummary
     case streakRestart
     case earnedMedals
-    case missionsUnavailable
 }
 
 enum ProgressGamificationSection: Identifiable, Equatable, Sendable {
@@ -67,7 +66,6 @@ enum ProgressGamificationSection: Identifiable, Equatable, Sendable {
         appearance: ProgressActionAppearance
     )
     case earnedMedals(rows: [ProgressMedalRow], emptyMessage: String?)
-    case missionsUnavailable(String)
 
     var id: ProgressGamificationSectionKind { kind }
 
@@ -76,16 +74,25 @@ enum ProgressGamificationSection: Identifiable, Equatable, Sendable {
         case .officialSummary: .officialSummary
         case .streakRestart: .streakRestart
         case .earnedMedals: .earnedMedals
-        case .missionsUnavailable: .missionsUnavailable
         }
     }
 }
 
 struct ProgressPresentation: Equatable, Sendable {
     let blockPolicy: Block7700PresentationPolicy
+    /// The official integers, kept beside their texts only so the figures
+    /// can count up to them when they appear; never used in arithmetic.
+    let xpTotal: Int
+    let level: Int
+    let currentStreak: Int
     let xpText: String
     let levelText: String
+    /// The level number alone, drawn inside the level badge.
+    let levelNumberText: String
     let currentStreakText: String
+    /// `currentStreakText` split in number and unit for the large figure.
+    let currentStreakNumberText: String
+    let currentStreakUnitText: String
     let longestStreakText: String
     let completedBlocksText: String
     let deficitBlockText: String
@@ -97,7 +104,6 @@ struct ProgressPresentation: Equatable, Sendable {
     let streakRestartMessage: String?
     let streakRestartActionTitle: String?
     let streakRestartDestination: AppTab?
-    let missionsUnavailableText: String
     let gamificationSections: [ProgressGamificationSection]
     let lastActiveDateText: String
     let nextReevaluationText: String
@@ -109,9 +115,18 @@ struct ProgressPresentation: Equatable, Sendable {
     ) {
         let policy = snapshot.blockPresentationPolicy
         blockPolicy = policy
+        xpTotal = snapshot.xpTotal
+        level = snapshot.level
+        currentStreak = snapshot.currentStreak
         xpText = "\(Self.integer(snapshot.xpTotal, language: language)) XP"
-        levelText = "\(Self.copy("progress.level", language)) \(Self.integer(snapshot.level, language: language))"
+        levelNumberText = Self.integer(snapshot.level, language: language)
+        levelText = "\(Self.copy("progress.level", language)) \(levelNumberText)"
         currentStreakText = Self.days(snapshot.currentStreak, language: language)
+        currentStreakNumberText = Self.integer(snapshot.currentStreak, language: language)
+        currentStreakUnitText = Self.copy(
+            snapshot.currentStreak == 1 ? "progress.day.singular" : "progress.day.plural",
+            language
+        )
         longestStreakText = Self.days(snapshot.longestStreak, language: language)
         let blocks = snapshot.clinicalPolicy?.hide.block == true ? nil : snapshot.blocksCompleted
         let deficit = snapshot.clinicalPolicy?.hide.block == true ? nil : snapshot.deficitBlock
@@ -128,10 +143,16 @@ struct ProgressPresentation: Equatable, Sendable {
         bodyFatOriginText = snapshot.currentBodyFatPercent != nil
             && snapshot.currentBodyFatOrigin == "signup_photos"
             ? Self.copy("progress.metric.body-fat.photo-origin", language) : nil
-        let visibleMedals = snapshot.badgesEarned.enumerated().filter { _, text in
-            policy.showsBlock || text != "Primeiro Bloco"
-        }
-        badges = visibleMedals.map(\.element)
+        // Filtered on the server's own text; only then cleaned for display
+        // (the app never shows "MPP") and each name shown once, in the
+        // server's order, keeping the position of its first occurrence. The
+        // stored list is not touched.
+        var seenNames = Set<String>()
+        let visibleMedals = snapshot.badgesEarned.enumerated()
+            .filter { _, text in policy.showsBlock || text != "Primeiro Bloco" }
+            .map { offset, text in (offset, ProgressDisplayName.withoutMethodName(text)) }
+            .filter { _, text in !text.isEmpty && seenNames.insert(text).inserted }
+        badges = visibleMedals.map(\.1)
         medalRows = visibleMedals.map { offset, text in
             ProgressMedalRow(offset: offset, text: text)
         }
@@ -144,7 +165,6 @@ struct ProgressPresentation: Equatable, Sendable {
             streakRestartActionTitle = nil
             streakRestartDestination = nil
         }
-        missionsUnavailableText = Self.copy("progress.missions.unavailable", language)
         var sections: [ProgressGamificationSection] = [.officialSummary]
         if
             let message = streakRestartMessage,
@@ -167,7 +187,6 @@ struct ProgressPresentation: Equatable, Sendable {
                     ? Self.copy("progress.medals.empty", language) : nil
             )
         )
-        sections.append(.missionsUnavailable(missionsUnavailableText))
         gamificationSections = sections
         lastActiveDateText = snapshot.lastActiveDate.map {
             Self.date($0, language: language)
@@ -178,7 +197,7 @@ struct ProgressPresentation: Equatable, Sendable {
         updatedAtText = Self.timestamp(snapshot.updatedAt, language: language)
     }
 
-    private static func integer(
+    static func integer(
         _ value: Int,
         language: SupportedAppLanguage
     ) -> String {
@@ -260,30 +279,39 @@ enum ProgressCopy {
     }
 }
 
-/// The progress screen: one heading, the patient's body and consistency
-/// figures in one card, the official summary in its own card, achievements
-/// (restart, medals, missions) in a third, and the reference dates as a quiet
-/// provenance block. Every value is the server's; nothing is derived here.
+/// The progress screen in Thiago's gamified layout (22/12), drawing only what
+/// the server sends: the level card (level and total XP), the streak card
+/// (current and longest streak, and the restart when it is zero), the medals
+/// earned, the patient's numbers (weight, body fat and, when the objective
+/// has it, the block figures) and the reference dates. There are no missions,
+/// no XP forecast and no level thresholds: the server does not send them and
+/// the app computes nothing.
 @MainActor
 struct ProgressContentView: View {
     let presentation: ProgressPresentation
     @Binding var selectedTab: AppTab
     var profileWeightState: FeatureReadState<ProfileWeightSnapshot>? = nil
     var retryProfileWeight: @MainActor () -> Void = {}
+    /// What the root adds after the numbers (entry cards, charts, the block
+    /// link), so the reference dates stay the last, quiet block.
+    var supplementary: AnyView? = nil
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.lg) {
-            BodyFlowSectionHeader(copy("progress.title"))
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+            levelCard
 
-            bodyCard
-
-            if presentation.gamificationSections.contains(where: { $0.kind == .officialSummary }) {
-                summaryCard
-            }
+            streakCard
 
             if !achievementSections.isEmpty {
-                achievementsCard(achievementSections)
+                medalsCard(achievementSections)
+            }
+
+            numbersSection
+
+            if let supplementary {
+                supplementary
             }
 
             datesBlock
@@ -292,116 +320,56 @@ struct ProgressContentView: View {
         .accessibilityIdentifier("progress.received-values")
     }
 
-    /// The official sections that are not the summary itself, in the
-    /// presentation's order: restart (when the streak is zero), medals,
-    /// missions.
+    /// The official sections shown in the medals card, in the presentation's
+    /// order. The streak restart is drawn inside the streak card.
     private var achievementSections: [ProgressGamificationSection] {
-        presentation.gamificationSections.filter { $0.kind != .officialSummary }
+        presentation.gamificationSections.filter { $0.kind == .earnedMedals }
     }
 
-    // MARK: Card A — measurements and consistency
+    private var restartSection: ProgressGamificationSection? {
+        presentation.gamificationSections.first { $0.kind == .streakRestart }
+    }
 
-    private var bodyCard: some View {
-        BodyFlowCard(surface: .card) {
+    // MARK: Level card — level and total XP
+
+    private var levelCard: some View {
+        ProgressHeroSurface {
             VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
-                metricGroup(copy("progress.section.measurements")) {
-                    if let profileWeightState {
-                        ProfileWeightContent(state: profileWeightState, language: language, retryAction: retryProfileWeight)
-                    } else {
-                        metricRow(
-                            copy("progress.metric.current-weight"),
-                            presentation.weightText,
-                            symbol: .weight
-                        )
-                    }
-                    Divider()
-                    if let originText = presentation.bodyFatOriginText {
-                        VStack(alignment: .leading, spacing: BodyFlowSpacing.xs) {
-                            metricRow(
-                                copy("progress.metric.body-fat"),
-                                presentation.bodyFatText,
-                                symbol: .bodyComposition
-                            )
-                            Text(verbatim: originText)
-                                .font(BodyFlowTypography.supporting)
-                                .foregroundStyle(BodyFlowColor.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .accessibilityElement(children: .combine)
-                    } else {
-                        metricRow(
-                            copy("progress.metric.body-fat"),
-                            presentation.bodyFatText,
-                            symbol: .bodyComposition
-                        )
+                adaptiveStack(spacing: BodyFlowSpacing.md) {
+                    ProgressLevelBadge(number: presentation.levelNumberText)
+                    VStack(alignment: .leading, spacing: BodyFlowSpacing.xxs) {
+                        Text(verbatim: copy("progress.level.caption"))
+                            .font(BodyFlowTypography.caption.weight(.semibold))
+                            .foregroundStyle(BodyFlowColor.color(.heroSupporting))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: presentation.levelText)
+                            .font(BodyFlowTypography.screenTitle)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .accessibilityIdentifier("progress.measurements")
 
-                Divider()
-
-                metricGroup(copy("progress.section.consistency")) {
-                    metricRow(
-                        copy("progress.metric.current-streak"),
-                        presentation.currentStreakText,
-                        symbol: .streak
-                    )
-                    Divider()
-                    metricRow(
-                        copy("progress.metric.longest-streak"),
-                        presentation.longestStreakText,
-                        symbol: .longestStreak
-                    )
+                HStack(alignment: .center, spacing: BodyFlowSpacing.xs) {
+                    Image(symbol: .xp)
+                        .font(BodyFlowTypography.headline)
+                        .foregroundStyle(BodyFlowColor.achievement)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: copy("progress.metric.xp-total"))
+                            .font(BodyFlowTypography.caption)
+                            .foregroundStyle(BodyFlowColor.color(.heroSupporting))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: presentation.xpText)
+                            .font(BodyFlowTypography.metricSmall)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .bodyFlowCountUp(xpFigure)
+                    }
                 }
-                .accessibilityIdentifier("progress.consistency")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("progress.body")
-    }
-
-    // MARK: Card B — official summary
-
-    private var summaryCard: some View {
-        BodyFlowCard(surface: .card) {
-            VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-                groupHeading(copy("progress.section.summary"))
-                metricRow(copy("progress.metric.xp-total"), presentation.xpText, symbol: .xp)
-                Divider()
-                Label {
-                    Text(presentation.levelText)
-                        .font(BodyFlowTypography.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(symbol: .level)
-                        .foregroundStyle(BodyFlowColor.accent)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(presentation.levelText)
-                if presentation.blockPolicy.showsBlock {
-                    Divider()
-                    metricRow(
-                        copy("progress.metric.completed-blocks"),
-                        presentation.completedBlocksText,
-                        symbol: .completedBlocks
-                    )
-                    .accessibilityIdentifier("progress.metric.completed-blocks")
-                    Divider()
-                    metricRow(
-                        copy("progress.metric.reported-deficit"),
-                        presentation.deficitBlockText,
-                        symbol: .deficit
-                    )
-                    .accessibilityIdentifier("progress.metric.reported-deficit")
-                } else if presentation.blockPolicy.showsExplanation {
-                    Divider()
-                    Text(verbatim: copy("progress.block.ineligible"))
-                        .font(BodyFlowTypography.supporting)
-                        .foregroundStyle(BodyFlowColor.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("progress.block.explanation")
-                }
+                .padding(.horizontal, BodyFlowSpacing.sm)
+                .padding(.vertical, BodyFlowSpacing.xs)
+                .background(
+                    BodyFlowColor.color(.onHero).opacity(BodyFlowOpacity.tintWash),
+                    in: RoundedRectangle(cornerRadius: BodyFlowRadius.field, style: .continuous)
+                )
             }
         }
         .accessibilityElement(children: .contain)
@@ -409,44 +377,82 @@ struct ProgressContentView: View {
         .accessibilityIdentifier("progress.summary")
     }
 
-    // MARK: Card C — achievements
+    /// Counts the official total up when it appears; very large totals are
+    /// drawn at once (the count works on a floating-point value).
+    private var xpFigure: BodyFlowCountUp.Figure? {
+        guard presentation.xpTotal > 0, presentation.xpTotal <= Self.countableLimit else { return nil }
+        let language = language
+        return BodyFlowCountUp.Figure(value: presentation.xpTotal) { value in
+            "\(ProgressPresentation.integer(value, language: language)) XP"
+        }
+    }
 
-    private func achievementsCard(
-        _ sections: [ProgressGamificationSection]
-    ) -> some View {
+    private static let countableLimit = 1_000_000
+
+    // MARK: Streak card — current and longest streak
+
+    private var streakCard: some View {
         BodyFlowCard(surface: .card) {
             VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
-                groupHeading(copy("progress.section.achievements"))
-                ForEach(Array(sections.enumerated()), id: \.element.id) { offset, section in
-                    if offset > 0 {
-                        Divider()
+                adaptiveStack(spacing: BodyFlowSpacing.md) {
+                    ProgressFlameTile()
+                    VStack(alignment: .leading, spacing: BodyFlowSpacing.xxs) {
+                        streakFigure(presentation.currentStreak)
+                            .foregroundStyle(BodyFlowColor.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .bodyFlowCountUp(streakCountUp)
+                        Text(verbatim: copy("progress.metric.current-streak"))
+                            .font(BodyFlowTypography.supporting)
+                            .foregroundStyle(BodyFlowColor.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    achievementSection(section)
+                }
+
+                Label {
+                    Text(verbatim: "\(copy("progress.metric.longest-streak")): \(presentation.longestStreakText)")
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(symbol: .longestStreak)
+                        .foregroundStyle(BodyFlowColor.achievement)
+                        .accessibilityHidden(true)
+                }
+                .font(BodyFlowTypography.supporting)
+                .foregroundStyle(BodyFlowColor.secondaryText)
+
+                if case let .streakRestart(message, actionTitle, action, appearance)? = restartSection {
+                    Divider()
+                    streakRestartBlock(
+                        message: message,
+                        actionTitle: actionTitle,
+                        action: action,
+                        appearance: appearance
+                    )
                 }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("progress.achievements")
+        .accessibilityIdentifier("progress.consistency")
     }
 
-    @ViewBuilder
-    private func achievementSection(_ section: ProgressGamificationSection) -> some View {
-        switch section {
-        case .officialSummary:
-            EmptyView()
-        case let .streakRestart(message, actionTitle, action, appearance):
-            streakRestartBlock(
-                message: message,
-                actionTitle: actionTitle,
-                action: action,
-                appearance: appearance
-            )
-        case let .earnedMedals(rows, emptyMessage):
-            medalsBlock(rows: rows, emptyMessage: emptyMessage)
-        case let .missionsUnavailable(text):
-            BodyFlowStatusLine(text, kind: .unavailable, font: BodyFlowTypography.body)
-                .accessibilityIdentifier("progress.missions.unavailable")
-        }
+    /// "12 dias": the number large and the unit small, read as one text
+    /// (the same words as `currentStreakText`).
+    private func streakFigure(_ value: Int) -> Text {
+        let number = value == presentation.currentStreak
+            ? presentation.currentStreakNumberText
+            : ProgressPresentation.integer(value, language: language)
+        return Text(verbatim: number).font(BodyFlowTypography.metricLarge)
+            + Text(verbatim: " \(presentation.currentStreakUnitText)").font(BodyFlowTypography.sectionTitle)
+    }
+
+    private var streakCountUp: BodyFlowCountUp.Figure? {
+        guard presentation.currentStreak > 0, presentation.currentStreak <= Self.countableLimit else { return nil }
+        let language = language
+        let unit = presentation.currentStreakUnitText
+        return BodyFlowCountUp.Figure(
+            value: presentation.currentStreak,
+            render: { "\(ProgressPresentation.integer($0, language: language)) \(unit)" },
+            text: { streakFigure($0) }
+        )
     }
 
     private func streakRestartBlock(
@@ -481,36 +487,134 @@ struct ProgressContentView: View {
             : .secondary
     }
 
+    // MARK: Medals card — the medals the server lists
+
+    private func medalsCard(
+        _ sections: [ProgressGamificationSection]
+    ) -> some View {
+        BodyFlowCard(surface: .card) {
+            VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+                ForEach(sections) { section in
+                    if case let .earnedMedals(rows, emptyMessage) = section {
+                        medalsBlock(rows: rows, emptyMessage: emptyMessage)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("progress.achievements")
+    }
+
     private func medalsBlock(rows: [ProgressMedalRow], emptyMessage: String?) -> some View {
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-            Text(copy("progress.medals.title"))
-                .font(BodyFlowTypography.supporting)
-                .foregroundStyle(BodyFlowColor.secondaryText)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.md) {
+            groupHeading(copy("progress.medals.title"))
             if let emptyMessage {
                 Text(emptyMessage)
                     .font(BodyFlowTypography.body)
                     .foregroundStyle(BodyFlowColor.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(rows) { medal in
-                Label {
-                    Text(medal.text)
-                        .font(BodyFlowTypography.body)
-                        .foregroundStyle(BodyFlowColor.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(symbol: .medal)
-                        .foregroundStyle(BodyFlowColor.achievement)
-                        .accessibilityHidden(true)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(medal.text)
-                .accessibilityIdentifier("progress.medal.\(medal.id.offset)")
+            ProgressRows(items: rows, columns: medalColumns, spacing: BodyFlowSpacing.sm) { medal in
+                ProgressMedalBadge(name: medal.text)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(medal.text)
+                    .accessibilityIdentifier("progress.medal.\(medal.id.offset)")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progress.badges")
+    }
+
+    private var medalColumns: Int {
+        if dynamicTypeSize.isAccessibilitySize { return 1 }
+        return dynamicTypeSize <= .xLarge ? 3 : 2
+    }
+
+    // MARK: Your numbers — measurements and, when shown, the block
+
+    private enum NumberTile: Hashable {
+        case weight, bodyFat, completedBlocks, deficit
+    }
+
+    private var numbersSection: some View {
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
+            BodyFlowSectionHeader(copy("progress.section.numbers"), symbol: .trends)
+
+            ProgressRows(items: [NumberTile.weight, .bodyFat], columns: tileColumns, spacing: BodyFlowSpacing.sm) {
+                numberTile($0)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("progress.measurements")
+
+            if presentation.blockPolicy.showsBlock {
+                ProgressRows(
+                    items: [NumberTile.completedBlocks, .deficit],
+                    columns: tileColumns,
+                    spacing: BodyFlowSpacing.sm
+                ) {
+                    numberTile($0)
+                }
+            } else if presentation.blockPolicy.showsExplanation {
+                BodyFlowStatusLine(copy("progress.block.ineligible"), kind: .info)
+                    .padding(.horizontal, BodyFlowSpacing.xxs)
+                    .accessibilityIdentifier("progress.block.explanation")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("progress.body")
+    }
+
+    private var tileColumns: Int {
+        dynamicTypeSize <= .xxLarge ? 2 : 1
+    }
+
+    @ViewBuilder
+    private func numberTile(_ tile: NumberTile) -> some View {
+        switch tile {
+        case .weight:
+            if let profileWeightState {
+                ProgressTileSurface {
+                    ProfileWeightContent(
+                        state: profileWeightState,
+                        language: language,
+                        retryAction: retryProfileWeight
+                    )
+                }
+            } else {
+                ProgressStatTile(
+                    title: copy("progress.metric.current-weight"),
+                    value: presentation.weightText,
+                    symbol: .weight
+                )
+            }
+        case .bodyFat:
+            ProgressStatTile(
+                title: copy("progress.metric.body-fat"),
+                value: presentation.bodyFatText,
+                symbol: .bodyComposition
+            ) {
+                if let originText = presentation.bodyFatOriginText {
+                    Text(verbatim: originText)
+                        .font(BodyFlowTypography.caption)
+                        .foregroundStyle(BodyFlowColor.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        case .completedBlocks:
+            ProgressStatTile(
+                title: copy("progress.metric.completed-blocks"),
+                value: presentation.completedBlocksText,
+                symbol: .completedBlocks
+            )
+            .accessibilityIdentifier("progress.metric.completed-blocks")
+        case .deficit:
+            ProgressStatTile(
+                title: copy("progress.metric.reported-deficit"),
+                value: presentation.deficitBlockText,
+                symbol: .deficit
+            )
+            .accessibilityIdentifier("progress.metric.reported-deficit")
+        }
     }
 
     // MARK: Provenance
@@ -541,15 +645,18 @@ struct ProgressContentView: View {
 
     // MARK: Building blocks
 
-    private func metricGroup<Content: View>(
-        _ title: String,
+    /// Side by side at regular sizes; stacked at accessibility sizes so
+    /// nothing is squeezed.
+    @ViewBuilder
+    private func adaptiveStack<Content: View>(
+        spacing: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-            groupHeading(title)
-            content()
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: spacing) { content() }
+        } else {
+            HStack(alignment: .center, spacing: spacing) { content() }
         }
-        .accessibilityElement(children: .contain)
     }
 
     private func groupHeading(_ title: String) -> some View {
@@ -558,14 +665,6 @@ struct ProgressContentView: View {
             .foregroundStyle(BodyFlowColor.primaryText)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
-    }
-
-    private func metricRow(
-        _ title: String,
-        _ value: String,
-        symbol: BodyFlowSymbol
-    ) -> some View {
-        FixtureMetricRow(title: title, value: value, systemImage: symbol.systemName)
     }
 
     private var language: SupportedAppLanguage {
@@ -663,17 +762,25 @@ struct ProfileWeightContent: View {
     let retryAction: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-            Text(ProgressCopy.string("progress.metric.current-weight", language: language))
-                .font(BodyFlowTypography.body)
+        // Tile content: the label with its glyph, the official value large
+        // and its provenance; the root shows it in its own card while the
+        // progress read is pending.
+        VStack(alignment: .leading, spacing: BodyFlowSpacing.xxs) {
+            ProgressTileLabel(
+                title: ProgressCopy.string("progress.metric.current-weight", language: language),
+                symbol: .weight
+            )
             if let snapshot = state.presentation.value {
                 let presentation = ProfileWeightPresentation(snapshot: snapshot, language: language)
                 Text(presentation.weightText)
-                    .font(BodyFlowTypography.title)
+                    .font(BodyFlowTypography.metricSmall)
+                    .foregroundStyle(BodyFlowColor.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("progress.profile-weight.value")
                 Text(presentation.dateText)
-                    .font(BodyFlowTypography.body)
+                    .font(BodyFlowTypography.caption)
                     .foregroundStyle(BodyFlowColor.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("progress.profile-weight.date")
             }
             switch state {
@@ -682,9 +789,17 @@ struct ProfileWeightContent: View {
             case .loaded: EmptyView()
             case .empty, .unavailable:
                 Text(ProgressCopy.string("progress.not-available", language: language))
+                    .font(BodyFlowTypography.metricSmall)
+                    .foregroundStyle(BodyFlowColor.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             case .offline, .failed:
-                Text(ProgressCopy.string("progress.weight.read-failed", language: language))
+                BodyFlowStatusLine(
+                    ProgressCopy.string("progress.weight.read-failed", language: language),
+                    kind: .warning,
+                    font: BodyFlowTypography.caption
+                )
                 Button(ProgressCopy.string("progress.weight.retry", language: language), action: retryAction)
+                    .buttonStyle(BodyFlowButtonStyle(role: .tertiary))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -317,82 +317,68 @@ final class MealCaptureUITests: XCTestCase {
     // Asked for by the owner on build 1.0 (3), real account: choosing Foto,
     // Texto or Áudio opened a sheet that asked the same question again.
 
+    // Design 22/12: the meal card and its Foto/Texto/Áudio ways are gone;
+    // the three ways live on the Flow home (`flow.home.mode.*`) and open the
+    // conversation's own capture. The meal sheet opens from a pending meal of
+    // Today, on its full choice. The intents stay: one touch opens the way
+    // chosen, nothing is asked twice, nothing opens again by itself.
+
     @MainActor
     func testTextWayOpensTheFieldWithTheKeyboardAndReachesTheReview() {
-        let app = launchRegister(language: "pt-BR")
-        let way = app.buttons["register.refeicao.texto"]
-        XCTAssertTrue(way.waitForExistence(timeout: 5), "Texto must be a real button on the meal card")
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
+        let way = app.buttons["flow.home.mode.text"]
+        XCTAssertTrue(way.waitForExistence(timeout: 5), "Texto must be a real button on the Flow home")
         XCTAssertEqual(way.label, "Texto")
         support.assertTarget(way)
-        way.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", app: app).waitForExistence(timeout: 5))
+        app.tapFlowHomeAction("flow.home.mode.text")
+        XCTAssertTrue(element("screen.flow-conversation", app: app).waitForExistence(timeout: 8))
 
-        let field = app.textFields["registration.meal.text"]
+        let field = app.conversationComposer
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(waitForKeyboardFocus(field), "The field takes the keyboard without a touch")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Como deseja adicionar a refeição?"].exists)
-        XCTAssertFalse(app.buttons["registration.meal.source.text"].exists)
 
-        // Typed without touching the field.
+        // Typed without touching the field, and nothing is sent by itself.
         field.typeText("2 ovos mexidos e granola")
         XCTAssertEqual(field.value as? String, "2 ovos mexidos e granola")
-        let read = app.buttons["registration.meal.detect"]
-        XCTAssertTrue(read.isEnabled)
-        tapDetectWithVisibleKeyboard(read, app: app)
-
-        let eggs = app.textFields["registration.review.item.c1-0a1b2c3d.name"]
-        XCTAssertTrue(eggs.waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Revise os alimentos"].exists)
+        XCTAssertTrue(app.buttons["conversation.neutral.send"].isEnabled)
         XCTAssertFalse(element("registration.proposal", app: app).exists)
-        support.capture("u1-text-way-review-pt-light", app: app)
+        support.capture("u1-text-way-flow-pt-light", app: app)
     }
 
     @MainActor
     func testPhotoAndAudioWaysOpenTheirOwnStepAtOnce() {
-        let app = launchRegister(language: "pt-BR", extraArguments: ["--ui-testing-meal-capture-media"])
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
 
-        let audio = app.buttons["register.refeicao.audio"]
-        XCTAssertTrue(audio.waitForExistence(timeout: 5), "Áudio must be a real button on the meal card")
+        let audio = app.buttons["flow.home.mode.audio"]
+        XCTAssertTrue(audio.waitForExistence(timeout: 5), "Áudio must be a real button on the Flow home")
         XCTAssertEqual(audio.label, "Áudio")
-        audio.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", app: app).waitForExistence(timeout: 5))
+        app.tapFlowHomeAction("flow.home.mode.audio")
         let start = app.buttons["registration.meal.record.start"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
         XCTAssertEqual(start.label, "Começar gravação")
         XCTAssertTrue(element("registration.meal.record.elapsed", app: app).exists)
         XCTAssertFalse(app.staticTexts["Como deseja adicionar a refeição?"].exists)
-        XCTAssertFalse(app.buttons["registration.meal.source.record"].exists)
         // Nothing records and nothing is asked before "Começar gravação".
         XCTAssertEqual(app.alerts.count, 0)
         support.capture("u1-audio-way-recorder-pt-light", app: app)
+        app.terminate()
 
-        // "Voltar" leads to the full choice, where "Importar áudio" lives.
-        let back = app.buttons["registration.meal.source.back"]
-        reveal(back, app: app)
-        back.tap()
-        XCTAssertTrue(app.buttons["registration.meal.source.text"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["registration.meal.source.audio-import"].exists)
-        app.buttons["sheet.fechar"].tap()
-
-        let photo = app.buttons["register.refeicao.foto"]
+        let again = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(again.openStackedFlowHome())
+        let photo = again.buttons["flow.home.mode.photo"]
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
         XCTAssertEqual(photo.label, "Foto")
-        photo.tap()
-        let step = element("registration.meal.photo-step", app: app)
-        XCTAssertTrue(step.waitForExistence(timeout: 5))
-        XCTAssertEqual(step.label, "Foto da refeição")
-        let choose = app.buttons["registration.meal.source.gallery"]
-        XCTAssertTrue(choose.waitForExistence(timeout: 5))
-        XCTAssertEqual(choose.label, "Escolher foto")
-        XCTAssertTrue(choose.isHittable)
-        support.assertTarget(choose)
-        XCTAssertFalse(app.staticTexts["Como deseja adicionar a refeição?"].exists)
-        for absent in ["text", "record", "audio-import"] {
-            XCTAssertFalse(app.buttons["registration.meal.source.\(absent)"].exists, absent)
-        }
-        XCTAssertEqual(app.alerts.count, 0)
-        support.capture("u1-photo-way-step-pt-light", app: app)
+        again.tapFlowHomeAction("flow.home.mode.photo")
+        let camera = element("registration.meal.camera", app: again)
+        XCTAssertTrue(camera.waitForExistence(timeout: 8), "Foto must open its own step at once")
+        XCTAssertFalse(again.staticTexts["Como deseja adicionar a refeição?"].exists)
+        XCTAssertFalse(again.buttons["registration.meal.record.start"].exists)
+        XCTAssertEqual(again.alerts.count, 0)
+        support.capture("u1-photo-way-camera-pt-light", app: again)
     }
 
     // MARK: Second update (2026-10-10) — Foto opens the camera by itself
@@ -404,12 +390,9 @@ final class MealCaptureUITests: XCTestCase {
 
     @MainActor
     func testPhotoWayOpensTheCameraByItselfAndCancelLeavesTheStep() {
-        let app = launchRegister(language: "pt-BR", extraArguments: [
-            "--ui-testing-meal-capture-media", "--ui-testing-meal-capture-camera",
-        ])
-        let photo = app.buttons["register.refeicao.foto"]
-        XCTAssertTrue(photo.waitForExistence(timeout: 5))
-        photo.tap()
+        let app = XCUIApplication.launchFlowConversationScenario("foto")
+        XCTAssertTrue(app.openStackedFlowHome())
+        app.tapFlowHomeAction("flow.home.mode.photo")
 
         // No second touch: the camera is there, and it is the first time.
         let camera = element("registration.meal.camera", app: app)
@@ -421,56 +404,24 @@ final class MealCaptureUITests: XCTestCase {
         XCTAssertEqual(app.alerts.count, 0)
         support.capture("u1b-photo-way-camera-pt-light", app: app)
 
-        // Cancel: the step is underneath, and nothing opens again by itself.
+        // Cancel: nothing opens again by itself and nothing is sent.
         app.buttons["registration.meal.camera.cancel"].tap()
-        let step = element("registration.meal.photo-step", app: app)
-        XCTAssertTrue(step.waitForExistence(timeout: 5))
-        XCTAssertEqual(step.label, "Foto da refeição")
-        let take = app.buttons["registration.meal.source.camera"]
-        let choose = app.buttons["registration.meal.source.gallery"]
-        XCTAssertTrue(take.waitForExistence(timeout: 5))
-        XCTAssertEqual(take.label, "Tirar foto")
-        XCTAssertEqual(choose.label, "Escolher foto")
-        XCTAssertTrue(take.isHittable)
-        XCTAssertTrue(choose.isHittable)
-        support.assertTarget(take)
-        support.assertTarget(choose)
+        XCTAssertTrue(camera.waitForNonExistence(timeout: 5))
         XCTAssertFalse(camera.waitForExistence(timeout: 2), "The camera never opens again by itself")
         XCTAssertFalse(app.staticTexts["Permissão negada. Autorize o acesso nos Ajustes do iPhone."].exists)
-
-        // "Tirar foto" still opens it by touch: the second time.
-        take.tap()
-        XCTAssertTrue(camera.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["registration.meal.camera.presentation"].label, "2")
-
-        // The photo taken reaches the upload: what is refused is the SEND
-        // (the synthetic capture sends nothing), never the file.
-        app.buttons["registration.meal.camera.take"].tap()
-        let failure = element("registration.meal.capture.failure", app: app)
-        XCTAssertTrue(failure.waitForExistence(timeout: 8))
-        XCTAssertTrue(
-            app.staticTexts["Este tipo de captura não está disponível agora."].exists,
-            "The photo must reach the upload: \(failure.label)"
-        )
-        XCTAssertFalse(app.staticTexts["Não foi possível abrir o arquivo."].exists)
-        XCTAssertFalse(camera.exists)
+        XCTAssertFalse(element("conversation.turn.reply", app: app).exists, "Cancelling sends nothing")
         XCTAssertEqual(app.alerts.count, 0)
     }
 
-    /// Along the whole sheet the camera does not come back by itself: not
-    /// after cancelling it, not after "Voltar", not after a meal read from
-    /// text, not after a proposal that is cancelled.
-    ///
-    /// This is NOT the proof of the sheet's "once" mark: with the mark
-    /// switched off (`alreadyOpened: false`, review run
-    /// u1b-rev1-06-mutation2-run) this test still passed — nothing along
-    /// this path builds the capture view again on its photo step, so the
-    /// decision is never taken a second time. The mark is locked by the
-    /// hosted `testPhotoEntryAsksForTheCameraOnceAfterTheSheetSettles`,
-    /// which builds a second view over the same sheet's record and failed
-    /// under that mutation (RC U1B-F5).
+    /// Design 22/12: the meal sheet no longer has a "Foto" entry that opens
+    /// the camera by itself (it opens from Today on its full choice, where the
+    /// camera never opens by itself). Kept, skipped by name, with its body.
+    /// Note: its body already failed before the design, at HEAD 724f8612
+    /// (the review's per-item "confirm" switch it turns on was removed by
+    /// 0d9c62d1).
     @MainActor
-    func testCameraIsNeverReopenedAlongTheSheet() {
+    func testCameraIsNeverReopenedAlongTheSheet() throws {
+        throw XCTSkip(Self.removedMealCardWays)
         let app = launchRegister(language: "pt-BR", extraArguments: [
             "--ui-testing-meal-capture-media", "--ui-testing-meal-capture-camera",
         ])
@@ -539,42 +490,33 @@ final class MealCaptureUITests: XCTestCase {
         XCTAssertEqual(app.alerts.count, 0)
     }
 
+    /// Without media the full choice says so, and nothing pretends to record
+    /// or take a photo.
     @MainActor
     func testWaysWithoutMediaFallBackToTheChoiceThatSaysSo() {
-        let app = launchRegister(language: "pt-BR")
-        for way in ["foto", "audio"] {
-            let button = app.buttons["register.refeicao.\(way)"]
-            XCTAssertTrue(button.waitForExistence(timeout: 5), "\(way) must be a real button on the meal card")
-            button.tap()
-            XCTAssertTrue(element("sheet.registrar.refeicao", app: app).waitForExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["registration.meal.source.text"].waitForExistence(timeout: 5))
-            XCTAssertTrue(app.staticTexts["Foto e áudio ainda não estão disponíveis nesta versão."].exists)
-            XCTAssertFalse(element("registration.meal.photo-step", app: app).exists)
-            XCTAssertFalse(app.buttons["registration.meal.record.start"].exists)
-            app.buttons["sheet.fechar"].tap()
-        }
+        let app = launchCapture(language: "pt-BR")
+        XCTAssertTrue(app.buttons["registration.meal.source.text"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Foto e áudio ainda não estão disponíveis nesta versão."].exists)
+        XCTAssertFalse(element("registration.meal.photo-step", app: app).exists)
+        XCTAssertFalse(app.buttons["registration.meal.record.start"].exists)
+        XCTAssertFalse(element("registration.meal.camera", app: app).exists)
     }
 
-    /// Lock: the card's own action — the path every other registration test
-    /// takes — still opens the full choice.
+    /// Lock: the path every other registration test takes — a pending meal
+    /// of Today — opens the full choice, without the keyboard.
     @MainActor
     func testMealCardTitleStillOpensTheFullChoice() {
-        let app = launchRegister(language: "pt-BR")
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 5))
-        XCTAssertEqual(meal.label, "Refeição")
-        support.assertTarget(meal)
-        meal.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", app: app).waitForExistence(timeout: 5))
+        let app = launchCapture(language: "pt-BR")
         XCTAssertTrue(app.buttons["registration.meal.source.text"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Como deseja adicionar a refeição?"].exists)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
-    /// The touch areas tile the card: a finger beside a way, or between two
-    /// of them, still opens a capture.
+    /// Design 22/12: the tiled meal card this locked is gone; the Flow home's
+    /// three ways are separate buttons with a gap between them by design.
     @MainActor
-    func testTouchesBesideAndBetweenTheWaysStillOpenACapture() {
+    func testTouchesBesideAndBetweenTheWaysStillOpenACapture() throws {
+        throw XCTSkip(Self.removedMealCardWays)
         let app = launchRegister(language: "pt-BR")
         let photo = app.buttons["register.refeicao.foto"]
         let text = app.buttons["register.refeicao.texto"]
@@ -599,19 +541,17 @@ final class MealCaptureUITests: XCTestCase {
             language: "en-US", dark: true,
             category: "UICTContentSizeCategoryAccessibilityXXXL"
         )
-        for (way, label) in [("foto", "Photo"), ("texto", "Text"), ("audio", "Audio")] {
-            let button = app.buttons["register.refeicao.\(way)"]
+        for (way, label) in [("photo", "Photo"), ("text", "Text"), ("audio", "Audio")] {
+            let button = app.buttons["flow.home.mode.\(way)"]
             XCTAssertTrue(button.waitForExistence(timeout: 5), "\(label) must be a real button at the largest text size")
             XCTAssertEqual(button.label, label)
             for _ in 0..<12 where !button.isHittable { app.swipeUp() }
             XCTAssertTrue(button.isHittable, label)
             support.assertTarget(button)
         }
-        support.capture("u1-meal-card-en-dark-axxxl", app: app)
-        let text = app.buttons["register.refeicao.texto"]
-        for _ in 0..<12 where !text.isHittable { app.swipeDown() }
-        text.tap()
-        let field = app.textFields["registration.meal.text"]
+        support.capture("u1-flow-home-ways-en-dark-axxxl", app: app)
+        app.tapFlowHomeAction("flow.home.mode.text")
+        let field = app.textFields["flow.composer"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(waitForKeyboardFocus(field))
         XCTAssertFalse(app.buttons["registration.meal.source.text"].exists)
@@ -677,13 +617,8 @@ final class MealCaptureUITests: XCTestCase {
             dark: true,
             category: "UICTContentSizeCategoryAccessibilityXXXL"
         )
-        let tab = app.buttons["tab.registrar"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 8))
-        tab.tap()
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 5))
-        meal.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", app: app).waitForExistence(timeout: 5))
+        // Design 22/12: the meal sheet opens from a pending meal of Today.
+        XCTAssertTrue(app.openMealRegistrationFromToday())
         let write = app.buttons["registration.meal.source.text"]
         XCTAssertTrue(write.waitForExistence(timeout: 5))
         write.tap()
@@ -748,11 +683,18 @@ final class MealCaptureUITests: XCTestCase {
             dark: dark,
             category: category
         )
+        // Design 22/12: the centre tab is the Flow home.
         let tab = app.buttons["tab.registrar"]
         XCTAssertTrue(tab.waitForExistence(timeout: 8))
         tab.tap()
+        XCTAssertTrue(app.buttons["flow.home.field"].waitForExistence(timeout: 8))
         return app
     }
+
+    private static let removedMealCardWays =
+        "Design 22/12: o cartão de refeição com Foto/Texto/Áudio saiu do app "
+        + "(as três formas vivem na home do Flow; a folha de refeição abre pelo Hoje, na escolha completa). "
+        + "Pendente: confirmar se esta trava ainda vale para a conversa."
 
     @MainActor
     private var support: PremiumUIUXUITestSupport {
@@ -775,13 +717,8 @@ final class MealCaptureUITests: XCTestCase {
             dark: dark,
             category: category
         )
-        let tab = app.buttons["tab.registrar"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 8))
-        tab.tap()
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 5))
-        meal.tap()
-        XCTAssertTrue(element("sheet.registrar.refeicao", app: app).waitForExistence(timeout: 5))
+        // Design 22/12: the meal sheet opens from a pending meal of Today.
+        XCTAssertTrue(app.openMealRegistrationFromToday())
         return app
     }
 

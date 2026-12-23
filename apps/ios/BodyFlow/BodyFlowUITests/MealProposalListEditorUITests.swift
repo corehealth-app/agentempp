@@ -9,10 +9,8 @@ final class MealProposalListEditorUITests: XCTestCase {
     @MainActor
     func testNamedWheyMeasureCanBeEditedAndSavedWithoutKnowingGrams() {
         let app = BodyFlowUITestSupport(testCase: self).launch(scenario: .loaded)
-        let register = app.performeTabBar.buttons["tab.registrar"]
-        XCTAssertTrue(register.waitForExistence(timeout: 5)); register.tap()
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 5)); meal.tap()
+        // Design 22/12: the meal sheet opens from a pending meal of Today.
+        XCTAssertTrue(app.openMealRegistrationFromToday())
         let text = app.buttons["registration.meal.source.text"]
         XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
         let detect = app.buttons["registration.meal.detect"]
@@ -52,10 +50,8 @@ final class MealProposalListEditorUITests: XCTestCase {
     @MainActor
     func testTwoEditsRemoveUndoAndOneSaveStayInTheSameProposal() {
         let app = BodyFlowUITestSupport(testCase: self).launch(scenario: .loaded)
-        let register = app.performeTabBar.buttons["tab.registrar"]
-        XCTAssertTrue(register.waitForExistence(timeout: 5)); register.tap()
-        let meal = app.buttons["register.refeicao"]
-        XCTAssertTrue(meal.waitForExistence(timeout: 5)); meal.tap()
+        // Design 22/12: the meal sheet opens from a pending meal of Today.
+        XCTAssertTrue(app.openMealRegistrationFromToday())
         let text = app.buttons["registration.meal.source.text"]
         XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
         XCTAssertTrue(app.textFields["registration.meal.text"].waitForExistence(timeout: 5))

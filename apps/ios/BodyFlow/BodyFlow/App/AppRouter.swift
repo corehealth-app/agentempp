@@ -14,6 +14,9 @@ enum AppRoute: Hashable, Sendable {
     case content(ContentRoute)
     case mascot(MascotRoute)
     case flowChat
+    /// The Flow conversation opened from the Flow home (centre tab), already
+    /// started with the action the person tapped.
+    case flowConversation(FlowHomeAction)
     case localReminders
     case currentObjective
     case billingPlans
@@ -36,6 +39,8 @@ enum AppRoute: Hashable, Sendable {
             .progress
         case .content, .mascot, .flowChat:
             .today
+        case .flowConversation:
+            .register
         case .localReminders, .currentObjective, .billingPlans:
             .profile
         case let .planDraft(route):
@@ -50,6 +55,7 @@ enum AppRoute: Hashable, Sendable {
         if case .flowChat = self {
             return "screen.flow-chat"
         }
+        if case .flowConversation = self { return "screen.flow-conversation" }
         if case .localReminders = self {
             return "screen.local-reminders"
         }

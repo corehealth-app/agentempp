@@ -37,4 +37,19 @@ extension View {
     func bodyFlowListRow(isEmphasized: Bool = false) -> some View {
         modifier(BodyFlowListRowStyle(isEmphasized: isEmphasized))
     }
+
+    /// A row that draws its own surface (a header, a grid of cards): the
+    /// list adds no fill, inset or separator around it, so the canvas shows.
+    func bodyFlowListBareRow() -> some View {
+        modifier(BodyFlowListBareRowStyle())
+    }
+}
+
+struct BodyFlowListBareRowStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+    }
 }

@@ -66,6 +66,18 @@ enum BodyFlowSymbol: String, CaseIterable, Sendable {
     case trends = "chart.xyaxis.line"
     case bodyComposition = "figure"
 
+    // Plan (design of 22/12)
+    case trainingPlan = "dumbbell"
+    case trainingType = "figure.strengthtraining.traditional"
+    case planNote = "quote.opening"
+    case planDetails = "list.clipboard"
+
+    // Flow's styles and leaving the account (design of 22/12)
+    case personaFocus = "scope"
+    case personaImpulse = "bolt.fill"
+    case personaZen = "heart"
+    case signOut = "rectangle.portrait.and.arrow.right"
+
     // Profile, library and selection
     case person = "person.crop.circle"
     case preferences = "slider.horizontal.3"

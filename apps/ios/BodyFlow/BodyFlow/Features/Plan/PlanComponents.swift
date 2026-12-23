@@ -162,10 +162,20 @@ struct PlanPresentation: Equatable, Sendable {
     }
 
     /// The closed enums the database enforces (`training_plans.plan_type`
-    /// and `prescriptions.type` CHECK constraints). Only these get a display
-    /// label; anything else is official server data and stays as received.
+    /// and `prescriptions.type` CHECK constraints) get a display label from
+    /// the catalog; the few other codes the server already sends get theirs
+    /// from `PlanOverviewCopy`; anything else is official server data and
+    /// stays as received.
     private static let trainingPlanTypes: Set<String> = ["split", "full_body", "custom"]
     private static let prescriptionTypes: Set<String> = ["diet", "shopping_list", "combined"]
+
+    static func label(forTrainingType value: String, language: SupportedAppLanguage) -> String {
+        label(for: value, among: trainingPlanTypes, prefix: "plan.training.type", language: language)
+    }
+
+    static func label(forPrescriptionType value: String, language: SupportedAppLanguage) -> String {
+        label(for: value, among: prescriptionTypes, prefix: "plan.nutrition.type", language: language)
+    }
 
     private static func label(
         for value: String,
@@ -173,6 +183,9 @@ struct PlanPresentation: Equatable, Sendable {
         prefix: String,
         language: SupportedAppLanguage
     ) -> String {
+        // Codes the server sends beyond the enums (design of 22/12: no code
+        // on screen) have their words in `PlanOverviewCopy`.
+        if let extra = PlanOverviewCopy.extraTypeLabel(value, language: language) { return extra }
         guard known.contains(value) else { return value }
         // Build the key as a plain string first: interpolating straight into
         // a LocalizationValue turns the pieces into format arguments.

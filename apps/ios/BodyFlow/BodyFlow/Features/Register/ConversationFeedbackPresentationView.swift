@@ -306,17 +306,48 @@ struct FlowFeedbackPreview {
     }
 }
 
+/// The one bubble of the Flow conversation (design 22/12, `flow-proposta`):
+/// the person's messages in the brand color, the Flow's on the elevated
+/// surface with its avatar beside them; the corner that points at the
+/// author is tight.
 struct FlowChatBubble<Content: View>: View {
     var outgoing = false
+    /// The Flow avatar beside a received bubble.
+    var showsAvatar = true
     @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        content()
-            .font(BodyFlowTypography.body)
-            .padding(BodyFlowSpacing.sm)
-            .background(
-                outgoing ? BodyFlowColor.accent.opacity(0.13) : BodyFlowColor.surface,
-                in: RoundedRectangle(cornerRadius: 16))
-            .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
+        HStack(alignment: .bottom, spacing: BodyFlowSpacing.xs) {
+            if outgoing {
+                Spacer(minLength: dynamicType.isAccessibilitySize ? 0 : BodyFlowSpacing.xl)
+            } else if showsAvatar && !dynamicType.isAccessibilitySize {
+                FlowHomeAvatar(diameter: 26)
+            }
+            content()
+                .font(BodyFlowTypography.body)
+                .foregroundStyle(BodyFlowColor.color(outgoing ? .onPrimary : .textPrimary))
+                .tint(BodyFlowColor.color(outgoing ? .onPrimary : .brandPrimary))
+                .padding(.horizontal, BodyFlowSpacing.sm)
+                .padding(.vertical, BodyFlowSpacing.xs + 2)
+                .background {
+                    FlowBubbleShape.shape(tailOnTrailing: outgoing)
+                        .fill(BodyFlowColor.color(outgoing ? .brandPrimary : .surfaceElevated))
+                        .shadow(
+                            color: .black.opacity(
+                                !outgoing && colorScheme == .light ? BodyFlowElevation.heroOpacity : 0),
+                            radius: BodyFlowElevation.heroBlur, y: BodyFlowElevation.heroY)
+                }
+                .overlay {
+                    if contrast == .increased && !outgoing {
+                        FlowBubbleShape.shape(tailOnTrailing: false)
+                            .strokeBorder(BodyFlowColor.color(.controlBoundary), lineWidth: 1)
+                    }
+                }
+            if !outgoing { Spacer(minLength: dynamicType.isAccessibilitySize ? 0 : BodyFlowSpacing.md) }
+        }
+        .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
     }
 }

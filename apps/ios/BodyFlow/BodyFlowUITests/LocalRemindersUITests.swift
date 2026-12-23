@@ -104,6 +104,10 @@ final class LocalRemindersUITests: XCTestCase {
         profileTab.tap()
         XCTAssertTrue(element("profile.coach-persona", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("profile.reminders", in: app).exists)
+        // Design 22/12: the profile is a lazy list, so a row below the fold
+        // is absent from the tree; scroll to its end before saying "absent".
+        for _ in 0..<8 { app.swipeUp() }
+        XCTAssertFalse(element("profile.reminders", in: app).exists)
     }
 
     @MainActor

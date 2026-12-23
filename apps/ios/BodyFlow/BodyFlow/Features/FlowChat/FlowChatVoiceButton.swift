@@ -12,6 +12,9 @@ struct FlowChatVoiceButton: View {
   let retainedTarget: () -> FlowVoiceCaptureTarget?
   let send: (StagedMedia, FlowVoiceCaptureTarget) async throws -> Void
   let accessibilityID: String
+  /// The composer's round brand button (design 22/12): hold to record,
+  /// release to send. The linked answer controls keep the plain glyph.
+  var prominent = false
   @State private var recorder: MealAudioRecorder
   @State private var owner: FlowVoiceCaptureTarget?
   @State private var work: Task<Void, Never>?
@@ -20,9 +23,11 @@ struct FlowChatVoiceButton: View {
   @Environment(\.scenePhase) private var scenePhase
 
   init(model: FlowNeutralIntakeModel, stager: MealMediaStager, english: Bool,
-    recordingCaption: Binding<String?>, dismissKeyboard: @escaping () -> Void
+    recordingCaption: Binding<String?>, prominent: Bool = false,
+    dismissKeyboard: @escaping () -> Void
   ) {
     self.init(stager: stager, english: english, recordingCaption: recordingCaption,
+      prominent: prominent,
       dismissKeyboard: dismissKeyboard,
       availableTarget: { model.inlineVoiceContext.map { .init(identity: $0, destination: .composer) } },
       retainedTarget: { model.captureSelectionIdentity.map { .init(identity: $0, destination: .composer) } },
@@ -33,7 +38,7 @@ struct FlowChatVoiceButton: View {
   }
 
   init(stager: MealMediaStager, english: Bool, recordingCaption: Binding<String?>,
-    dismissKeyboard: @escaping () -> Void, availableTarget: @escaping () -> FlowVoiceCaptureTarget?,
+    prominent: Bool = false, dismissKeyboard: @escaping () -> Void, availableTarget: @escaping () -> FlowVoiceCaptureTarget?,
     retainedTarget: @escaping () -> FlowVoiceCaptureTarget?, accessibilityID: String,
     send: @escaping (StagedMedia, FlowVoiceCaptureTarget) async throws -> Void
   ) {
@@ -44,17 +49,43 @@ struct FlowChatVoiceButton: View {
     self.availableTarget = availableTarget
     self.retainedTarget = retainedTarget
     self.accessibilityID = accessibilityID
+    self.prominent = prominent
     self.send = send
     self._recorder = State(initialValue: MealAudioRecorder(
       staging: stager.staging, captureFormat: .linearPCM))
   }
 
   private var available: Bool { availableTarget() != nil }
+  @Environment(\.bodyFlowReduceMotion) private var reduceMotion
+
+  private var glyphColor: Color {
+    let enabled = available || owner != nil
+    guard prominent else { return enabled ? BodyFlowColor.accent : BodyFlowColor.secondaryText }
+    return BodyFlowColor.color(enabled ? .onPrimary : .disabledText)
+  }
+
+  /// Brand while idle, red while recording, the disabled fill otherwise.
+  private var fillColor: Color {
+    if owner != nil { return BodyFlowColor.color(.feedbackDestructive) }
+    return BodyFlowColor.color(available ? .brandPrimary : .disabledFill)
+  }
 
   var body: some View {
     Image(systemName: owner == nil ? "mic" : "mic.fill")
-      .foregroundStyle(available || owner != nil ? BodyFlowColor.accent : BodyFlowColor.secondaryText)
-      .frame(width: 44, height: 44)
+      .font(prominent ? .system(size: 20, weight: .semibold) : nil)
+      .foregroundStyle(glyphColor)
+      .frame(width: prominent ? 48 : 44, height: prominent ? 48 : 44)
+      .background {
+        if prominent {
+          Circle().fill(fillColor)
+            .shadow(
+              color: (owner == nil ? BodyFlowColor.color(.brandPrimary)
+                : BodyFlowColor.color(.feedbackDestructive)).opacity(available || owner != nil ? 0.3 : 0),
+              radius: 8, y: 4)
+        }
+      }
+      .scaleEffect(prominent && owner != nil && !reduceMotion ? 1.08 : 1)
+      .animation(BodyFlowMotion.animation(.tap, reduceMotion: reduceMotion), value: owner != nil)
       .overlay {
         FlowChatVoicePress(
           enabled: available || owner != nil,

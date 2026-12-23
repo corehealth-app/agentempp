@@ -55,8 +55,10 @@ final class GuidedTourUITests: XCTestCase {
             XCTAssertFalse(support.element("sheet.fechar", app: app).exists)
             app.buttons["tab.perfil"].tap()
             let entry = support.element("profile.current-objective", app: app)
-            for _ in 0..<12 where !entry.isHittable { app.swipeUp() }
+            // Design 22/12: the entry now sits near the top of Profile; look
+            // for it before scrolling, so the list is not scrolled past it.
             XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            for _ in 0..<12 where !entry.isHittable { app.swipeUp() }
             XCTAssertTrue(entry.isHittable)
             support.assertTarget(entry)
             XCTAssertFalse(support.element("screen.current-objective", app: app).exists)
@@ -148,7 +150,10 @@ final class GuidedTourUITests: XCTestCase {
         app.buttons["tab.registrar"].tap()
         XCTAssertTrue(support.element("tour.step.tip.meal", app: app).waitForExistence(timeout: 5))
         XCTAssertFalse(support.element("tour.position", app: app).exists)
-        assertCalloutClearOf(app.buttons["register.refeicao"].firstMatch, app: app)
+        // Design 22/12: the centre tab is the Flow home; the tip lights its
+        // hero, where a meal is told; its field (the meal action) is the
+        // control that must stay on screen and clear of the callout.
+        assertCalloutClearOf(app.buttons["flow.home.field"].firstMatch, app: app)
         support.capture("tour-tip-meal", app: app)
         app.buttons["tour.got-it"].tap()
         XCTAssertFalse(support.element("tour.overlay", app: app).waitForExistence(timeout: 2))
@@ -157,7 +162,7 @@ final class GuidedTourUITests: XCTestCase {
         app.buttons["tab.registrar"].tap()
         XCTAssertFalse(support.element("tour.overlay", app: app).waitForExistence(timeout: 2))
         // The meal action still works after the tip.
-        XCTAssertTrue(app.buttons["register.refeicao"].isHittable)
+        XCTAssertTrue(app.buttons["flow.home.field"].isHittable)
     }
 
     @MainActor

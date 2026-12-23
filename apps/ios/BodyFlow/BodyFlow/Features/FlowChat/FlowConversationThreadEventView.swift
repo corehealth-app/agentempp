@@ -160,8 +160,8 @@ struct FlowConversationThreadEventPresentation {
         entry: entry, parent: parent, observedQuestion: observedQuestion, english: english,
         linkedRepliesAvailable: linkedRepliesAvailable, linkedMealsAvailable: linkedMealsAvailable)
       VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
-        Text(verbatim: value.title).font(BodyFlowTypography.headline).accessibilityAddTraits(
-          .isHeader)
+        FlowRegistrationStatusLabel(title: value.title, tone: tone)
+          .accessibilityAddTraits(.isHeader)
         if let source = value.sourceText { Text(verbatim: source) }
         ForEach(Array(value.lines.enumerated()), id: \.offset) { _, line in Text(verbatim: line) }
         if let feedback {
@@ -184,9 +184,26 @@ struct FlowConversationThreadEventPresentation {
       }
       .padding(BodyFlowSpacing.md)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(BodyFlowColor.color(.backgroundSecondary), in: RoundedRectangle(cornerRadius: 20))
+      .background(
+        BodyFlowColor.color(.surfaceElevated),
+        in: RoundedRectangle(cornerRadius: BodyFlowRadius.card, style: .continuous))
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("conversation.thread.event.\(entry.eventID)")
+    }
+
+    /// Icon and color of the title: a registered meal in the energy color,
+    /// waiting in grey, an unrecorded report as needing attention.
+    private var tone: FlowRegistrationTone {
+      switch entry.detail {
+      case .report(let report):
+        switch report.status {
+        case .pending: .waiting
+        case .registered: .saved(.energy)
+        case .notRecorded: .attention
+        }
+      case .fulfillment: .saved(.energy)
+      case .reply, .replyResult, .edit: .neutral
+      }
     }
   }
 #endif

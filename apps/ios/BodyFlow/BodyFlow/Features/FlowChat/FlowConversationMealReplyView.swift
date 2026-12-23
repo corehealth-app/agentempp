@@ -203,10 +203,8 @@ import SwiftUI
   var body: some View {
     VStack(alignment: .leading, spacing: BodyFlowSpacing.sm) {
       if let receipt = result.receipt {
-        Text(
-          english
-            ? "Meal recorded" : "Refeição registrada"
-        ).font(BodyFlowTypography.headline)
+        FlowRegistrationStatusLabel(
+          title: english ? "Meal recorded" : "Refeição registrada", tone: .saved(.energy))
         Text(
           english
             ? "Historical registration (\(receipt.localDate))."

@@ -2500,14 +2500,6 @@
     "en" : { "stringUnit" : { "state" : "translated", "value" : "left" } },
     "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "restam" } }
   } },
-  "progress.highlight.streak" : { "localizations" : {
-    "en" : { "stringUnit" : { "state" : "translated", "value" : "Streak: %@" } },
-    "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Sequência: %@" } }
-  } },
-  "progress.highlight.xp" : { "localizations" : {
-    "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ · %@" } },
-    "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "%@ · %@" } }
-  } },
   "registration.root.meal.detail" : { "localizations" : {
     "en" : { "stringUnit" : { "state" : "translated", "value" : "Photo, text or audio. You confirm before it is saved." } },
     "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Foto, texto ou áudio. Você confirma antes de salvar." } }
@@ -6332,12 +6324,7 @@
         "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Hoje" } }
       }
     },
-    "tab.register" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Register" } },
-        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Registrar" } }
-      }
-    },
+    "tab.register": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Flow"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Flow"}}}},
     "registration.capture.audio-sample" : { "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Audio — local sample" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Áudio — amostra local" } }
@@ -7109,10 +7096,6 @@
     "progress.metric.xp-total" : { "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Total XP" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "XP total" } }
-    } },
-    "progress.missions.unavailable" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Daily missions — Unavailable in this version." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Missões diárias — Indisponível nesta versão." } }
     } },
     "progress.navigation.title" : { "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Progress" } },
@@ -7894,18 +7877,9 @@
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Progress" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Progresso" } }
     } },
-    "tour.register.body" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "The central Register button opens Meal, Workout, Weight and Hydration. For a meal, describe what you ate in text. For a meal or a workout, the app builds a proposal. Review and adjust it before confirming: none of it is saved without your confirmation. Weight and hydration are saved when you tap Record weight or Record hydration." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "O botão central Registrar abre Refeição, Treino, Peso e Hidratação. Na refeição, descreva o que comeu por texto. Na refeição e no treino, o app monta uma proposta. Revise e ajuste antes de confirmar: nada disso é salvo sem a sua confirmação. Peso e hidratação são salvos quando você toca em Registrar peso ou Registrar hidratação." } }
-    } },
-    "tour.register.body.media" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "The central Register button opens Meal, Workout, Weight and Hydration. For a meal, describe what you ate in text, or send a photo or an audio. For a meal or a workout, the app builds a proposal. Review and adjust it before confirming: none of it is saved without your confirmation. Weight and hydration are saved when you tap Record weight or Record hydration." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "O botão central Registrar abre Refeição, Treino, Peso e Hidratação. Na refeição, descreva o que comeu por texto, envie uma foto ou um áudio. Na refeição e no treino, o app monta uma proposta. Revise e ajuste antes de confirmar: nada disso é salvo sem a sua confirmação. Peso e hidratação são salvos quando você toca em Registrar peso ou Registrar hidratação." } }
-    } },
-    "tour.register.title" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Register" } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Registrar" } }
-    } },
+    "tour.register.body": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "In the central Flow button, tell Flow in text what you ate or the workout you did. Flow records it and shows what it understood; you can adjust it afterwards. Water and weight are saved only when you tap Save on the card."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "No botão central Flow, conte por texto o que você comeu ou o treino que fez. O Flow registra e mostra o que entendeu; dá para ajustar depois. Água e peso só são salvos quando você toca em Salvar no cartão."}}}},
+    "tour.register.body.media": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "In the central Flow button, tell Flow what you ate or the workout you did, in text, a photo or an audio. Flow records it and shows what it understood; you can adjust it afterwards. Water and weight are saved only when you tap Save on the card."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "No botão central Flow, conte o que você comeu ou o treino que fez, por texto, foto ou áudio. O Flow registra e mostra o que entendeu; dá para ajustar depois. Água e peso só são salvos quando você toca em Salvar no cartão."}}}},
+    "tour.register.title": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Flow"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Flow"}}}},
     "tour.skip" : { "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Skip" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Pular" } }
@@ -7942,10 +7916,7 @@
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Progress" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Progresso" } }
     } },
-    "tour.trail.node.register" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Register" } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Registrar" } }
-    } },
+    "tour.trail.node.register": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Flow"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Flow"}}}},
     "tour.trail.node.today" : { "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Today" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Hoje" } }
@@ -8094,30 +8065,12 @@
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Progress" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Progresso" } }
     } },
-    "tutorial.register.direct" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Weight and hydration are saved when you tap Record weight or Record hydration." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Peso e hidratação são salvos quando você toca em Registrar peso ou Registrar hidratação." } }
-    } },
-    "tutorial.register.meal.capture" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "For a meal, describe what you ate in text, or send a photo or an audio." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Na refeição, descreva o que comeu por texto, envie uma foto ou um áudio." } }
-    } },
-    "tutorial.register.meal.text" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "For a meal, describe what you ate in text." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Na refeição, descreva o que comeu por texto." } }
-    } },
-    "tutorial.register.open" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "The central Register button opens Meal, Workout, Weight and Hydration." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "O botão central Registrar abre Refeição, Treino, Peso e Hidratação." } }
-    } },
-    "tutorial.register.review" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "For a meal or a workout, the app builds a proposal. Review and adjust it before confirming: none of it is saved without your confirmation." } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Na refeição e no treino, o app monta uma proposta. Revise e ajuste antes de confirmar: nada disso é salvo sem a sua confirmação." } }
-    } },
-    "tutorial.register.title" : { "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Register" } },
-      "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Registrar" } }
-    } },
+    "tutorial.register.direct": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Water and weight: Flow shows the value it understood and saves only when you tap Save."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Água e peso: o Flow mostra o valor que entendeu e só salva quando você toca em Salvar."}}}},
+    "tutorial.register.meal.capture": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "For a meal, tell what you ate in text, or send a photo or an audio."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Na refeição, conte o que comeu por texto, envie uma foto ou um áudio."}}}},
+    "tutorial.register.meal.text": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "For a meal, tell what you ate in text."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Na refeição, conte o que comeu por texto."}}}},
+    "tutorial.register.open": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The central Flow button opens the conversation: tell Flow what you ate, trained, drank or weighed."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "O botão central Flow abre a conversa: conte ao Flow o que você comeu, treinou, bebeu ou pesou."}}}},
+    "tutorial.register.review": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Meals and workouts are recorded right away, and Flow shows what it understood. If something came out different, you can adjust it afterwards."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Refeição e treino são registrados na hora, e o Flow mostra o que entendeu. Se algo saiu diferente, dá para ajustar depois."}}}},
+    "tutorial.register.title": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Flow"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Flow"}}}},
     "tutorial.start" : { "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Start" } },
       "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Começar" } }
@@ -8593,7 +8546,9 @@
           }
         }
       }
-    }
+    },
+    "progress.level.caption": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your level"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Seu nível"}}}},
+    "progress.section.numbers": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your numbers"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Seus números"}}}}
   },
   "version" : "1.0"
 }

@@ -13,15 +13,13 @@ final class Prompt13PlanProgressHistoryUITests: XCTestCase {
         app.performeTabBar.buttons["Plano"].tap()
         XCTAssertTrue(element("screen.plano", in: app).waitForExistence(timeout: 5))
 
-        for label in [
-            "Tipo de treino", "Dias por semana", "Equipamentos", "Gerado em",
-            "Válido até", "Versão", "Observações", "Tipo de prescrição",
-        ] {
-            XCTAssertTrue(app.staticTexts[label].waitForExistence(timeout: 3))
+        // Design 22/12: the Plan tab shows the plan card, the week, the note
+        // and the nutrition card; the labelled contract fields moved to the
+        // plan's detail. Nothing outside the contract appears on either.
+        XCTAssertTrue(element("plan.training", in: app).waitForExistence(timeout: 3))
+        for absent in ["Planejadas", "Concluídas", "opaque"] {
+            XCTAssertFalse(app.staticTexts[absent].exists, absent)
         }
-        XCTAssertFalse(app.staticTexts["Planejadas"].exists)
-        XCTAssertFalse(app.staticTexts["Concluídas"].exists)
-        XCTAssertFalse(app.staticTexts["opaque"].exists)
         support.captureEvidence(named: "06-plan.png", of: app)
 
         let detail = element("plan.detail", in: app)
@@ -32,6 +30,23 @@ final class Prompt13PlanProgressHistoryUITests: XCTestCase {
         XCTAssertTrue(
             element("screen.plan.detail", in: app).waitForExistence(timeout: 3)
         )
+        for label in [
+            "Seu treino", "Tipo", "Frequência", "Equipamentos",
+            "Sua alimentação", "Validade",
+        ] {
+            let text = app.staticTexts[label].firstMatch
+            for _ in 0..<6 where !text.exists { app.swipeUp() }
+            XCTAssertTrue(text.exists, "The plan's detail must show \(label)")
+        }
+        // The plan's note is one element read as "Recado do seu plano, …".
+        let note = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label BEGINSWITH %@", "plan.training.notes", "Recado do seu plano, "
+        )).firstMatch
+        for _ in 0..<6 where !note.exists { app.swipeUp() }
+        XCTAssertTrue(note.exists, "The plan's detail must show its note")
+        for absent in ["Planejadas", "Concluídas", "opaque"] {
+            XCTAssertFalse(app.staticTexts[absent].exists, absent)
+        }
     }
 
     @MainActor

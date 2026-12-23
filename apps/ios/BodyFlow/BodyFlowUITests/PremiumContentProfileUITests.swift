@@ -25,6 +25,10 @@ final class PremiumContentProfileUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Enviar notificações"].exists)
 
         let style = support.element("profile.coach-persona", app: app)
+        // Design 22/12: at AXXXL the Profile header (avatar and name) pushes
+        // Flow's style below the fold, and the list builds rows as they come
+        // into view.
+        for _ in 0..<6 where !style.exists || !style.isHittable { app.swipeUp() }
         XCTAssertTrue(style.waitForExistence(timeout: 5))
         support.assertTarget(style)
         style.tap()

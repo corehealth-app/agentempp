@@ -127,14 +127,18 @@ struct GuidedTutorialCapabilitiesR2Tests {
           arguments: SupportedAppLanguage.allCases)
     func bothPresentationsExplainRegistrationConfirmation(_ language: SupportedAppLanguage) throws {
         let available = facts()
+        // Design 22/12: meal and workout are recorded by the conversation and
+        // adjusted afterwards; water and weight wait for the tap on Salvar.
         let expected = language == .portugueseBrazil
-            ? ["refeição", "treino", "proposta", "revise", "confirmar",
-               "Registrar peso", "Registrar hidratação"]
-            : ["meal", "workout", "proposal", "review", "confirm",
-               "Record weight", "Record hydration"]
+            ? ["Flow", "treino", "ajustar", "água", "peso", "Salvar"]
+            : ["Flow", "workout", "adjust", "water", "weight", "Save"]
+        let retired = language == .portugueseBrazil
+            ? ["botão central Registrar", "Registrar peso", "Registrar hidratação"]
+            : ["central Register", "Record weight", "Record hydration"]
         for actual in [try spotlight("register", facts: available, language: language),
                        try textual(.register, facts: available, language: language)] {
             contains(expected, in: actual)
+            excludes(retired, from: actual)
         }
     }
 

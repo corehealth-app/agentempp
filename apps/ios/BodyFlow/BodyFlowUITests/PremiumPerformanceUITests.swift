@@ -162,14 +162,15 @@ final class PremiumPerformanceUITests: XCTestCase {
             app.launch()
             defer { app.terminate() }
             let destinations: [(tab: String, screen: String, content: XCUIElement)] = [
-                ("tab.registrar", "screen.registrar", app.buttons["register.refeicao"]),
-                ("tab.plano", "screen.plano", app.staticTexts["Training plan"]),
-                // Direction v2: Progress leads with the trend charts, so the
-                // first official value on screen is the weight card's header
-                // ("Weight, 78.4 kg"); the measurements row sits below the fold.
-                ("tab.progresso", "screen.progresso", app.staticTexts.matching(
-                    NSPredicate(format: "label BEGINSWITH 'Weight' AND label CONTAINS '78.4 kg'")
+                // Design 22/12: the centre tab is the Flow home.
+                ("tab.registrar", "screen.registrar", app.buttons["flow.home.field"]),
+                // Design 22/12: the Plan tab leads with the plan card.
+                ("tab.plano", "screen.plano", app.staticTexts.matching(
+                    NSPredicate(format: "label ==[c] %@", "Your training plan")
                 ).firstMatch),
+                // Design 22/12: Progress leads with the level card ("Your
+                // level"); the trend charts and measurements sit below it.
+                ("tab.progresso", "screen.progresso", app.staticTexts["Your level"].firstMatch),
                 ("tab.perfil", "screen.perfil", app.buttons["profile.coach-persona"]),
                 ("tab.hoje", "screen.hoje", app.buttons["today.refresh"]),
             ]
@@ -240,15 +241,16 @@ final class PremiumPerformanceUITests: XCTestCase {
             app.terminate()
             app.launch()
             defer { app.terminate() }
-            let register = app.buttons["tab.registrar"]
-            XCTAssertTrue(register.waitForExistence(timeout: 8))
-            XCTAssertTrue(observedControlIsUsable(register, in: app))
-            register.tap()
-            let open = app.buttons["register.refeicao"]
+            // Design 22/12: the meal sheet opens from a pending meal of Today
+            // (the centre tab is the Flow home). Reaching it stays outside
+            // the measured interval.
+            let today = app.buttons["tab.hoje"]
+            XCTAssertTrue(today.waitForExistence(timeout: 8))
+            XCTAssertTrue(observedControlIsUsable(today, in: app))
+            let open = app.todayPendingMealSlot
+            revealMealSlot(open, in: app)
             let registrationReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                self.observedRootIsUsable(
-                    tab: "tab.registrar", screen: "screen.registrar", content: open, in: app
-                )
+                self.mealSlotIsUsable(open, in: app)
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [registrationReady], timeout: 5), .completed)
             let sheet = app.descendants(matching: .any)["sheet.registrar.refeicao"].firstMatch
@@ -278,9 +280,7 @@ final class PremiumPerformanceUITests: XCTestCase {
             XCTAssertEqual(app.alerts.count, 0)
             close.tap()
             let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                !sheet.exists && self.observedRootIsUsable(
-                    tab: "tab.registrar", screen: "screen.registrar", content: open, in: app
-                )
+                !sheet.exists && self.mealSlotIsUsable(open, in: app)
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
         }
@@ -300,6 +300,26 @@ final class PremiumPerformanceUITests: XCTestCase {
         return app
     }
 
+    /// Scrolls Today in short steps (a full swipe can carry the meal from
+    /// below the tab bar to behind the header) until the meal is usable.
+    private func revealMealSlot(_ slot: XCUIElement, in app: XCUIApplication) {
+        _ = slot.waitForExistence(timeout: 5)
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<16 where !mealSlotIsUsable(slot, in: app) {
+            let goingDown = !slot.exists || slot.frame.midY > window.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: goingDown ? 0.6 : 0.4))
+            let end = start.withOffset(CGVector(dx: 0, dy: goingDown ? -140 : 140))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+    }
+
+    /// A pending meal of Today, usable and clear of the floating tab bar.
+    private func mealSlotIsUsable(_ slot: XCUIElement, in app: XCUIApplication) -> Bool {
+        let bar = benchmarkTabBar(in: app)
+        return slot.exists && observedControlIsUsable(slot, in: app)
+            && (!bar.exists || slot.frame.maxY <= bar.frame.minY)
+    }
+
     private func observedControlIsUsable(_ control: XCUIElement, in app: XCUIApplication) -> Bool {
         control.exists && control.isEnabled && control.isHittable
             && control.frame.width >= 44 && control.frame.height >= 44
@@ -313,14 +333,21 @@ final class PremiumPerformanceUITests: XCTestCase {
         let root = app.descendants(matching: .any)[screen].firstMatch
         let bar = benchmarkTabBar(in: app)
         let header = app.navigationBars.firstMatch
+        // Design 22/12: the Flow home (centre tab) draws its own header and
+        // hides the navigation bar by design.
         guard root.exists, selected.isSelected,
               observedControlIsUsable(selected, in: app),
               content.exists, content.isHittable,
               content.frame.width > 0, content.frame.height > 0,
               app.windows.firstMatch.frame.contains(content.frame),
-              bar.exists, header.exists else { return false }
+              bar.exists, header.exists || screen == "screen.registrar" else { return false }
         if content.elementType == .button && !observedControlIsUsable(content, in: app) {
             return false
+        }
+        if !header.exists {
+            // Flow home (design 22/12): no navigation bar; its content stays
+            // above the floating tab bar.
+            return content.frame.maxY <= bar.frame.minY
         }
         if tab == "tab.hoje" {
             // Refresh is a toolbar action. Its full hit target belongs inside

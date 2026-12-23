@@ -112,7 +112,7 @@ final class Block7700EligibilityUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Step 8 of 8"].exists)
             let diagram = element("tour.trail.diagram", app)
             XCTAssertTrue(diagram.exists)
-            XCTAssertTrue(diagram.label.contains("Register") && diagram.label.contains("Today") && diagram.label.contains("Progress"), diagram.label)
+            XCTAssertTrue(diagram.label.contains("Flow") && diagram.label.contains("Today") && diagram.label.contains("Progress"), diagram.label)
             XCTAssertEqual(diagram.label.contains("7,700"), context == "recomposition", diagram.label)
             XCTAssertTrue(app.buttons["tour.finish"].isHittable)
             app.buttons["tour.finish"].tap()

@@ -7,12 +7,22 @@ import {
   createVisionCallRecorder,
   GeminiVision,
   GroqSTT,
+  OpenRouterSTT,
   scheduleVisionObservabilityWrite,
   visionObservabilityEnabled,
   visionObservabilityVersions,
 } from '@mpp/providers'
 import type { PrivateConversationMediaProcessingPorts } from '../functions/private-conversation-media-processing.js'
 import { loadVisionConfig } from './runtime-config.js'
+
+/** Which provider transcribes conversation audio. Groq unless the deploy sets
+ * CONVERSATION_AUDIO_TRANSCRIBER=openrouter, which reuses the OpenRouter key
+ * the photo reading already has (23/12/2026: the Groq account answers 429). */
+export function conversationAudioTranscriber(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): 'groq' | 'openrouter' {
+  return env.CONVERSATION_AUDIO_TRANSCRIBER === 'openrouter' ? 'openrouter' : 'groq'
+}
 
 /** Explicit private policy in the existing qualified staging worker only.
  * This never widens any older/default production function set. */
@@ -166,6 +176,19 @@ export function createPrivateMediaProcessingDependencies(
       },
       async transcribeAudio(input) {
         current()
+        if (conversationAudioTranscriber(env) === 'openrouter') {
+          const openRouterKey = env.OPENROUTER_API_KEY
+          if (!openRouterKey) throw new PrivateMediaCatalogError()
+          const result = await new OpenRouterSTT({
+            apiKey: openRouterKey,
+            ...(options.providerFetch ? { fetch: options.providerFetch } : {}),
+            ...(env.CONVERSATION_AUDIO_TRANSCRIBER_MODEL
+              ? { model: env.CONVERSATION_AUDIO_TRANSCRIBER_MODEL }
+              : {}),
+          }).transcribe({ audio: input.bytes, mimeType: input.mimeType, language: 'pt' })
+          current()
+          return result
+        }
         const apiKey = env.GROQ_API_KEY
         if (!apiKey) throw new PrivateMediaCatalogError()
         const extensions: Record<string, string> = {

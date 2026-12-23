@@ -48,6 +48,12 @@ class ConversationImageOutputError extends Error {
 /** Safe telemetry for a failed photo. Never return upstream messages or headers. */
 export function conversationImageFailureCategory(error: unknown) {
   if (error instanceof ConversationImageOutputError) return { category: error.category }
+  if (
+    error instanceof Error &&
+    'category' in error &&
+    error.category === 'provider_transcript_empty'
+  )
+    return { category: 'provider_transcript_empty' }
   if (error instanceof ZodError) return { category: 'provider_image_schema_invalid' }
   if (error instanceof OpenAI.APIConnectionTimeoutError) return { category: 'provider_timeout' }
   if (error instanceof OpenAI.APIConnectionError) return { category: 'provider_connection' }

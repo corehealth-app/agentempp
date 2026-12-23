@@ -117,6 +117,21 @@ funcionou:
   `~/Library/Caches/performe-qa/bff-fotos/`. **Build 116** amarrado a ela,
   assinatura conferida, instalado no iPhone do Eduardo em 23/12
   (`~/Library/Caches/performe-qa/build116-fotos/`).
+- **Worker de mídia (foto e áudio) trocado em 23/12.** O anterior
+  (`4dkw6hqvb`, 09/12) levava a chave de QA da OpenRouter daquele dia,
+  trocada em 10/12 no servidor do app: a leitura de foto voltava 401 e o app
+  mostrava "Não consegui analisar este anexo". A chave de QA atual entrou como
+  variável do projeto do worker (sensível, só prévias, lida do arquivo local
+  pela entrada padrão). Prévia nova **`dpl_ASh1Dry6p7iE2pbxVRunNmLs7n4u`**
+  (`agentempp-media-worker-staging-bxk0uic4p-…`, iad1), fonte `42bc80aa`: o
+  mesmo `8e2c5a48` do worker anterior (branch do Luan, sem as mudanças de
+  catálogo que esperam o Walace) mais o registro do motivo da falha do áudio.
+  O transporte `conversation_media_processing_transport_v2` do staging aponta
+  para ela (desligar → preparar → configurar → ligar). Para publicar o worker:
+  além das chaves do projeto, passe `INNGEST_FUNCTION_SET=media-conversation-staging`
+  (sem ela o setup responde 503), e inclua no pacote os fixtures do iOS que o
+  build do admin importa (`apps/ios/BodyFlow/BodyFlowTests/Fixtures/...`).
+  Recibos em `~/Library/Caches/performe-qa/worker-chave3/`.
 
 - Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
   (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch

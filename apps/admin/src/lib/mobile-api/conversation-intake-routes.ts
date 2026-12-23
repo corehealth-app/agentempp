@@ -27,6 +27,10 @@ import { createConversationIntakeSessionService } from './conversation-intake-se
 import { conversationMealCommandsEnabled } from './conversation-meal-command-routes'
 import { createConversationMealReadonlyRuntime } from './conversation-meal-readonly-runtime'
 import {
+  CONVERSATION_MEASUREMENTS_HEADER,
+  conversationMeasurementProposalsEnabled,
+} from './conversation-measurement-grammar'
+import {
   CONVERSATION_TURNS_HEADER,
   conversationTurnRepliesRequested,
 } from './conversation-turn-replies'
@@ -55,6 +59,7 @@ export interface ConversationIntakeRoutePorts {
     original: ConversationIntakeLookup,
     turns?: boolean,
     earlierMealReceiptsSupported?: boolean,
+    measurementProposals?: boolean,
   ) => Pick<ReturnType<typeof createConversationIntakeRuntime>, 'submit' | 'read'>
   readonly session?: (
     db: ServiceClient,
@@ -73,6 +78,7 @@ function response(
   selectedMedia: ConversationIntakeMediaNegotiation = 'legacy',
   turns = false,
   earlierMealReceiptsSupported = false,
+  measurementProposals = false,
 ) {
   const waiting =
     result.status === 'pending' ||
@@ -84,8 +90,15 @@ function response(
     ...(selectedMedia === '1' ? ['X-Conversation-Media-Provenance'] : []),
     ...(turns ? [CONVERSATION_TURNS_HEADER] : []),
     ...(earlierMealReceiptsSupported ? [CONVERSATION_MEAL_DATES_HEADER] : []),
+    ...(measurementProposals ? [CONVERSATION_MEASUREMENTS_HEADER] : []),
   ].join(', ')
-  return mobileSuccess(result, requestId, waiting ? 202 : 200, {
+  // A proposta de água e peso só vai para o app que pediu: uma repetição ou
+  // leitura sem o cabeçalho recebe o corpo de antes, que um app antigo aceita.
+  const body =
+    !measurementProposals && 'measurement' in result
+      ? (({ measurement: _proposal, ...rest }) => rest)(result)
+      : result
+  return mobileSuccess(body, requestId, waiting ? 202 : 200, {
     'X-Conversation-Protocol': 'intake-v1',
     ...headers,
     ...(selectedMedia === '1'
@@ -95,6 +108,7 @@ function response(
       : {}),
     ...(turns ? { [CONVERSATION_TURNS_HEADER]: '1' } : {}),
     ...(earlierMealReceiptsSupported ? { [CONVERSATION_MEAL_DATES_HEADER]: '1' } : {}),
+    ...(measurementProposals ? { [CONVERSATION_MEASUREMENTS_HEADER]: '1' } : {}),
     Vary: vary,
   })
 }
@@ -124,7 +138,14 @@ export function createConversationIntakeRoutes(
     mediaEnabled = ports.mediaEnabled?.bind(ports) ?? conversationIntakeMediaEnabled,
     service =
       ports.service?.bind(ports) ??
-      ((db, auth, original, turnRepliesEnabled = false, earlierMealReceiptsSupported = false) =>
+      ((
+        db,
+        auth,
+        original,
+        turnRepliesEnabled = false,
+        earlierMealReceiptsSupported = false,
+        measurementProposals = false,
+      ) =>
         createConversationIntakeRuntime(db, auth, original, {
           enabled,
           mediaEnabled,
@@ -162,6 +183,7 @@ export function createConversationIntakeRoutes(
               },
               earlierMealReceiptsSupported &&
                 process.env.MOBILE_CONVERSATION_EARLIER_MEALS_ENABLED === 'true',
+              measurementProposals,
             ),
         })),
     session =
@@ -206,35 +228,51 @@ export function createConversationIntakeRoutes(
         selectedMedia = negotiateConversationIntakeMedia(context.request.headers),
         turns = conversationTurnRepliesRequested(context.request.headers),
         earlierMealReceiptsSupported =
-          context.request.headers.get(CONVERSATION_MEAL_DATES_HEADER) === '1'
+          context.request.headers.get(CONVERSATION_MEAL_DATES_HEADER) === '1',
+        // Água e peso pela conversa: só com respostas da conversa (o valor da
+        // proposta sai da resposta fixa), o cabeçalho do app novo e a chave.
+        measurementProposals =
+          turns &&
+          context.request.headers.get(CONVERSATION_MEASUREMENTS_HEADER) === '1' &&
+          conversationMeasurementProposalsEnabled()
       available()
       return response(
-        await (earlierMealReceiptsSupported
-          ? service(context.supabase, context.auth, original, turns, true).submit(
-              bound,
-              selected,
-              selectedMedia,
-              turns,
-            )
-          : turns
-            ? service(context.supabase, context.auth, original, true).submit(
+        await (measurementProposals
+          ? service(
+              context.supabase,
+              context.auth,
+              original,
+              true,
+              earlierMealReceiptsSupported,
+              true,
+            ).submit(bound, selected, selectedMedia, true)
+          : earlierMealReceiptsSupported
+            ? service(context.supabase, context.auth, original, turns, true).submit(
                 bound,
                 selected,
                 selectedMedia,
-                true,
+                turns,
               )
-            : selectedMedia === 'legacy'
-              ? service(context.supabase, context.auth, original).submit(bound, selected)
-              : service(context.supabase, context.auth, original).submit(
+            : turns
+              ? service(context.supabase, context.auth, original, true).submit(
                   bound,
                   selected,
                   selectedMedia,
-                )),
+                  true,
+                )
+              : selectedMedia === 'legacy'
+                ? service(context.supabase, context.auth, original).submit(bound, selected)
+                : service(context.supabase, context.auth, original).submit(
+                    bound,
+                    selected,
+                    selectedMedia,
+                  )),
         context.requestId,
         selected,
         selectedMedia,
         turns,
         earlierMealReceiptsSupported,
+        measurementProposals,
       )
     }, readonlyRuntime),
     GET: createMobileRouteWithContext<IntakeRouteContext>(async (context, route) => {
@@ -248,7 +286,10 @@ export function createConversationIntakeRoutes(
         selectedMedia = negotiateConversationIntakeMedia(context.request.headers),
         turns = conversationTurnRepliesRequested(context.request.headers),
         earlierMealReceiptsSupported =
-          context.request.headers.get(CONVERSATION_MEAL_DATES_HEADER) === '1'
+          context.request.headers.get(CONVERSATION_MEAL_DATES_HEADER) === '1',
+        // Leitura: basta o pedido do app; a chave do servidor vale para criar propostas.
+        measurementProposals =
+          turns && context.request.headers.get(CONVERSATION_MEASUREMENTS_HEADER) === '1'
       available()
       return response(
         await (earlierMealReceiptsSupported
@@ -271,6 +312,7 @@ export function createConversationIntakeRoutes(
         selectedMedia,
         turns,
         earlierMealReceiptsSupported,
+        measurementProposals,
       )
     }, readonlyRuntime),
   }

@@ -456,6 +456,8 @@ const userB = '00000000-0000-4000-8000-00000000000b'
 it.each([
   ['explicit_denial', 'Hoje não comi 100 g de arroz.', 'Entendi. Essa mensagem não gerou um registro.'],
   ['greeting_only', 'Oi.', 'Oi! Como posso ajudar?'],
+  ['hydration_proposal', 'Bebi 500 ml de água.', 'Entendi: 500 ml de água. Confira e salve.'],
+  ['weight_proposal', 'pesei 82,4 hoje', 'Entendi: peso de 82,4 kg. Confira e salve.'],
   [
     'reported_meal_day_closed',
     'Comi 100 g de banana no jantar de ontem.',

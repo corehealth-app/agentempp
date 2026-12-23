@@ -23,6 +23,10 @@ import {
   verifiedEarlierMealReason,
 } from './conversation-intake-contracts'
 import { sharedDishCaptionPortion } from './conversation-meal-photo-caption'
+import {
+  conversationMeasurementReason,
+  parseConversationMeasurement,
+} from './conversation-measurement-grammar'
 import { workoutText } from './conversation-workout-contracts'
 import { MobileApiError, readJsonBody } from './http'
 import { MEAL_TEXT_EXTRACTION_MODEL } from './meal-text-extractor'
@@ -433,6 +437,9 @@ export function createOpenRouterConversationIntakeRouter(
   reportFailure: (diagnostic: ConversationIntakeRoutingDiagnostic) => void = logFailure,
   isDayClosed?: (ownerId: string, date: string) => Promise<boolean>,
   earlierMeals = false,
+  /** Água e peso viram proposta (cartão com Salvar) só para o app que os
+   * entende e com a chave do servidor ligada. */
+  measurementProposals = false,
 ) {
   if (typeof apiKey !== 'string' || !apiKey.trim()) return unavailable()
   const provider = injected ?? new OpenRouterLLM({ apiKey, appName: 'Performe AI Mobile' }),
@@ -585,6 +592,22 @@ export function createOpenRouterConversationIntakeRouter(
             kind: 'not_reported',
             reason: 'question',
           })
+        }
+        if (
+          measurementProposals &&
+          payload.sources.length === 1 &&
+          (statement?.unit === 'command_text' || statement?.unit === 'media_transcript') &&
+          statement.text !== undefined
+        ) {
+          // Frase inteira de água ou peso: nada é gravado aqui. A decisão é
+          // "não é registro" com o motivo da proposta; a pessoa salva no cartão.
+          const measurement = parseConversationMeasurement(statement.text)
+          if (measurement)
+            return intakeSnapshot({
+              schema: 'conversation.intake-routing.v1',
+              kind: 'not_reported',
+              reason: conversationMeasurementReason(measurement),
+            })
         }
         phase = 'provider'
         const response = await complete({

@@ -7,6 +7,12 @@ import type {
   ConversationIntakeBinding,
 } from './conversation-intake-contracts'
 import { conversationIntakeDiscourse } from './conversation-intake-router'
+import {
+  conversationMeasurementReason,
+  conversationMeasurementReplyText,
+  isConversationMeasurementReason,
+  parseConversationMeasurement,
+} from './conversation-measurement-grammar'
 import { workoutText, workoutUUID } from './conversation-workout-contracts'
 import {
   createCurrentClinicalReadModel,
@@ -223,6 +229,14 @@ export function createConversationTurnReplies(
               if (input.userId !== binding.owner_id) throw new Error('Flow owner changed')
               await checkScope()
               const metadata = { stage: 'intake_conversation' }
+              if (isConversationMeasurementReason(reason)) {
+                // Resposta fixa: o Flow mostra o valor e a pessoa salva no
+                // cartão. Nunca diz que registrou.
+                const measurement = utterance ? parseConversationMeasurement(utterance) : null
+                if (measurement && conversationMeasurementReason(measurement) === reason)
+                  return { text: conversationMeasurementReplyText(measurement), metadata }
+                return { text: unavailableText, metadata }
+              }
               if (reason === 'greeting_only') {
                 return { text: 'Oi! Como posso ajudar?', metadata }
               }

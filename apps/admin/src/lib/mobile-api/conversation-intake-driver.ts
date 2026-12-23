@@ -25,6 +25,10 @@ import type { createConversationMealCommandService } from './conversation-meal-c
 import { conversationMealCommittedAt } from './conversation-meal-feedback-store'
 import { conversationJournalInstant } from './conversation-meal-journal-store'
 import {
+  conversationMeasurementProposal,
+  isConversationMeasurementReason,
+} from './conversation-measurement-grammar'
+import {
   type ConversationTurnReply,
   type createConversationTurnReplies,
   projectConversationTurnReply,
@@ -43,6 +47,14 @@ type WorkoutService = ReturnType<typeof createConversationWorkoutCommandService>
 type TypedReply =
   | Awaited<ReturnType<MealService['submit']>>
   | Awaited<ReturnType<WorkoutService['submit']>>
+
+/** Água e peso: a proposta sai da resposta fixa já gravada, então vale tanto
+ * no envio quanto numa leitura posterior do relato. */
+function measurementField(reason: string, replyText: string, intakeId: string) {
+  const measurement = conversationMeasurementProposal(reason, replyText, intakeId)
+  return measurement ? { measurement } : {}
+}
+
 export interface ConversationIntakeLookup {
   readonly ownerId: string
   readonly intakeId: string
@@ -390,6 +402,9 @@ export function createConversationIntakeDriver(
           decision_hash: selection.decision_hash,
           reason: d.reason,
           ...(turnReply ? { turn_reply: turnReply } : {}),
+          ...(turnReply && d.kind === 'not_reported' && isConversationMeasurementReason(d.reason)
+            ? measurementField(d.reason, turnReply.text, selection.intake.intake_id)
+            : {}),
           ...('question' in d ? { question: d.question } : {}),
         })
       }

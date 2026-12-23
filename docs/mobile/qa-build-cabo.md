@@ -132,6 +132,17 @@ funcionou:
   (sem ela o setup responde 503), e inclua no pacote os fixtures do iOS que o
   build do admin importa (`apps/ios/BodyFlow/BodyFlowTests/Fixtures/...`).
   Recibos em `~/Library/Caches/performe-qa/worker-chave3/`.
+- Prévia **`dpl_2nXrq5viETVjf36QHeUm55AJDo3H`**
+  (`agentempp-mobile-bff-staging-ew1k4tpds-…`), fonte `86dcd522` (correções
+  do QA do build 116: a legenda "Esse foi meu lanche" sob a foto registra, e o
+  arquivo de áudio espera com "Enviando áudio…"/"Ouvindo o áudio…"). Mesmas 89
+  chaves de deploy da `dpl_2oGo…`, gru1, 401/401, `target` nulo. Recibos em
+  `~/Library/Caches/performe-qa/bff-legenda/`. **Build 117** amarrado a ela,
+  assinatura conferida e instalado pelo cabo
+  (`~/Library/Caches/performe-qa/build117-legenda/`).
+- O áudio continua sem transcrição: o worker registra
+  `[flow-audio] transcription failed { category: 'provider_http', status: 429 }`
+  (limite ou cota da conta da Groq, chave aceita). Resolver na conta da Groq.
 
 - Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
   (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch

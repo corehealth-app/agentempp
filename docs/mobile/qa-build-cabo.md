@@ -142,7 +142,17 @@ funcionou:
   (`~/Library/Caches/performe-qa/build117-legenda/`).
 - O áudio continua sem transcrição: o worker registra
   `[flow-audio] transcription failed { category: 'provider_http', status: 429 }`
-  (limite ou cota da conta da Groq, chave aceita). Resolver na conta da Groq.
+  (limite ou cota da conta da Groq, chave aceita).
+- **Transcrição pela OpenRouter (23/12).** Prévia do worker
+  **`dpl_6xaAhkbsguMr2ANKcAWoUAd8DY4T`**
+  (`agentempp-media-worker-staging-apu8mzlll-…`, iad1), fonte `5ecf5c7e` (a
+  mesma base `8e2c5a48` + registro do áudio + `2916033e`), com
+  `CONVERSATION_AUDIO_TRANSCRIBER=openrouter`: o áudio vai como `input_audio`
+  ao `google/gemini-3.8-flash` pela chave de QA da OpenRouter (prova com fala
+  sintética: 2,7 s). Mesmas chaves do worker anterior mais essa. O transporte
+  do staging aponta para ela. Recibos em
+  `~/Library/Caches/performe-qa/worker-audio/`. Voltar para a Groq: publicar
+  sem a chave `CONVERSATION_AUDIO_TRANSCRIBER`.
 
 - Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
   (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch

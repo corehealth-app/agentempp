@@ -106,7 +106,11 @@ funcionou:
 - No zsh, passe as chaves num array (`E+=(--env "K=true")` e `"${E[@]}"`):
   numa string só, o `vercel` lê tudo como o caminho e falha sem publicar.
 - Recibos em `~/Library/Caches/performe-qa/bff-design-paridade/`.
-- Nenhuma build de iPhone está amarrada a esta prévia ainda.
+- **Build 114** amarrado a ela, fonte `92945975`, assinatura conferida,
+  instalado no iPhone do Eduardo pelo cabo em 23/12 (a partir das chaves do
+  build 113, `--previous-app`). Se o `devicectl` disser que o aparelho "não
+  está acessível", o iPhone está bloqueado ou com a tela apagada: desbloquear
+  e repetir só a instalação. Build em `~/Library/Caches/performe-qa/build114-design/`.
 
 ## Estado em 14/12/2026
 

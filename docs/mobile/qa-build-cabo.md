@@ -95,6 +95,17 @@ funcionou:
 
 ## Estado em 23/12/2026
 
+- **Prévia `dpl_AtfmcoHaJDZWGhh5Ed8QSKCfkeP2`**
+  (`agentempp-mobile-bff-staging-ecr5k16b0-…`), fonte `2b28c870`: refeição
+  falada com vários alimentos e nome partido por "de", "dois copos de água"
+  no cartão de água (1 copo = 200 ml) e o cartão do treino com a verificação
+  de sessão em uma ida só. READY, gru1, 401/401, `target` nulo, as mesmas 89
+  chaves da `dpl_2nXrq5…`. Pacote de 1.826 arquivos, sem CSV, zip, mídia ou
+  chave. Recibos em `~/Library/Caches/performe-qa/bff-tres-audios/`.
+  **Build 118** amarrado a ela, assinatura conferida, fonte limpa, instalado
+  no iPhone do Eduardo pelo cabo. Uma prévia nova sempre exige build novo: a
+  origem da API fica no build.
+
 - Prévia **`dpl_9fNGXrFy22KpaGeDTYSc3QSGWNtM`**
   (`agentempp-mobile-bff-staging-1178dmnqt-…`), fonte `077fb5e3` (correções
   do QA do build 114: "no café" como contexto de refeição e câmera cancelada

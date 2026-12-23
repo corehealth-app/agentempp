@@ -280,6 +280,30 @@ describe('private conversation processing with owner-bound leases', () => {
     }
   })
 
+  it('logs the upstream audio status without leaking its message, headers, or asset', async () => {
+    // QA do build 115 (23/12): o áudio falhava com provider_error sem deixar
+    // motivo nos registros do worker.
+    const s = setup('audio_note')
+    s.deps.providers.transcribeAudio.mockRejectedValue(
+      Object.assign(new Error('private diagnostic containing user speech'), {
+        status: 401,
+        headers: { authorization: 'private credential' },
+      }),
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await expect(processPrivateConversationMedia(s.deps, input)).resolves.toEqual({
+        status: 'failed',
+        reason: 'provider_error',
+      })
+      expect(warn.mock.calls).toEqual([
+        ['[flow-audio] transcription failed', { category: 'provider_http', status: 401 }],
+      ])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('never marks failure or repeats the provider after an uncertain completion', async () => {
     const s = setup()
     s.catalog.completeProcessing.mockRejectedValue(new Error('private database diagnostic'))

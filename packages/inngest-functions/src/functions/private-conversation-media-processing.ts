@@ -146,6 +146,9 @@ export async function processPrivateConversationMedia(
     } catch (error) {
       if (identity.kind === 'conversation_photo') {
         console.warn('[flow-photo] analysis failed', conversationImageFailureCategory(error))
+      } else {
+        // Only the category and HTTP status: never the message, speech or key.
+        console.warn('[flow-audio] transcription failed', conversationImageFailureCategory(error))
       }
       return await fail('provider_error')
     }

@@ -2100,7 +2100,12 @@ describe('whole-source current meal context after reported foods', () => {
   it('records the exact QA sentence "Comi 2 ovos e 1 pao frances no cafe"', () => {
     const text = 'Comi 2 ovos e 1 pao frances no cafe',
       f = textSource(text),
-      span = (start: number, end: number, kind: 'report' | 'quantity' | 'food' | 'separator' | 'other', food_index: number | null = null) => ({ start, end, kind, food_index }),
+      span = (
+        start: number,
+        end: number,
+        kind: 'report' | 'quantity' | 'food' | 'separator' | 'other',
+        food_index: number | null = null,
+      ) => ({ start, end, kind, food_index }),
       ref = (start: number, end: number) => ({ unit: 'command_text' as const, start, end }),
       raw: MealInterpretationModelResult = {
         schema: 'conversation.meal-interpretation.v1',
@@ -2651,5 +2656,112 @@ describe('a bare "com" inside one occurrence splits into its own food (exact sim
       ['1/quantity', 0],
       ['leite/food', 0],
     ])
+  })
+})
+
+// Audit 2026-12-23 (Eduardo's own voice note, build 117, sent 20:06:28Z):
+// "Almocei arroz, feijão e um filé de frango grelhado" was transcribed word
+// for word, and the model labeled "filé", "de", "frango grelhado" as food 2 /
+// separator / food 2. The rejoin only ran for one measured food, so the split
+// name reached reference_binding and the meal went to "ambiguous". These are
+// the exact labels the provider returned in staging for that phrase.
+describe('a multi-food report whose name is split by its own connector (exact voice note)', () => {
+  const text = 'Almocei arroz, feijão e um filé de frango grelhado'
+  const exact = [
+    { kind: 'report', food_index: null },
+    { kind: 'food', food_index: 0 },
+    { kind: 'separator', food_index: null },
+    { kind: 'food', food_index: 1 },
+    { kind: 'separator', food_index: null },
+    { kind: 'quantity', food_index: 2 },
+    { kind: 'food', food_index: 2 },
+    { kind: 'separator', food_index: null },
+    { kind: 'food', food_index: 2 },
+    { kind: 'food', food_index: 2 },
+  ]
+
+  function fixture(channel: 'text' | 'audio', input = text, labels = exact) {
+    const unit = channel === 'text' ? 'command_text' : 'media_transcript'
+    const command = textSource(input)
+    const audio = mediaSource('audio_note')
+    audio.capture.context.source_evidence.transcript = input
+    audio.capture.context.media.processing_result.text = input
+    const bound = channel === 'text' ? command : audio
+    const source = buildConversationMealInterpretationSource(bound.command, bound.capture)
+    const tokens = prepareConversationMealSourceLabels(source).input.sources[0]?.tokens ?? []
+    expect(tokens).toHaveLength(labels.length)
+    const wire = {
+      schema: 'conversation.meal-source-labels.v1',
+      decision: 'reported_meal',
+      reason: 'explicit_report',
+      sources: { [unit]: { classification: 'reported', labels: structuredClone(labels) } },
+      foods: [0, 1, 2].map((index) => ({ index, visual_index: null })),
+    }
+    return { source, wire }
+  }
+
+  async function interpret(source: ReturnType<typeof fixture>['source'], wire: unknown) {
+    const complete = vi.fn().mockResolvedValue(providerResult(wire))
+    const result = await createOpenRouterConversationMealInterpreter('synthetic', {
+      complete,
+    }).interpret(source, { attemptId: epoch, remainingMs: 30_000 })
+    expect(complete).toHaveBeenCalledTimes(1)
+    return result
+  }
+
+  it.each([
+    'audio',
+    'text',
+  ] as const)('records three foods for the exact %s report', async (channel) => {
+    const { source, wire } = fixture(channel)
+    const result = await interpret(source, wire)
+    expect(result.decision).toBe('reported_meal')
+    expect(result.foods.map((food) => text.slice(food.name?.start, food.name?.end))).toEqual([
+      'arroz',
+      'feijão',
+      'filé de frango grelhado',
+    ])
+    const third = result.foods[2]
+    expect(text.slice(third?.quantity?.start, third?.quantity?.end)).toBe('um')
+    expect(third?.unit).toBeNull()
+  })
+
+  it.each([
+    ['sem sal', 'Almocei arroz, feijão e um filé sem sal'],
+    ['e', 'Almocei arroz, feijão e um filé e frango'],
+  ])('still refuses a name split across %s', async (_bridge, input) => {
+    const { source, wire } = fixture('audio', input, exact.slice(0, 9))
+    await expect(interpret(source, wire)).resolves.toMatchObject({
+      decision: 'clarification_required',
+      reason: 'ambiguous',
+      foods: [],
+    })
+  })
+
+  it('keeps "com manteiga" as its own food, as before', async () => {
+    const input = 'Almocei arroz, feijão e um filé com manteiga'
+    const { source, wire } = fixture('audio', input, exact.slice(0, 9))
+    const result = await interpret(source, wire)
+    expect(result.foods.map((food) => input.slice(food.name?.start, food.name?.end))).toEqual([
+      'arroz',
+      'feijão',
+      'filé',
+      'manteiga',
+    ])
+  })
+
+  it('still refuses a second amount bound to the split food', async () => {
+    const input = 'Almocei arroz, feijão e um filé de frango 200 g'
+    const labels = [
+      ...exact.slice(0, 9),
+      { kind: 'quantity', food_index: 2 },
+      { kind: 'unit', food_index: 2 },
+    ]
+    const { source, wire } = fixture('audio', input, labels)
+    await expect(interpret(source, wire)).resolves.toMatchObject({
+      decision: 'clarification_required',
+      reason: 'ambiguous',
+      foods: [],
+    })
   })
 })

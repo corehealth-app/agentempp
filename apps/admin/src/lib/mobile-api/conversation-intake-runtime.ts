@@ -543,10 +543,17 @@ export function createConversationIntakeRuntime(
       ...dependencies,
       ...(fast.educationAfterReply
         ? {
+            // Same one-call observation as the meal receipt. Without it every
+            // guarded read of the workout card checked Auth, admin and patient
+            // separately before and after: 139 trips, ~9 s (build 117, 23/12).
             feedbackV3: (who: MobileAuthContext, epoch: string) =>
               createConversationFeedbackPublicComposition(db, who, epoch, {
-                ...dependencies,
+                ...childScopeDependencies,
                 educationAfterReply: true,
+                original: createConversationFeedbackV3OriginalBridge(db, who, epoch, {
+                  ...childScopeDependencies,
+                  sharePendingObservation: true,
+                }),
               }),
           }
         : {}),

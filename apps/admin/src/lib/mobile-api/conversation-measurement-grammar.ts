@@ -55,6 +55,47 @@ const KG = String.raw`(?: ?(?:kg|kgs|quilos?|kilos?))`
 const TODAY = String.raw`(?: hoje)?`
 const LEAD = String.raw`^(?:hoje )?(?:eu )?(?:ja )?`
 
+/** Quantidade dita por extenso ("dois copos", "meio litro"), comum no áudio. */
+const WORD_NUMBERS: Readonly<Record<string, number>> = {
+  meio: 0.5,
+  meia: 0.5,
+  um: 1,
+  uma: 1,
+  dois: 2,
+  duas: 2,
+  tres: 3,
+  quatro: 4,
+  cinco: 5,
+  seis: 6,
+  sete: 7,
+  oito: 8,
+  nove: 9,
+  dez: 10,
+}
+const WORD_NUM = `(${Object.keys(WORD_NUMBERS).join('|')})`
+/** Um copo de bebida = 200 ml, a mesma porção que o Flow já usa para bebida
+ * (`ESTIMATED_DRINK_PORTION_G` em packages/agent). É só a sugestão do cartão:
+ * a pessoa confere e pode corrigir o valor antes de salvar. Garrafa continua
+ * de fora: o tamanho varia demais para sugerir. */
+const GLASS_ML = 200
+const GLASS_NUM = String.raw`(\d{1,2}|${WORD_NUM.slice(1, -1)})`
+
+const GLASS_PATTERNS = [
+  new RegExp(`${LEAD}(?:bebi|tomei)(?: mais)? ${GLASS_NUM} copos? de agua${TODAY}$`, 'u'),
+  new RegExp(`^${GLASS_NUM} copos? de agua${TODAY}$`, 'u'),
+]
+
+const WORD_WATER_PATTERNS = [
+  new RegExp(`${LEAD}(?:bebi|tomei)(?: mais)? ${WORD_NUM} ${WATER_UNIT} de agua${TODAY}$`, 'u'),
+  new RegExp(`^${WORD_NUM} ${WATER_UNIT} de agua${TODAY}$`, 'u'),
+]
+
+function hydration(amount: number): ConversationMeasurement | null {
+  if (!Number.isInteger(amount) || amount < HYDRATION_MIN_ML || amount > HYDRATION_MAX_ML)
+    return null
+  return { kind: 'hydration', amount_ml: amount }
+}
+
 const WATER_PATTERNS = [
   new RegExp(`${LEAD}(?:bebi|tomei)(?: mais)? ${WATER_NUM} ?${WATER_UNIT} de agua${TODAY}$`, 'u'),
   new RegExp(`^${WATER_NUM} ?${WATER_UNIT} de agua${TODAY}$`, 'u'),
@@ -87,6 +128,21 @@ export function parseConversationMeasurement(text: string): ConversationMeasurem
     if (!Number.isInteger(amount) || amount < HYDRATION_MIN_ML || amount > HYDRATION_MAX_ML)
       return null
     return { kind: 'hydration', amount_ml: amount }
+  }
+  for (const pattern of GLASS_PATTERNS) {
+    const match = pattern.exec(normalized)
+    if (!match?.[1]) continue
+    const count = WORD_NUMBERS[match[1]] ?? Number(match[1])
+    return hydration(Math.round(count * GLASS_ML))
+  }
+  for (const pattern of WORD_WATER_PATTERNS) {
+    const match = pattern.exec(normalized)
+    if (!match?.[1] || !match[2]) continue
+    const count = WORD_NUMBERS[match[1]]
+    if (count === undefined) continue
+    // "dois ml" não é como se fala água; só litro por extenso faz sentido.
+    if (!match[2].startsWith('l')) return null
+    return hydration(Math.round(count * 1000))
   }
   for (const pattern of WEIGHT_PATTERNS) {
     const match = pattern.exec(normalized)

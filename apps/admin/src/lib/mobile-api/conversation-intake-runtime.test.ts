@@ -1507,3 +1507,27 @@ describe('private request-bound intake runtime', () => {
     })
   })
 })
+
+// Build 117, 23/12/2026 20:07:17Z: "Fiz 40 minutos de musculação" took 15 s on
+// the server. The workout card's guarded reads checked Auth, admin and patient
+// one by one (139 trips) because the workout composition got the raw lane
+// options instead of the one-call observation the meal card already uses.
+describe('the workout card shares the meal card scope options', () => {
+  it('passes the child scope options and a shared-observation bridge to the workout card', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const source = await readFile(
+      new URL('./conversation-intake-runtime.ts', import.meta.url),
+      'utf8',
+    )
+    const start = source.indexOf('workout = createConversationWorkoutCommandService(db, {')
+    const end = source.indexOf('driver = createConversationIntakeDriver(', start)
+    expect(start).toBeGreaterThan(0)
+    const workout = source.slice(start, end)
+    expect(workout).toMatch(
+      /createConversationFeedbackPublicComposition\(db, who, epoch, \{\s+\.\.\.childScopeDependencies,/u,
+    )
+    expect(workout).toMatch(
+      /original: createConversationFeedbackV3OriginalBridge\(db, who, epoch, \{\s+\.\.\.childScopeDependencies,\s+sharePendingObservation: true,/u,
+    )
+  })
+})

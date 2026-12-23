@@ -20,6 +20,16 @@ describe('parseConversationMeasurement', () => {
     ['hoje eu já bebi 2 litros de água', 2000],
     ['750 ml de água', 750],
     ['anota 250 ml de água', 250],
+    // Áudio do Eduardo, build 117, 23/12/2026 20:07:39Z, transcrito assim.
+    ['Bebi dois copos de água', 400],
+    ['bebi 2 copos de água', 400],
+    ['tomei um copo de água.', 200],
+    ['bebi meio copo de água', 100],
+    ['hoje eu já bebi três copos de água', 600],
+    ['bebi mais duas copos de agua hoje', 400],
+    ['bebi meio litro de água', 500],
+    ['tomei dois litros de água', 2000],
+    ['um litro de água', 1000],
   ])('água: %s → %i ml', (text, ml) => {
     expect(parseConversationMeasurement(text)).toEqual({ kind: 'hydration', amount_ml: ml })
   })
@@ -48,7 +58,14 @@ describe('parseConversationMeasurement', () => {
     'ontem bebi 500 ml de água',
     'bebi 500 ml de água ontem',
     'comi 2 ovos e bebi 300 ml de água',
-    'bebi 2 copos de água',
+    'bebi uma garrafa de água',
+    'bebi 2 garrafas de água',
+    'não bebi dois copos de água',
+    'vou beber dois copos de água',
+    'bebi dois copos de água ontem',
+    'bebi dois copos de suco',
+    'bebi dois ml de água',
+    'bebi 30 copos de água',
     'bebi 6000 ml de água',
     'pesei 82,4 ontem',
     'meu filho pesou 30 kg',

@@ -369,15 +369,23 @@ export function prepareConversationMealSourceLabels(
         if (cursor < text.length)
           append({ start: cursor, end: text.length, kind: 'separator', food_index: null })
         const spans = joinMeasuredDish(releaseTrailingConnectors(labeledSpans, text), text)
+        // "Almocei arroz, feijão e um filé de frango grelhado": a name split
+        // only by its own literal connector is rejoined in every text report,
+        // whatever the number of foods, as long as each food keeps at most one
+        // amount and one unit. Anything else still reaches reference_binding.
         const joinedSpans =
           wire.decision === 'reported_meal' &&
           source.sources.length === 1 &&
           s.text !== null &&
-          foods.length === 1 &&
-          foods[0]?.visual_index === null &&
+          foods.length > 0 &&
+          foods.every((food) => food.visual_index === null) &&
           (labeled.classification === 'reported' || labeled.classification === 'nominal_list') &&
-          spans.filter((span) => span.kind === 'quantity' && span.food_index === 0).length === 1 &&
-          spans.filter((span) => span.kind === 'unit' && span.food_index === 0).length === 1
+          foods.every(
+            (_, index) =>
+              spans.filter((span) => span.kind === 'quantity' && span.food_index === index)
+                .length <= 1 &&
+              spans.filter((span) => span.kind === 'unit' && span.food_index === index).length <= 1,
+          )
             ? joinNamedPreparationSpans(spans, text)
             : spans
         let sourceSpans = joinedSpans

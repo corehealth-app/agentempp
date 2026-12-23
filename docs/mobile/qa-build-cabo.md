@@ -93,6 +93,21 @@ funcionou:
 4. Conferir `x-vercel-id` com `gru1::gru1`, 401 sem token, e gravar
    `app-DEPLOYMENT.json` e `app-READY.json` para o `--bff-*` do script.
 
+## Estado em 23/12/2026
+
+- Prévia **`dpl_DwpcWprypudxPo7kEkvZVc9AaveQ`**
+  (`agentempp-mobile-bff-staging-fiu0qe122-…`), fonte `40a80188` (branch
+  `claude/performe-design-paridade`: design do Thiago junto com a paridade):
+  READY, gru1, 401/401, `target` nulo, sem alias. Mesmas 29 chaves de deploy
+  da prévia `dpl_6fAAru4…` (comparadas pela API), mais
+  `MOBILE_CONVERSATION_MEASUREMENT_PROPOSALS_ENABLED=true`, que agora vem do
+  projeto (alvo preview, autorizada pelo Eduardo em 23/12). Pacote com 1.823
+  arquivos, sem CSV, zip, mídia, `.env` ou chave.
+- No zsh, passe as chaves num array (`E+=(--env "K=true")` e `"${E[@]}"`):
+  numa string só, o `vercel` lê tudo como o caminho e falha sem publicar.
+- Recibos em `~/Library/Caches/performe-qa/bff-design-paridade/`.
+- Nenhuma build de iPhone está amarrada a esta prévia ainda.
+
 ## Estado em 14/12/2026
 
 - Prévia **`dpl_CjNVTjARUv3Kz4QW1b1K9TVTCKo2`**

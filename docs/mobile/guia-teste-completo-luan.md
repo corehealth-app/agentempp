@@ -94,25 +94,57 @@ pnpm typecheck
 
 ---
 
-## 3. Acessos que você precisa (pedir ao Eduardo)
+## 3. Acessos e checklist de entrada
 
-| Acesso | Para quê |
-|---|---|
-| GitHub `corehealth-app/agentempp` (escrita) | branch e PR |
-| Supabase, **só o projeto de staging** | logs e SQL de leitura. Não peça acesso à produção antiga |
-| Vercel, projetos `agentempp-mobile-bff-staging` e `agentempp-media-worker-staging` | logs (`flow_intake_profile`, `[flow-audio]`), conferir variáveis. Publicar continua exigindo ok do Eduardo |
-| Apple Developer (time do projeto) | instalar no seu iPhone pelo cabo e receber push. Para o simulador não precisa |
-| Conta de teste do app no staging | login no app. Não use conta de paciente |
-| Valores das variáveis de ambiente | ver §4 |
+| Acesso | Situação em 24/12 | Para quê |
+|---|---|---|
+| GitHub `corehealth-app/agentempp` (escrita) | **liberado** | branch e PR |
+| Vercel, time do projeto | **liberado** (você já é dono do time) | logs, variáveis, prévias. Publicar continua exigindo ok do Eduardo |
+| Apple Developer (time do projeto) | pedir ao Eduardo | instalar no seu iPhone pelo cabo e push. Para o simulador não precisa |
+| Supabase do staging | ver a observação abaixo | SQL de leitura e logs |
+| Conta de teste do app | criar você mesmo, pelo cadastro do app no build de avaliação | entrar no app. Nunca use conta de paciente nem a do Eduardo |
 
----
+**Supabase.** O staging (`xitugspwfxkcluxvrdeg`) é uma *branch* do Supabase,
+e o acesso ao painel é dado por organização: ele alcançaria também a produção
+antiga. Por isso esse acesso fica a critério do Eduardo. Para
+quase tudo você não precisa dele: o servidor do app já fala com o staging, e
+os logs de cada envio ficam na Vercel (§5.5).
+
+**Checklist**
+1. Aceitar o convite do GitHub e clonar (§2).
+2. Instalar as ferramentas (§2) e rodar `pnpm install` e `pnpm typecheck`.
+3. Fazer login na Vercel CLI (`npx vercel@latest login`) e baixar as
+   variáveis do staging (§4).
+4. Rodar os testes (§5.1) e abrir o app no simulador com os cenários (§5.2).
+5. Pedir ao Eduardo a entrada no time Apple, para testar no iPhone (§5.3).
+6. Seguir o roteiro (§6) e anotar cada achado com frase exata, horário e print.
 
 ## 4. Variáveis de ambiente (só os nomes)
 
-**Os valores nunca entram no repositório.** O Eduardo envia por um canal
-privado. Guarde em `apps/admin/.env.local`, que o git ignora, e nunca
-cole em issue, PR, print ou chat aberto. O `.env.example` da raiz é da época
-do WhatsApp e está desatualizado: vale esta lista.
+**Os valores nunca entram no repositório**, que é público. Como você é dono
+do time da Vercel, baixe-os direto do projeto do servidor do app no staging,
+sem zip e sem passar por chat:
+
+```bash
+cd apps/admin
+npx vercel@latest link --yes --scope gestao-9664s-projects --project agentempp-mobile-bff-staging
+npx vercel@latest env pull .env.local --environment=preview
+```
+
+- O `.env.local` é ignorado pelo git. Nunca cole esses valores em issue, PR,
+  print ou chat aberto.
+- Se o comando de `link` não achar o time, rode `npx vercel@latest teams ls`
+  e use o nome que aparecer.
+- As chaves de função (`MOBILE_*`) são passadas em cada publicação da prévia
+  (ver `docs/mobile/qa-build-cabo.md`). Para rodar o servidor local com o
+  mesmo comportamento, acrescente ao `.env.local` as chaves listadas abaixo
+  como ligadas, cada uma com o valor `true` (salvo onde o valor vem indicado).
+- Variáveis marcadas como sensíveis na Vercel podem vir vazias. Nesse caso,
+  peça ao Eduardo só a que faltar.
+- O worker de mídia tem as próprias variáveis, no projeto
+  `agentempp-media-worker-staging`.
+- O `.env.example` da raiz é da época do WhatsApp e está desatualizado: vale
+  esta lista.
 
 **Segredos do servidor do app**
 - Supabase: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
@@ -490,7 +522,7 @@ Gravidade: alta trava ou engana; média atrapalha; baixa é acabamento.
 
 ## 8. Por onde começar
 
-1. Instale (§2), peça os acessos (§3) e rode os testes (§5.1).
+1. Siga o checklist do §3: instale (§2), baixe as variáveis (§4) e rode os testes (§5.1).
 2. Veja a UI no simulador com os cenários (§5.2), em claro, escuro e letra
    grande.
 3. Com o build no iPhone, siga o roteiro (§6) cronometrando e baixando o
